@@ -73,6 +73,7 @@ export interface Api {
   get: <T = any>(path: string) => Promise<T>;
   post: <T = any>(path: string, body?: unknown) => Promise<T>;
   patch: <T = any>(path: string, body: unknown) => Promise<T>;
+  put: <T = any>(path: string, body: unknown) => Promise<T>;
 }
 
 function apiFor(request: APIRequestContext, token: string): Api {
@@ -82,7 +83,7 @@ function apiFor(request: APIRequestContext, token: string): Api {
     if (!res.ok()) throw new Error(`${method} ${path}: ${res.status()} ${await res.text()}`);
     return res.status() === 204 ? undefined : res.json();
   };
-  return { get: (p) => call("GET", p), post: (p, b) => call("POST", p, b ?? {}), patch: (p, b) => call("PATCH", p, b) };
+  return { get: (p) => call("GET", p), post: (p, b) => call("POST", p, b ?? {}), patch: (p, b) => call("PATCH", p, b), put: (p, b) => call("PUT", p, b) };
 }
 
 /** Adds each error a page throws to errors. */

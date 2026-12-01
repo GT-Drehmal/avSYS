@@ -1,6 +1,6 @@
 import { Camera, ChevronLeft, Code2, Copy, Map as MapIcon, Plug } from "lucide-react";
 import { modReached } from "../../components/ExtraPorts";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router";
 import { newFrom } from "../../lib/origin";
 import { ActivityLine } from "../../components/ActivityLine";
@@ -12,13 +12,15 @@ import { holdsTheServer, OperationRow } from "../../components/Snapshots";
 import { useOrg } from "../../components/Shell";
 import { Button, CopyText, cx, Empty, Modal, Notice, Status, Loading } from "../../components/ui";
 import { api, atLeast, serverIcon, serverPath, type Operation, type Role, type Server } from "../../lib/api";
-import { describeSoftware, displayName, quantity } from "../../lib/format";
+import { describeSoftware, displayName } from "../../lib/format";
 import { keys, useAction, useMe, useMeta, useRunning, useServer, useServerAction, useServerSnapshots } from "../../lib/queries";
 import { others, useHere, usePresence } from "../../lib/presence";
 import { sshCommand, vscodeURL } from "../../lib/ssh";
 import { toast } from "../../lib/toast";
 import { ErrorBoundary } from "../../components/ErrorBoundary";
 import { NotesText } from "../../components/Notes";
+import { addressOf } from "../../lib/address";
+import { AddressValue, MemoryValue } from "./QuickEdit";
 
 export interface ServerContext {
   server: Server;
@@ -35,6 +37,7 @@ function ConnectDialog({ server, open, onOpenChange }: { server: Server; open: b
   const row = "flex flex-col gap-1.5";
   const box = "flex min-h-9 items-center rounded-md border border-line bg-bg px-3 py-1.5";
   // Where Bedrock players join through Geyser.
+  const address = addressOf(server);
   const bedrock = modReached(server.spec.ports, server.status.ports, (k, p) => k.slug === "geyser" && p.protocol === "UDP");
   return (
     <Modal open={open} onOpenChange={onOpenChange} title="Connect">
@@ -42,8 +45,8 @@ function ConnectDialog({ server, open, onOpenChange }: { server: Server; open: b
         <div className={row}>
           {/* Named as the game names it, where it is pasted. */}
           <span className="label-mono">Server address</span>
-          <div className={box}>{server.status.address ? <CopyText value={server.status.address} /> : <span className="text-[13px] text-muted">No address yet. Set one under Settings.</span>}</div>
-          {server.status.address && <p className="text-xs text-muted">In Minecraft: Multiplayer, then Add Server.</p>}
+          <div className={box}>{address ? <CopyText value={address} /> : <span className="text-[13px] text-muted">No address yet. Set one under Settings.</span>}</div>
+          {address && <p className="text-xs text-muted">In Minecraft: Multiplayer, then Add Server.</p>}
         </div>
         {bedrock && (
           <div className={row}>
@@ -93,11 +96,16 @@ function Tab({ to, end, children }: { to: string; end?: boolean; children: React
   );
 }
 
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+/**
+ * One of the server's facts under its name. One being edited in place is
+ * wide, for its form; one that can be is not cut short as a whole, which
+ * would cut off the focus ring of its buttons.
+ */
+function Fact({ label, children, wide, editable }: { label: string; children: React.ReactNode; wide?: boolean; editable?: boolean }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5">
+    <div className={cx("group/fact flex min-w-0 flex-col gap-0.5", wide && "col-span-2")}>
       <dt className="label-mono">{label}</dt>
-      <dd className="truncate text-[13px]">{children}</dd>
+      <dd className={cx("min-w-0 text-[13px]", !editable && "truncate")}>{children}</dd>
     </div>
   );
 }
@@ -114,6 +122,15 @@ export function ServerPage() {
   const { data: server, isPending } = useServer(org, name);
   const action = useServerAction(org, name);
   const [connecting, setConnecting] = useState(false);
+  // Which of the address and memory is being changed in place.
+  const [editing, setEditing] = useState<"address" | "memory" | null>(null);
+  // Memory changed here while it ran, which applies at its next start. Said
+  // at once, before the server's status says so itself.
+  const [restartDue, setRestartDue] = useState(false);
+  const phase = server?.status.phase;
+  useEffect(() => {
+    if (phase !== "Running") setRestartDue(false);
+  }, [phase]);
   const navigate = useNavigate();
   const meta = useMeta().data;
   // A server being made from a snapshot, or restored, is held stopped until
@@ -143,6 +160,8 @@ export function ServerPage() {
   }
   const role = membership.role;
   const canOperate = atLeast(role, "operator");
+  const canEdit = atLeast(role, "admin");
+  const edit = (what: "address" | "memory") => (on: boolean) => setEditing(on ? what : null);
   const { status, spec } = server;
   const players = status.players;
   // Who is on, with their UUIDs for their heads where the game gave them.
@@ -207,8 +226,8 @@ export function ServerPage() {
       <NotesText notes={server.notes} className="mt-3 max-w-3xl text-[13px]" />
 
       <dl className="mt-5 grid grid-cols-2 gap-x-8 gap-y-4 rounded-lg border border-line bg-surface px-4 py-3.5 sm:grid-cols-4">
-        <Fact label="Address">
-          {status.address ? <CopyText value={status.address} /> : <span className="text-muted">Not set</span>}
+        <Fact label="Address" wide={editing === "address"} editable>
+          <AddressValue server={server} canEdit={canEdit} editing={editing === "address"} onEditing={edit("address")} />
           {map && (
             <a href={`http://${map.address}/`} target="_blank" rel="noreferrer" className="mt-1 flex w-fit items-center gap-1 text-xs text-accent hover:underline">
               <MapIcon className="size-3.5" />
@@ -238,9 +257,8 @@ export function ServerPage() {
             <span className="text-faint">–</span>
           )}
         </Fact>
-        <Fact label="Memory">
-          {quantity(spec.resources.memory)}
-          {status.node && <span className="ml-2 text-muted">on {status.node}</span>}
+        <Fact label="Memory" editable>
+          <MemoryValue server={server} canEdit={canEdit} editing={editing === "memory"} onEditing={edit("memory")} onRestartDue={() => setRestartDue(true)} />
         </Fact>
       </dl>
 
@@ -259,11 +277,11 @@ export function ServerPage() {
             The last snapshot or restore failed: {status.snapshots.error}
           </Notice>
         )}
-        {status.pendingRestart && (
+        {(status.pendingRestart || (restartDue && status.phase === "Running")) && (
           <Notice
             action={
               canOperate && (
-                <Button size="sm" loading={action.isPending && action.variables === "restart"} onClick={() => action.mutate("restart")}>
+                <Button size="sm" loading={action.isPending && action.variables === "restart"} onClick={() => action.mutate("restart", { onSuccess: () => setRestartDue(false) })}>
                   Restart now
                 </Button>
               )

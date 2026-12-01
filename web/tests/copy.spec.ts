@@ -17,10 +17,11 @@ test.beforeEach(async ({ page, as, baseURL }) => {
   await as("owner");
   // Fetched here and handed to the page, which keeps its address: WebKit
   // would follow a request sent on elsewhere to where it went. The live
-  // updates never end, so are not fetched: the page does without them.
+  // updates and a server's console never end, so are not fetched: the page
+  // does without them.
   await page.route(`${insecure}/**`, async (route) => {
     const url = route.request().url().replace(insecure, baseURL ?? "");
-    if (new URL(url).pathname === "/api/v1/events") return route.fulfill({ status: 204 });
+    if (new URL(url).pathname === "/api/v1/events" || route.request().headers()["accept"] === "text/event-stream") return route.fulfill({ status: 204 });
     return route.fulfill({ response: await route.fetch({ url }) });
   });
   await page.addInitScript(() => {
@@ -53,7 +54,32 @@ test("an address copies from a list over plain http, without opening the server"
   await expect(page.getByText("Could not copy")).toHaveCount(0);
 });
 
-test("an invite link copies from its dialog over plain http, and the dialog keeps the focus", async ({ page, api, org }) => {
+test("a server's address copies from under its name, with the pencil beside it its own button", async ({ page }) => {
+  await page.goto(`${insecure}/o/friends/s/survival`);
+  const facts = page.locator("dl").first();
+  const address = facts.getByRole("button", { name: "survival.friends.play.test" });
+  await address.click();
+  await expect.poll(() => copied(page)).toEqual(["survival.friends.play.test"]);
+  await expect(address).toBeFocused();
+  // Copying does not open its form.
+  await expect(page.getByRole("textbox", { name: "Address" })).toHaveCount(0);
+  // The pencil is the next stop, and opens it; Esc closes it again.
+  await page.keyboard.press("Tab");
+  const pencil = facts.getByRole("button", { name: "Edit address" });
+  await expect(pencil).toBeFocused();
+  await expect(pencil).toHaveCSS("opacity", "1");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("textbox", { name: "Address" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("textbox", { name: "Address" })).toHaveCount(0);
+  await expect(pencil).toBeFocused();
+  // And it still copies.
+  await address.click();
+  await expect.poll(() => copied(page)).toEqual(["survival.friends.play.test", "survival.friends.play.test"]);
+  await expect(page.getByText("Could not copy")).toHaveCount(0);
+});
+
+test("an invite link copies from its dialog over plain http, and the dialog keeps the focus",async ({ page, api, org }) => {
   const slug = await org([]);
   await page.goto(`${insecure}/o/${slug}/members`);
   await page.getByRole("button", { name: "Invite", exact: true }).click();

@@ -319,8 +319,17 @@ Its [notes](#notes) are under them. The buttons:
   (**Wake** while asleep).
 
 Below: the address, software and Java, players, and memory and node.
-**Restart to apply pending changes** shows when settings were changed while
-it ran.
+Press the address to copy it. **Restart to apply pending changes** shows
+when settings were changed while it ran.
+
+Admins can change the **address** and **memory** right there: press the
+pencil beside one (it shows when you point at it or tab to it, and always
+on a touch screen), change it, then **Save** or Enter; **Cancel** or Esc
+leaves it as it was. A server with no address has **Set address** instead.
+If the organization has [domains](#organization-settings), type just the
+name and pick the domain beside it, or **Other** for a whole address.
+Both are saved as in **Settings** and refused for the same reasons, said
+under the field. New memory applies at the next restart.
 
 The tabs:
 
