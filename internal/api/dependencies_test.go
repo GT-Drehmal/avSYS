@@ -233,8 +233,8 @@ func TestDependenciesListedWhenAdded(t *testing.T) {
 		t.Fatalf("saved without notes: %d %s", code, msg)
 	}
 	wantListing(t, "saved", &p.serverOf("harpy").Spec, "kinswathe@vKINS", "PWATHE@vWATHE1 <- kinswathe", "PRATA@vRATA <- PWATHE")
-	if code, _ := patch(`{"spec":{"dependenciesListed":false}}`); code != 200 || !p.serverOf("harpy").Spec.DependenciesListed {
-		t.Errorf("a request switched it off: %d", code)
+	if code, _ := patch(`{"spec":{"properties":{"motd":"Harpy"}}}`); code != 200 || !p.serverOf("harpy").Spec.DependenciesListed {
+		t.Errorf("a request that does not name it switched it off: %d", code)
 	}
 	// Wathe is needed by Kinswathe.
 	if code, msg := patch(mods(0, 2)); code != 400 {

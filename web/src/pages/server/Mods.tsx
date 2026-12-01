@@ -16,7 +16,7 @@ import { applyServer, keys, useAction, useMeta, useUpdateServer } from "../../li
 import { matches } from "../../lib/search";
 import { toast } from "../../lib/toast";
 import { useGameVersions } from "../../lib/software";
-import { EmptySection, PackFromModpack, PackStack, SectionHead, useNeedsFirst, VersionDialog } from "../../components/ContentParts";
+import { EmptySection, NeedsConfirm, PackFromModpack, PackStack, SectionHead, useNeedsFirst, VersionDialog } from "../../components/ContentParts";
 import { useServerContext } from "./ServerPage";
 
 /** How many items of content a server has before its page has a search box. */
@@ -216,6 +216,8 @@ export function Mods() {
         </Notice>
       )}
 
+      {canEdit && !modpack && <NeededMods server={server} />}
+
       {/* Kept while something is searched for, to clear it, however few are left. */}
       {(total > searchFrom || query !== "") && <SearchBox value={query} onChange={setQuery} label="Search content" />}
 
@@ -388,6 +390,48 @@ export function Mods() {
         onConfirm={() => olderPack?.go()}
       />
     </div>
+  );
+}
+
+/**
+ * Whether the panel adds what Modrinth content needs to the list, rather
+ * than the server downloading it at each start: switched on once what that
+ * adds and marks is seen, from a dry run of the same change.
+ */
+function NeededMods({ server }: { server: Server }) {
+  const qc = useQueryClient();
+  const path = serverPath(server.org, server.name);
+  const own = (server.spec.env ?? []).some((e) => e.name === "MODRINTH_DOWNLOAD_DEPENDENCIES");
+  const [plan, setPlan] = useState<ContentPlan | null>(null);
+  const preview = useAction(() => api.patch<ContentPlan>(`${path}?dryRun=true`, { spec: { dependenciesListed: true } }));
+  const apply = useAction((listed: boolean) => api.patch<Server>(path, { spec: { dependenciesListed: listed } }));
+  const set = (listed: boolean) =>
+    apply.mutate(listed, {
+      onSuccess: (next) => {
+        applyServer(qc, next);
+        setPlan(null);
+      },
+    });
+  return (
+    <>
+      <Toggle
+        checked={!!server.spec.dependenciesListed && !own}
+        disabled={preview.isPending || apply.isPending}
+        onChange={(on) => (on ? preview.mutate(undefined, { onSuccess: setPlan }) : set(false))}
+        label="Let the panel add needed mods"
+        hint="What each mod needs is added to this list. Off, the server downloads it as it starts."
+      />
+      <NeedsConfirm
+        title="Let the panel add needed mods?"
+        description="Applies at the next start."
+        action="Apply"
+        adds="Adds"
+        plan={plan}
+        loading={apply.isPending}
+        onClose={() => setPlan(null)}
+        onConfirm={() => set(true)}
+      />
+    </>
   );
 }
 

@@ -108,6 +108,12 @@ func givesKey(m *avsysv1.ContentRef) string {
 // being replaced, or nil for a new server.
 func (s *Server) listDependencies(ctx context.Context, spec, previous *avsysv1.MinecraftServerSpec, found []FoundFile) error {
 	if !controller.ListsDependencies(spec) {
+		// Switched off, what the panel added stays, as if added by hand.
+		if previous != nil && previous.DependenciesListed && !spec.DependenciesListed {
+			for i := range spec.Mods {
+				spec.Mods[i].Dependency, spec.Mods[i].NeededBy = false, nil
+			}
+		}
 		return nil
 	}
 	if err := stillNeeded(spec, previous); err != nil {

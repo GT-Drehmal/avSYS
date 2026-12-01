@@ -107,3 +107,47 @@ test("a mod that needs nothing new is added without asking", async ({ page, as, 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect((await api("owner").get(server)).spec.mods.map((m: Entry) => m.project)).toEqual(["lithium"]);
 });
+
+test("an older server is switched to the panel adding needed mods once what it adds is seen, and back", async ({ page, as, org, api }) => {
+  const slug = await org([]);
+  const server = `/orgs/${slug}/servers/harpy`;
+  // As one made before: the server downloads what mods need, and has its own env for it.
+  const made = harpy([{ source: "modrinth", kind: "mod", project: "kinswathe", version: "vKINS001" }]);
+  await api("owner").post(`/orgs/${slug}/servers`, { ...made, spec: { ...made.spec, env: [{ name: "MODRINTH_DOWNLOAD_DEPENDENCIES", value: "none" }] } });
+  await api("owner").patch(server, { spec: { dependenciesListed: false } });
+  expect(listed((await api("owner").get(server)).spec.mods)).toEqual([["kinswathe", "vKINS001", false, []]]);
+  await as("owner");
+  await page.goto(`/o/${slug}/s/harpy/content`);
+
+  const toggle = page.getByRole("switch", { name: "Let the panel add needed mods" });
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  const preview = page.getByRole("dialog", { name: "Let the panel add needed mods?" });
+  await expect(preview.getByRole("region", { name: "Adds" })).toHaveText("AddsWathe (needed by Kinswathe)");
+  // Nothing changes until it is applied.
+  expect((await api("owner").get(server)).spec.dependenciesListed ?? false).toBe(false);
+  await preview.getByRole("button", { name: "Apply" }).click();
+  await expect(preview).toHaveCount(0);
+  await expect(toggle).toBeChecked();
+  const mods = page.getByRole("region", { name: "Mods" });
+  await expect(mods.getByText("Needed by Kinswathe")).toBeVisible();
+  const { spec } = await api("owner").get(server);
+  expect(spec.dependenciesListed).toBe(true);
+  expect(spec.env ?? []).toEqual([]);
+  expect(listed(spec.mods)).toEqual([
+    ["kinswathe", "vKINS001", false, []],
+    ["PWATHE01", "vWATHE01", true, ["kinswathe"]],
+  ]);
+
+  // Back: Wathe stays, as if added by hand.
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await expect(mods.getByText("Needed by Kinswathe")).toHaveCount(0);
+  await expect(mods.getByRole("button", { name: "Remove Wathe", exact: true })).toBeVisible();
+  const back = (await api("owner").get(server)).spec;
+  expect(back.dependenciesListed ?? false).toBe(false);
+  expect(listed(back.mods)).toEqual([
+    ["kinswathe", "vKINS001", false, []],
+    ["PWATHE01", "vWATHE01", false, []],
+  ]);
+});

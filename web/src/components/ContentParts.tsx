@@ -372,19 +372,38 @@ export function useNeedsFirst() {
 }
 
 /** What a change to content also does: "Also adds: X (needed by Y)". */
-export function NeedsConfirm({ title, plan, onConfirm, onClose }: { title: string; plan: ContentPlan | null; onConfirm: () => void; onClose: () => void }) {
+export function NeedsConfirm({
+  title,
+  plan,
+  onConfirm,
+  onClose,
+  description = "Other content changes with it.",
+  action = "Confirm",
+  adds = "Also adds",
+  loading,
+}: {
+  title: string;
+  plan: ContentPlan | null;
+  onConfirm: () => void;
+  onClose: () => void;
+  description?: string;
+  action?: string;
+  adds?: string;
+  loading?: boolean;
+}) {
   const named = (e: PlannedEntry) => `${e.title}${e.from ? ` ${e.from} → ${e.versionName || "newest"}` : ""}${e.neededBy?.length ? ` (needed by ${e.neededBy.join(", ")})` : ""}`;
   const parts: [string, PlannedEntry[]][] = plan
     ? [
-        ["Also adds", plan.adds],
+        [adds, plan.adds],
         ["Also removes", plan.removes],
         ["Changes version", plan.changes],
         ["Already here", plan.has],
       ]
     : [];
   return (
-    <Confirm open={!!plan} onOpenChange={(o) => !o && onClose()} title={title} description="Other content changes with it." action="Confirm" safe onConfirm={onConfirm}>
+    <Confirm open={!!plan} onOpenChange={(o) => !o && onClose()} title={title} description={description} action={action} safe loading={loading} onConfirm={onConfirm}>
       <div className="flex flex-col gap-3 text-[13px]">
+        {parts.every(([, list]) => list.length === 0) && <p className="text-muted">Nothing to add.</p>}
         {parts
           .filter(([, list]) => list.length > 0)
           .map(([label, list]) => (
