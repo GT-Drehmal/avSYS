@@ -336,41 +336,6 @@ export function PackFromModpack({ server, update, disabled, onLooking }: { serve
   ));
 }
 
-/** Whether a change does anything beyond what it asks, to be confirmed first. */
-export const asksFirst = (plan: ContentPlan) => plan.adds.length + plan.changes.length + plan.removes.length > 0;
-
-/**
- * A change that adds content, made once what else it does is confirmed:
- * what a dry run of the same request said. A change that does nothing
- * else is made at once. check throws what the dry run was refused with.
- */
-export function useNeedsFirst() {
-  const [asking, setAsking] = useState<{ title: string; plan: ContentPlan; go: () => void } | null>(null);
-  const [checking, setChecking] = useState(false);
-  const check = async (title: string, dry: () => Promise<ContentPlan>, go: () => void) => {
-    setChecking(true);
-    try {
-      const plan = await dry();
-      if (asksFirst(plan)) setAsking({ title, plan, go });
-      else go();
-    } finally {
-      setChecking(false);
-    }
-  };
-  const dialog = (
-    <NeedsConfirm
-      title={asking?.title ?? ""}
-      plan={asking?.plan ?? null}
-      onClose={() => setAsking(null)}
-      onConfirm={() => {
-        asking?.go();
-        setAsking(null);
-      }}
-    />
-  );
-  return { check, checking, dialog };
-}
-
 /** What a change to content also does: "Also adds: X (needed by Y)". */
 export function NeedsConfirm({
   title,

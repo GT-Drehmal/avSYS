@@ -1074,8 +1074,8 @@ added needs that the server has already, on the list or in its folders;
 `changes` are entries something needs whose version the panel would
 change (`from` is the version before); `removes` are entries the panel
 added that nothing would need. `neededBy` are the titles of what newly
-needs each. The web app shows this before a change that adds content, and
-asks only when `adds`, `changes` or `removes` has something.
+needs each. The Content page uses it to show what **List them here** would
+add on a server made before the panel listed what content needs.
 
 `notes`, beside `spec` or alone, sets the server's notes: plain text, up to
 500 characters, `""` for none. Notes are the panel's own, for those who

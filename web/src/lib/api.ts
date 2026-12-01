@@ -80,7 +80,6 @@ export const api = {
   put: <T>(path: string, body: unknown) => request<T>("PUT", path, body),
   del: <T = void>(path: string, body?: unknown) => request<T>("DELETE", path, body),
   putRaw: <T = void>(path: string, data: BodyInit) => request<T>("PUT", path, undefined, data),
-  postRaw: <T = void>(path: string, data: BodyInit) => request<T>("POST", path, undefined, data),
 };
 
 /** How much of an upload has been sent. */
