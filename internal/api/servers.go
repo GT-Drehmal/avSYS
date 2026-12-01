@@ -816,6 +816,12 @@ func (s *Server) updateServer(w http.ResponseWriter, r *http.Request, u *store.U
 			}
 		}
 		if dry {
+			// A new hostname is held to who claims what, as the change is.
+			if mc.Spec.Expose.Hostname != router.NormalizeHostname(previous.Expose.Hostname) {
+				if err := s.checkHostnameOwner(r.Context(), a.Org, mc.Spec.Expose.Hostname); err != nil {
+					return err
+				}
+			}
 			return s.answerPlan(w, r, &mc.Spec, previous)
 		}
 		// A pack uploaded before, given another address now, has its file
