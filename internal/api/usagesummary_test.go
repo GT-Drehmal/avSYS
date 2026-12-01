@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -179,6 +180,15 @@ esac
 	if body, got := ask("viewer"); got.Available {
 		t.Errorf("with a node not measured: %s", body)
 	}
+
+	// The metrics API fails for a while, but not as one that is not there:
+	// what nodes used is no longer known, and nothing is said.
+	metrics.err = errors.New("the metrics API timed out")
+	p.srv.SampleUsage(ctx, at.Add(3*usageEvery+usageEvery/2))
+	if body, got := ask("viewer"); got.Available {
+		t.Errorf("with the metrics API failing: %s", body)
+	}
+	metrics.err = nil
 
 	// The cluster can no longer be reached: nothing.
 	metrics.nodes = `{"items":[{"metadata":{"name":"pc"},"usage":{"cpu":"2","memory":"6Gi"}},{"metadata":{"name":"pi"},"usage":{"cpu":"100m","memory":"1Gi"}},{"metadata":{"name":"nas"},"usage":{"cpu":"0","memory":"0"}}]}`

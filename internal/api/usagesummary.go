@@ -56,13 +56,16 @@ type summaryStorage struct {
 	Total     int64 `json:"total,omitempty"`
 }
 
-// summaryCache is the last answer, and the sample it was worked out for.
+// summaryCache is the last answer, and the noting of what nodes use it
+// was worked out for.
 type summaryCache struct {
 	// mu is held while one is worked out, so that those asking at once
 	// wait for it rather than each working it out.
-	mu     sync.Mutex
-	sample time.Time
-	view   usageSummary
+	mu sync.Mutex
+	// noted is the noting of what nodes use it was worked out for: see
+	// usage.nodesNoted.
+	noted uint64
+	view  usageSummary
 	// snapshots is measured apart: see snapshotBytes.
 	snapshots snapshotSizes
 }
@@ -79,13 +82,16 @@ func (s *Server) usageSummary(ctx context.Context) usageSummary {
 	if _, lost := s.reach.lostSince(); lost {
 		return usageSummary{}
 	}
-	available, sampled := s.usage.state()
+	available, _ := s.usage.state()
 	if !available {
 		return usageSummary{}
 	}
 	s.summary.mu.Lock()
 	defer s.summary.mu.Unlock()
-	if s.summary.sample.Equal(sampled) {
+	// Worked out again each time what nodes use is noted, or no longer
+	// known, whatever else the metrics API says.
+	noted := s.usage.nodesNoted()
+	if noted == s.summary.noted {
 		return s.summary.view
 	}
 	view, ok := s.workOutSummary(ctx)
@@ -93,7 +99,7 @@ func (s *Server) usageSummary(ctx context.Context) usageSummary {
 		// Asked again next time rather than kept.
 		return view
 	}
-	s.summary.sample, s.summary.view = sampled, view
+	s.summary.noted, s.summary.view = noted, view
 	return view
 }
 
