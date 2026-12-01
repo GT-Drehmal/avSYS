@@ -443,7 +443,9 @@ someone linking an account, joining, leaving, or changing role.
   server. See below.
 - **Added in game**: players someone added with `/whitelist add` or `/op`.
   **Keep** lists them in the settings; **Remove** takes them off.
-- Someone taken off the whitelist is put out, not only kept out.
+- **Kick players taken off the whitelist**: ticked, someone taken off is
+  put out at once; unticked, they stay until they leave. Ticked for a new
+  server.
 - While the whitelist is off in game, nobody is taken off it: those who
   should be come off once the server runs with it on again.
 - A member taken off in game with `/whitelist remove` or `/deop` is put
