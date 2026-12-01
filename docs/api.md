@@ -569,7 +569,7 @@ lists other organizations' servers already under one (they keep working).
 What the organization's New server form starts with. **Admin.** Returns
 `{loader?, version?, memory?, storage?, node?, aikarFlags?, extraFlags?, properties?, join?, enforceWhitelist?, autoOp?, whitelistLists?, opLists?, expose?, sleep?, idleMinutes?}`;
 each left out is the panel's own. `memory` and `storage` are quantities
-(`6Gi`); `properties` are server.properties entries (`motd`, `gamemode`,
+(`6Gi`), kept in whole MiB (`6144Mi`); `properties` are server.properties entries (`motd`, `gamemode`,
 `difficulty`, `view-distance`, `simulation-distance` and any other);
 `join` is `anyone`, `list` (only the whitelist) or a role from which
 members can join; `expose` is a connection type, as `spec.expose.type`.

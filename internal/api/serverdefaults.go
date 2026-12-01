@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"regexp"
 	"slices"
@@ -92,7 +93,10 @@ func (s *Server) checkDefaults(ctx context.Context, org *store.Org, d *serverDef
 		if q.Cmp(least) < 0 {
 			return "", errBadRequest("%s", message)
 		}
-		return q.String(), nil
+		// In whole MiB, as the form writes them, whatever unit it was given
+		// in: the form reads Mi and Gi back, and Kubernetes would write a
+		// round amount as Ti.
+		return fmt.Sprintf("%dMi", (q.Value()+(1<<20)-1)>>20), nil
 	}
 	var err error
 	if d.Memory, err = quantity("memory", d.Memory, minMemory, "A server needs at least 512Mi of memory."); err != nil {

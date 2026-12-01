@@ -26,7 +26,7 @@ func TestServerDefaultsSavedAndReadBack(t *testing.T) {
 		t.Fatalf("saved: %d %v", code, saved)
 	}
 	want := map[string]any{
-		"loader": "fabric", "version": "1.21.4", "memory": "6Gi", "storage": "20Gi", "node": "pc", "aikarFlags": false,
+		"loader": "fabric", "version": "1.21.4", "memory": "6144Mi", "storage": "20480Mi", "node": "pc", "aikarFlags": false,
 		"extraFlags": "-XX:+AlwaysPreTouch\n-Dfoo=bar",
 		"properties": map[string]any{"motd": "Club server", "gamemode": "creative", "difficulty": "hard", "view-distance": "12", "simulation-distance": "8", "spawn-protection": "0"},
 		"join":       "operator", "enforceWhitelist": false, "autoOp": "admin", "expose": "NodePort", "sleep": true, "idleMinutes": float64(30),
@@ -40,6 +40,11 @@ func TestServerDefaultsSavedAndReadBack(t *testing.T) {
 	// Another organization's are its own.
 	if _, got := p.call("outsider", "GET", "/orgs/beta/server-defaults", ""); len(got) != 0 {
 		t.Errorf("beta has %v", got)
+	}
+	// Kept in whole MiB, whatever unit they were given in: the form reads
+	// them back.
+	if _, got := p.call("admin", "PUT", "/orgs/alpha/server-defaults", `{"storage":"1Ti","memory":"1.5G"}`); got["storage"] != "1048576Mi" || got["memory"] != "1431Mi" {
+		t.Errorf("in MiB: %v", got)
 	}
 	if code, got := p.call("admin", "PUT", "/orgs/alpha/server-defaults", `{}`); code != http.StatusOK || len(got) != 0 {
 		t.Errorf("cleared: %d %v", code, got)
