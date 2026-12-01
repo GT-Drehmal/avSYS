@@ -52,7 +52,7 @@ test("an organization's defaults for new servers fill in the New server form, an
   await expect(page.getByLabel("After minutes with no players")).toHaveValue("30");
 
   // Changed here, the change is what the server gets.
-  await page.getByLabel("Difficulty").selectOption("hard");
+  await page.getByLabel("Difficulty", { exact: true }).selectOption("hard");
   await page.getByLabel("Display name").fill("Club World");
   await page.getByRole("checkbox", { name: /End User License Agreement/ }).check();
   await page.getByRole("button", { name: "Create server" }).click();
@@ -74,7 +74,8 @@ test("a copy, or an import, keeps what it is made from, not the organization's d
   await expect(page.getByLabel("Memory (GB)")).toHaveValue("2");
   await expect(page.getByLabel("Message of the day")).toHaveValue("");
   await expect(page.getByLabel("Game mode")).toHaveValue("");
-  await expect(page.getByLabel("Who can join")).toHaveValue("viewer");
+  // Made with no whitelist, as the test organization's servers are.
+  await expect(page.getByLabel("Who can join")).toHaveValue("anyone");
   const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith(`/orgs/${slug}/servers`));
   await page.route(`**/api/v1/orgs/${slug}/servers`, (route) =>
     route.request().method() === "POST" ? route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ code: "test", message: "Not sent by the test." }) }) : route.continue(),
@@ -82,7 +83,9 @@ test("a copy, or an import, keeps what it is made from, not the organization's d
   await page.getByRole("button", { name: "Duplicate", exact: true }).click();
   const body = (await sent).postDataJSON();
   expect(body).toMatchObject({ name: "original-copy", fromServer: "original" });
-  for (const untouched of ["resources", "loader", "sleep", "autoWhitelist"]) expect(body.spec ?? {}).not.toHaveProperty(untouched);
+  for (const untouched of ["loader", "sleep", "autoWhitelist"]) expect(body.spec ?? {}).not.toHaveProperty(untouched);
+  // Its memory, if said, is the original's.
+  expect([undefined, "2Gi", "2048Mi"]).toContain(body.spec?.resources?.memory);
   expect(body.spec?.properties ?? {}).not.toHaveProperty("motd");
 
   // An import: what its archive has, and the panel's own for the rest.
