@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { PicturePicker, PictureZoom } from "../components/Picture";
+import { NewServerDefaults } from "../components/ServerDefaults";
 import { useOrg } from "../components/Shell";
 import { Button, Confirm, Field, Input, Notice, PageHeader, Section, Textarea } from "../components/ui";
 import { api, atLeast, orgIcon } from "../lib/api";
@@ -62,6 +63,7 @@ export function OrgSettings() {
         </form>
       </Section>
       <Domains org={org} />
+      {atLeast(membership.role, "admin") && <NewServerDefaults org={org} />}
       <Section title="Delete organization" description={waits ? "Delete its servers and their snapshots first." : "Delete the organization's servers first. Their snapshots are deleted too."}>
         {waits && (
           <Notice>

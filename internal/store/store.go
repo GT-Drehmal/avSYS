@@ -243,6 +243,15 @@ CREATE TABLE IF NOT EXISTS snapshot_names (
 	updated_at INTEGER NOT NULL,
 	PRIMARY KEY (org_id, id)
 );
+-- What an organization's New server form starts with, as JSON in the
+-- API's words. Only the form reads it: nothing is applied to a server from
+-- it, and changing it changes no server.
+CREATE TABLE IF NOT EXISTS server_defaults (
+	org_id     TEXT PRIMARY KEY REFERENCES orgs(id) ON DELETE CASCADE,
+	defaults   TEXT NOT NULL,
+	by_user    TEXT NOT NULL DEFAULT '',
+	updated_at INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS audit_org ON audit(org_id, id);
 CREATE INDEX IF NOT EXISTS audit_target ON audit(org_id, target, id);
 `
