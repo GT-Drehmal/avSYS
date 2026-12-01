@@ -88,21 +88,48 @@ export interface Progress {
   total: number;
 }
 
+/** How long an upload may send nothing before it is given up on. */
+const sendIdle = 90_000;
+
 /**
  * PUT a file, as putRaw does, saying as it goes how much has been sent and
  * stopping when the signal aborts. fetch cannot say how far an upload is.
+ * One that sends nothing for idle ms is given up on, as "stalled".
  */
-export function upload<T = void>(path: string, file: Blob, onProgress: (p: Progress) => void, signal?: AbortSignal, method: "PUT" | "POST" = "PUT"): Promise<T> {
+export function upload<T = void>(path: string, file: Blob, onProgress: (p: Progress) => void, signal?: AbortSignal, method: "PUT" | "POST" = "PUT", idle = sendIdle): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open(method, base + path);
     xhr.setRequestHeader("X-Avsys", "1");
-    xhr.upload.onprogress = (e) => onProgress({ sent: e.loaded, total: e.lengthComputable ? e.total : file.size });
+    let stalled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const quiet = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        stalled = true;
+        xhr.abort();
+      }, idle);
+    };
+    const done = () => clearTimeout(timer);
+    xhr.upload.onprogress = (e) => {
+      quiet();
+      onProgress({ sent: e.loaded, total: e.lengthComputable ? e.total : file.size });
+    };
     // All of it is sent: the rest is the panel's.
-    xhr.upload.onload = () => onProgress({ sent: file.size, total: file.size });
-    xhr.onerror = () => reject(new ApiError(0, "network", "Could not reach the panel. Check your connection."));
-    xhr.onabort = () => reject(new ApiError(0, "aborted", "Upload cancelled."));
+    xhr.upload.onload = () => {
+      done();
+      onProgress({ sent: file.size, total: file.size });
+    };
+    xhr.onerror = () => {
+      done();
+      reject(new ApiError(0, "network", "Could not reach the panel. Check your connection."));
+    };
+    xhr.onabort = () => {
+      done();
+      reject(stalled ? new ApiError(0, "stalled", "The upload stopped. Try again.") : new ApiError(0, "aborted", "Upload cancelled."));
+    };
     xhr.onload = () => {
+      done();
       const isJSON = xhr.getResponseHeader("Content-Type")?.includes("application/json");
       let data: unknown = xhr.responseText;
       if (isJSON) {
@@ -119,6 +146,7 @@ export function upload<T = void>(path: string, file: Blob, onProgress: (p: Progr
     if (signal?.aborted) return reject(new ApiError(0, "aborted", "Upload cancelled."));
     signal?.addEventListener("abort", () => xhr.abort(), { once: true });
     xhr.send(file);
+    quiet();
   });
 }
 
@@ -172,21 +200,27 @@ export async function sendInParts(part: (q: PartQuery) => string, received: (q: 
   do {
     const from = at;
     const piece = file.slice(from, Math.min(from + partSize, file.size));
+    const waiting = wait && from === 0;
     try {
       const got = await upload<{ received: number }>(
-        part({ upload: name, offset: from, length: piece.size, size: file.size, wait: wait && from === 0 ? "true" : undefined }),
+        part({ upload: name, offset: from, length: piece.size, size: file.size, wait: waiting ? "true" : undefined }),
         piece,
         (p) => onProgress({ sent: from + p.sent, total: file.size }),
         signal,
+        "PUT",
+        // The first, to a server made a moment ago, waits for its files
+        // before any of it is taken.
+        waiting ? 4 * sendIdle : sendIdle,
       );
       // Taken, and no further: as one lost.
       if (got.received <= from && file.size > 0) throw new ApiError(0, "lost", "The part did not arrive.");
       at = got.received;
       failing = 0;
     } catch (err) {
-      // Lost on the way, or the panel or the server's files out of reach
-      // for a moment: again, from where it got to. Turned down: not.
-      const lost = err instanceof ApiError && (err.status === 0 || err.status >= 502 || err.code === "offset") && err.code !== "aborted" && err.status !== 507;
+      // Lost on the way, stopped partway, or the panel or the server's
+      // files out of reach for a moment: again, from where it got to.
+      // Turned down: not.
+      const lost = err instanceof ApiError && (err.status === 0 || err.status === 408 || err.status >= 502 || err.code === "offset") && err.code !== "aborted" && err.status !== 507;
       if (!lost || ++failing > 10) throw err;
       onProgress({ sent: from, total: file.size });
       await pause(Math.min(30_000, 500 * 2 ** failing), signal);

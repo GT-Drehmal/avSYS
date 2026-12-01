@@ -81,6 +81,9 @@ who can make one only once they have two-factor, where they have to.
 
 - Request bodies are JSON unless a route says it takes a file, in which
   case the body is the file's bytes. JSON bodies are at most 1 MiB.
+- A body that sends nothing for a minute is given up on with
+  `408 stalled`, and an answer nobody reads for a minute is cut off. There
+  is no limit on how long a body or answer that keeps moving takes.
 - Answers are JSON unless said otherwise.
 - A failure is `{"code": "...", "message": "..."}` with a matching status.
   `message` is a sentence meant for a person. Common codes: `invalid`
@@ -814,7 +817,10 @@ Send a part. **Operator.** Query: `upload`, `offset` (bytes sent so far;
 0 starts over), `size?` (the whole file, to check there is room),
 `length?` (this part's length, to notice one cut short). Body: the part.
 Returns `{received}`. A part that is not the next one gets
-`409 {"code":"offset","received":N}`.
+`409 {"code":"offset","received":N}`. A part that stops arriving gets
+`408 stalled`, and nothing of it is kept: ask how much has arrived, and
+send it again from there. Send it again too after a `5xx`, or when the
+connection is lost.
 
 ### `DELETE /orgs/{org}/uploads`
 
@@ -1307,7 +1313,9 @@ Query: `upload`. Returns `{received}`.
 
 Send a part of an archive straight into the server's volume. **Admin.**
 Query: `upload`, `offset`, `length?`, `wait?`. Body: up to 64 MiB. Returns
-`{received}`; `409 offset` as for [uploads](#uploads). Then call
+`{received}`; `409 offset` and `408 stalled` as for [uploads](#uploads);
+`502 workspace` when the server's files stop answering partway, which is
+sent again the same way. Then call
 `PUT .../import?from=upload&upload=<id>&size=<bytes>`.
 
 ### `DELETE /orgs/{org}/servers/{server}/import/upload`

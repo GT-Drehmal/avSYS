@@ -302,7 +302,19 @@ func (p *workspacePool) connect(ctx context.Context, namespace, server string, d
 		existing.lastUsed.Store(time.Now().UnixNano())
 		return existing.sftp, nil
 	}
-	p.conns[key] = &pooledSFTP{ssh: conn, sftp: sc, lastUsed: used}
+	kept := &pooledSFTP{ssh: conn, sftp: sc, lastUsed: used}
+	p.conns[key] = kept
+	// A connection the gateway gave up on, as one to a workspace gone
+	// silent, is forgotten at once, and what still waits on it let go.
+	go func() {
+		_ = conn.Wait()
+		p.mu.Lock()
+		if p.conns[key] == kept {
+			delete(p.conns, key)
+		}
+		p.mu.Unlock()
+		kept.close()
+	}()
 	return sc, nil
 }
 
@@ -682,6 +694,10 @@ func (s *Server) writeFile(w http.ResponseWriter, r *http.Request, u *store.User
 		if errors.As(err, &tooLarge) {
 			_ = sc.Remove(tmp)
 			return &Error{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Message: "Over 2 GB in one request: send it in parts."}
+		}
+		if errors.Is(err, errBodyStalled) {
+			_ = sc.Remove(tmp)
+			return errStalled
 		}
 		// Said before what was written is taken away, which would make
 		// room again.

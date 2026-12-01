@@ -82,6 +82,16 @@ replica, replaced with `Recreate`, because the database is a single file on
 a ReadWriteOnce volume. Game servers keep running while the panel is away;
 connections through the router and the SSH gateway drop for that moment.
 
+Nothing that moves data waits for ever. A connection to a workspace that
+goes silent, even when asked whether it is still there (a stalled tunnel, a
+pod on a node that stopped), is closed after 90 seconds, which fails the
+file transfer, command or snapshot using it; one that never answers is
+given up on after 20 (`internal/sshgw`). A browser's upload that sends
+nothing for a minute, or a download it stops reading, is given up on too
+(`internal/api/stall.go`), letting go of the server's files and its upload
+lock. None of these limit how long something that keeps moving takes. The
+page sends a part that failed again, from where the panel says it got to.
+
 ## The `MinecraftServer` resource
 
 `api/v1alpha1` defines it. The `spec` is the same in the API as in the

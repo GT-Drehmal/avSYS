@@ -156,9 +156,12 @@ func (s *Server) importUploadPart(w http.ResponseWriter, r *http.Request, u *sto
 	if room := mc.Spec.Storage.Size.Value(); room > 0 && offset+r.ContentLength > room {
 		return &Error{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Message: "The archive is larger than the server's storage. Give the server more."}
 	}
-	lock, _ := uploadLocks.LoadOrStore(a.Namespace+"/"+mc.Name, &sync.Mutex{})
-	lock.(*sync.Mutex).Lock()
-	defer lock.(*sync.Mutex).Unlock()
+	// Waited for only while whoever sent this part is still there.
+	lock := lockOf(&uploadLocks, a.Namespace+"/"+mc.Name)
+	if err := lock.lock(r.Context()); err != nil {
+		return err
+	}
+	defer lock.unlock()
 
 	sc, done, err := s.filesOf(r.Context(), mc, wait && offset == 0)
 	if err != nil {
@@ -218,7 +221,10 @@ func (s *Server) importUploadPart(w http.ResponseWriter, r *http.Request, u *sto
 		case errors.As(err, &tooLarge):
 			return &Error{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Message: "A part can be at most 64 MB."}
 		case body.err != nil:
-			return errBadRequest("The part did not arrive whole: %v.", body.err)
+			if errors.Is(body.err, errBodyStalled) {
+				s.Log.Warn("an upload's part stopped arriving", "server", mc.Name, "stage", "import")
+			}
+			return cutShort(body.err)
 		default:
 			// The server's files went out of reach: sent again once they
 			// are back.
