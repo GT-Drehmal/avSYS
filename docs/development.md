@@ -37,6 +37,11 @@ make generate        # after changing api/
   added to that table (`TestOrganizationRoutes`), or the tests fail. A new
   route of any kind also needs a heading in [docs/api.md](api.md)
   (`TestEveryRouteIsDocumented`).
+- **Against a real game.** Tests tagged `realgame` talk to a game's RCON
+  at `AVSYS_TEST_RCON` (host:port), password `AVSYS_TEST_RCON_PASSWORD`. A
+  vanilla game in plain Docker will do:
+  `docker run -d -e EULA=TRUE -e VERSION=1.21.1 -e RCON_PASSWORD=secret itzg/minecraft-server`,
+  then `go test -tags realgame -run RealGame ./internal/api/`.
 - **Web unit tests** in `web/unit` check the web UI's own logic, such as
   completing console commands, without a browser: `bun run test:unit` in
   `web/`, and part of `make test`.

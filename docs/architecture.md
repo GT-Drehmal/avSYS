@@ -267,7 +267,14 @@ stateDiagram-v2
   while the connection is open), and when the server is seen asked to stop,
   sleep or restart, or no longer running. It makes none again until the
   server is seen running again, or two minutes later if it never stopped
-  (`internal/api/rconlines.go`).
+  (`internal/api/rconlines.go`). The game gathers what an RCON command
+  prints in one place for all its connections, emptied as each command
+  starts, so two commands at once on two connections can each get the
+  other's output. The panel sends one game one command at a time, on
+  whichever connection: console commands, the lists, how fast it ticks,
+  reading its help and the saves around a snapshot take turns. Commands
+  from elsewhere, such as `mc run` in a server's shell, are not in that
+  queue.
 - **Health.** The image's own health check decides when the game is
   ready. A game still loading is given time before the pod is replaced.
 - **Players.** Every ten seconds the controller asks each running game, as
