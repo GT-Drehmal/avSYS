@@ -103,7 +103,7 @@ function Tab({ to, end, children }: { to: string; end?: boolean; children: React
  */
 function Fact({ label, children, wide, editable }: { label: string; children: React.ReactNode; wide?: boolean; editable?: boolean }) {
   return (
-    <div className={cx("group/fact flex min-w-0 flex-col gap-0.5", wide && "col-span-2")}>
+    <div className={cx("flex min-w-0 flex-col gap-0.5", wide && "col-span-2")}>
       <dt className="label-mono">{label}</dt>
       <dd className={cx("min-w-0 text-[13px]", !editable && "truncate")}>{children}</dd>
     </div>

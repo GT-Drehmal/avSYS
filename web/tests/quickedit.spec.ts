@@ -192,6 +192,84 @@ test("operators and members see the address and memory, and no way to change the
   await expect(facts(page).getByRole("button", { name: "Edit memory" })).toBeVisible();
 });
 
+test("the address's copy icon and pencil show together, and go together", async ({ page, as, org }) => {
+  const slug = await org(["hub"]);
+  await as("owner");
+  await page.goto(`/o/${slug}/s/hub`);
+  const copy = facts(page).getByRole("button", { name: `hub.${slug}.play.test` });
+  const icon = copy.locator("svg");
+  const pencil = facts(page).getByRole("button", { name: "Edit address" });
+  await expect(copy).toBeVisible();
+  await expect(icon).toHaveCSS("opacity", "0");
+  await expect(pencil).toHaveCSS("opacity", "0");
+  await pencil.hover();
+  await expect(icon).toHaveCSS("opacity", "1");
+  await expect(pencil).toHaveCSS("opacity", "1");
+  await copy.hover();
+  await expect(icon).toHaveCSS("opacity", "1");
+  await expect(pencil).toHaveCSS("opacity", "1");
+  await page.mouse.move(0, 0);
+  await expect(icon).toHaveCSS("opacity", "0");
+  await expect(pencil).toHaveCSS("opacity", "0");
+  // Keyboard focus on either shows both.
+  await copy.focus();
+  await page.keyboard.press("Tab");
+  await expect(pencil).toBeFocused();
+  await expect(icon).toHaveCSS("opacity", "1");
+  await expect(pencil).toHaveCSS("opacity", "1");
+});
+
+test("finished with the mouse, the pencil goes with the mouse; finished with the keyboard, it has the focus", async ({ page, as, org }) => {
+  const slug = await org(["hub"]);
+  await as("owner");
+  await page.goto(`/o/${slug}/s/hub`);
+  const pencil = facts(page).getByRole("button", { name: "Edit address" });
+  const field = page.getByRole("textbox", { name: "Address" });
+  const away = () => page.mouse.move(0, 0);
+
+  // Saved with the mouse.
+  await pencil.click();
+  await field.fill(`mouse.${slug}.test`);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(facts(page).getByRole("button", { name: `mouse.${slug}.test` })).toBeVisible();
+  await away();
+  await expect(pencil).not.toBeFocused();
+  await expect(pencil).toHaveCSS("opacity", "0");
+  // Left with the mouse.
+  await pencil.click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(field).toBeHidden();
+  await away();
+  await expect(pencil).not.toBeFocused();
+  await expect(pencil).toHaveCSS("opacity", "0");
+
+  // Saved with Enter.
+  await facts(page).getByRole("button", { name: `mouse.${slug}.test` }).focus();
+  await page.keyboard.press("Tab");
+  await expect(pencil).toBeFocused();
+  await page.keyboard.press("Enter");
+  await field.fill(`keys.${slug}.test`);
+  await page.keyboard.press("Enter");
+  await expect(facts(page).getByRole("button", { name: `keys.${slug}.test` })).toBeVisible();
+  await expect(pencil).toBeFocused();
+  await expect(pencil).toHaveCSS("opacity", "1");
+
+  // Saved with the Save button, pressed from the keyboard.
+  const memoryPencil = facts(page).getByRole("button", { name: "Edit memory" });
+  await memoryPencil.focus();
+  await page.keyboard.press("Enter");
+  const memory = page.getByRole("spinbutton", { name: "Memory in GB" });
+  await expect(memory).toBeFocused();
+  await memory.fill("3");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(memory).toBeHidden();
+  await expect(facts(page)).toContainText("3 GB");
+  await expect(memoryPencil).toBeFocused();
+  await expect(memoryPencil).toHaveCSS("opacity", "1");
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 

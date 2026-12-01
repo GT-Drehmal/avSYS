@@ -507,7 +507,8 @@ async function copyToClipboard(value: string, near: HTMLElement) {
  * Text that copies itself when clicked: addresses, commands, tokens. With
  * whole, text cut short to fit is shown whole while pointed at or focused.
  */
-export function CopyText({ value, display, className, wrap, whole }: { value: string; display?: ReactNode; className?: string; wrap?: boolean; whole?: boolean }) {
+/** iconClassName adds to when its copy icon shows, as with other buttons beside it. */
+export function CopyText({ value, display, className, iconClassName, wrap, whole }: { value: string; display?: ReactNode; className?: string; iconClassName?: string; wrap?: boolean; whole?: boolean }) {
   const [copied, setCopied] = useState(false);
   const [cut, setCut] = useState(false);
   const shown = useRef<HTMLSpanElement>(null);
@@ -535,7 +536,7 @@ export function CopyText({ value, display, className, wrap, whole }: { value: st
       <span ref={shown} className={wrap ? "break-all" : "truncate"}>
         {display ?? value}
       </span>
-      {copied ? <Check className="size-3.5 shrink-0 text-accent" /> : <Copy className="size-3.5 shrink-0 text-faint opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />}
+      {copied ? <Check className="size-3.5 shrink-0 text-accent" /> : <Copy className={cx("size-3.5 shrink-0 text-faint opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100", iconClassName)} />}
     </button>
   );
   if (!whole) return button();
