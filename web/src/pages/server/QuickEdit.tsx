@@ -97,7 +97,12 @@ export function AddressValue({ server, canEdit, editing, onEditing }: EditProps)
   // A server with no network has no address to give it: Settings says so.
   const editable = canEdit && server.spec.expose.type !== "None";
   const pencil = useReturnFocus(editing);
-  if (editable && editing) return <AddressForm server={server} onClose={() => onEditing(false)} />;
+  // Known before the form opens, so that it opens with them.
+  const domains = useDomains(server.org, editable);
+  if (editable && editing) {
+    if (domains.isPending) return <span className="text-muted">…</span>;
+    return <AddressFields server={server} domains={domains.data?.domains ?? []} onClose={() => onEditing(false)} />;
+  }
   if (!address) {
     return editable ? (
       <button ref={pencil} type="button" onClick={() => onEditing(true)} className="text-accent hover:underline">
@@ -115,12 +120,9 @@ export function AddressValue({ server, canEdit, editing, onEditing }: EditProps)
   );
 }
 
-function AddressForm({ server, onClose }: { server: Server; onClose: () => void }) {
-  // Asked for again as the form opens, in case they changed since.
-  const answer = useQuery({ queryKey: ["domains", server.org], queryFn: () => api.get<{ domains: string[] }>(`/orgs/${server.org}/domains`) });
-  if (answer.isPending) return <span className="text-muted">…</span>;
-  return <AddressFields server={server} domains={answer.data?.domains ?? []} onClose={onClose} />;
-}
+/** The organization's domains, as the new-server form and its settings ask for them. */
+const useDomains = (org: string, enabled: boolean) =>
+  useQuery({ queryKey: ["domains", org], queryFn: () => api.get<{ domains: string[] }>(`/orgs/${org}/domains`), enabled });
 
 function AddressFields({ server, domains, onClose }: { server: Server; domains: string[]; onClose: () => void }) {
   const was = server.spec.expose.hostname ?? "";
@@ -165,7 +167,7 @@ function AddressFields({ server, domains, onClose }: { server: Server; domains: 
           autoCorrect="off"
         />
         {domains.length > 0 && (
-          <Select aria-label="Domain" value={domain} onChange={(e) => setDomain(e.target.value)} className="w-auto max-w-40 shrink-0 font-mono">
+          <Select aria-label="Domain" value={domain} onChange={(e) => setDomain(e.target.value)} className="w-auto max-w-32 shrink-0 font-mono">
             {domains.map((d) => (
               <option key={d} value={d}>
                 .{d}
