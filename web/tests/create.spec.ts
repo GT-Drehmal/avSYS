@@ -1258,9 +1258,6 @@ test("a mod's version is picked in the form as on the Content page", async ({ pa
   const { mods } = (await sent).postDataJSON().spec;
   expect(mods).toHaveLength(1);
   expect(mods[0]).toMatchObject({ source: "modrinth", project: "luckperms", version: "", versionName: "" });
-  // Answered before the page goes: it is asked what this change adds first,
-  // and a request still on its way as the page closes can reach the panel.
-  await expect(page.getByText("Not sent by the test.")).toBeVisible();
 });
 
 test("a new server can be given a snapshot schedule of its own, as in its settings", async ({ page, as, org, api }) => {

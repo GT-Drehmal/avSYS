@@ -6,7 +6,7 @@ import { PackContents, PackIcon } from "../../components/Modpack";
 import { Button, Chip, Field, Input, Notice, SearchBox, Toggle } from "../../components/ui";
 import { cancelled, UploadProgress, useUpload } from "../../components/Uploading";
 import { NewerWorldConfirm } from "../../components/NewerWorld";
-import { api, ApiError, atLeast, qs, serverPath, type ContentKind, type ContentPlan, type ContentRef, type FoundFile, type ModrinthVersion, type ResourcePack, type Server } from "../../lib/api";
+import { api, ApiError, atLeast, qs, serverPath, type ContentKind, type ContentRef, type FoundFile, type ModrinthVersion, type ResourcePack, type Server } from "../../lib/api";
 import { ArchiveError } from "../../lib/archive";
 import { softwareWords } from "../../lib/format";
 import { inspectPack } from "../../lib/mrpack";
@@ -16,7 +16,7 @@ import { applyServer, keys, useAction, useMeta, useUpdateServer } from "../../li
 import { matches } from "../../lib/search";
 import { toast } from "../../lib/toast";
 import { useGameVersions } from "../../lib/software";
-import { EmptySection, PackFromModpack, PackStack, SectionHead, useNeedsFirst, VersionDialog } from "../../components/ContentParts";
+import { EmptySection, PackFromModpack, PackStack, SectionHead, VersionDialog } from "../../components/ContentParts";
 import { useServerContext } from "./ServerPage";
 
 /** How many items of content a server has before its page has a search box. */
@@ -92,23 +92,7 @@ export function Mods() {
     }
   };
 
-  // Modrinth content added, or given another version, on a server where the
-  // panel adds what it needs: what else that does is confirmed first.
-  const needs = useNeedsFirst();
-  const changeMods = (next: ContentRef[], changed: ContentRef, title: string) => {
-    if (!server.spec.dependenciesListed || changed.source !== "modrinth") return update.mutate({ mods: next });
-    needs
-      .check(
-        title,
-        () => api.patch<ContentPlan>(`${serverPath(server.org, server.name)}?dryRun=true`, { spec: { mods: next } }),
-        () => update.mutate({ mods: next }),
-      )
-      .catch((err) => toast.error(err instanceof Error ? err.message : "Something went wrong."));
-  };
-  const setMod = (index: number, patch: Partial<ContentRef>) => {
-    const next = mods.map((m, i) => (i === index ? { ...m, ...patch } : m));
-    changeMods(next, next[index], `Change ${next[index].title || next[index].project} to ${patch.versionName || "the newest"}?`);
-  };
+  const setMod = (index: number, patch: Partial<ContentRef>) => update.mutate({ mods: mods.map((m, i) => (i === index ? { ...m, ...patch } : m)) });
   // What is in its folders that the panel did not add is looked at again
   // as the page is opened: put there a moment ago, it shows.
   const found = server.found ?? [];
@@ -295,9 +279,9 @@ export function Mods() {
         <AddContentDialog
           software={server.spec}
           mods={mods}
-          busy={update.isPending || needs.checking}
+          busy={update.isPending}
           description="Downloaded when the server next starts."
-          onAdd={(ref) => changeMods([...mods, ref], ref, `Add ${ref.title || ref.project}?`)}
+          onAdd={(ref) => update.mutate({ mods: [...mods, ref] })}
           onUpload={upload}
           start={adding}
           only
@@ -377,7 +361,6 @@ export function Mods() {
           }}
         />
       )}
-      {needs.dialog}
       <NewerWorldConfirm
         open={!!olderPack}
         onOpenChange={(o) => !o && setOlderPack(null)}

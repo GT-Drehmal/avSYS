@@ -80,7 +80,6 @@ export const api = {
   put: <T>(path: string, body: unknown) => request<T>("PUT", path, body),
   del: <T = void>(path: string, body?: unknown) => request<T>("DELETE", path, body),
   putRaw: <T = void>(path: string, data: BodyInit) => request<T>("PUT", path, undefined, data),
-  postRaw: <T = void>(path: string, data: BodyInit) => request<T>("POST", path, undefined, data),
 };
 
 /** How much of an upload has been sent. */
@@ -357,25 +356,6 @@ export interface ContentRef {
   /** Added by the panel for what needs it; neededBy is what on the list needs it (by project), whoever added it. */
   dependency?: boolean;
   neededBy?: string[];
-}
-
-/** An entry a change to content would add, find there, change or remove beyond what it asks: a dry run's answer. */
-export interface PlannedEntry {
-  project?: string;
-  title: string;
-  iconUrl?: string;
-  versionName?: string;
-  /** For a change, the version it was at. */
-  from?: string;
-  /** The titles of what newly needs it. */
-  neededBy?: string[];
-}
-
-export interface ContentPlan {
-  adds: PlannedEntry[];
-  has: PlannedEntry[];
-  changes: PlannedEntry[];
-  removes: PlannedEntry[];
 }
 
 export interface Modpack {
