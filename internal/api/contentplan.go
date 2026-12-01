@@ -176,7 +176,9 @@ func listUpload(spec *avsysv1.MinecraftServerSpec, entry avsysv1.ContentRef) {
 	}
 	spec.Mods = append(mods, entry)
 	if controller.ListsDependencies(spec) {
-		replaceProvided(spec, func(m *avsysv1.ContentRef) bool { return m.Source == avsysv1.SourceUpload && m.Project == entry.Project })
+		replaceProvided(spec, func(m *avsysv1.ContentRef) bool {
+			return m.Source == avsysv1.SourceUpload && m.Project == entry.Project
+		})
 	}
 }
 
