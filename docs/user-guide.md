@@ -424,14 +424,13 @@ needs to run, and what that needs, unless the server has it already:
   again in a moment.
 - Servers made before this version don't do this: the server downloads
   what its mods need as it starts, and can bring a second copy of one it
-  has as an upload or a build of its own. Turn on **Let the panel add
-  needed mods** at the top of the page (Admin and up) to switch: a window
-  shows what it adds and what is already there, then **Apply**. It needs
+  has as an upload or a build of its own. Their Content page says "What
+  this content needs isn't on this list" (to Admin and up). **List them
+  here** shows what it adds and what is already there; **Confirm** lists
+  them, and from then on the server works like a new one. It needs
   Modrinth to answer, and applies at the next start. A
   `MODRINTH_DOWNLOAD_DEPENDENCIES` under **Settings → Advanced →
-  Environment** is taken off with it. Turned off again, the server
-  downloads what mods need once more; what the panel added stays, like
-  anything added by hand.
+  Environment** is taken off with it.
 
 **Content already on the server.** Mods, plugins and datapacks that are in
 the server's folders but were not added here join the list by themselves,

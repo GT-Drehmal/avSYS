@@ -166,6 +166,8 @@ export function Mods() {
 
   return (
     <div className="flex flex-col gap-5">
+      {canEdit && !modpack && !server.spec.dependenciesListed && mods.some((m) => m.source === "modrinth") && <ListNeeded server={server} />}
+
       {modpack && (
         <div className="flex flex-col gap-2 rounded-lg border border-line bg-surface px-4 py-3">
           <div className="flex items-center gap-3">
@@ -215,8 +217,6 @@ export function Mods() {
           Uses Java {server.java.effective} instead of {server.java.game} because some content needs it.
         </Notice>
       )}
-
-      {canEdit && !modpack && <NeededMods server={server} />}
 
       {/* Kept while something is searched for, to clear it, however few are left. */}
       {(total > searchFrom || query !== "") && <SearchBox value={query} onChange={setQuery} label="Search content" />}
@@ -394,42 +394,44 @@ export function Mods() {
 }
 
 /**
- * Whether the panel adds what Modrinth content needs to the list, rather
- * than the server downloading it at each start: switched on once what that
- * adds and marks is seen, from a dry run of the same change.
+ * On a server made before the panel listed what Modrinth content needs (the
+ * server downloads it as it starts), a way to have it listed: shown first
+ * by a dry run of the same change, then applied for good.
  */
-function NeededMods({ server }: { server: Server }) {
+function ListNeeded({ server }: { server: Server }) {
   const qc = useQueryClient();
   const path = serverPath(server.org, server.name);
-  const own = (server.spec.env ?? []).some((e) => e.name === "MODRINTH_DOWNLOAD_DEPENDENCIES");
+  const on = { spec: { dependenciesListed: true } };
   const [plan, setPlan] = useState<ContentPlan | null>(null);
-  const preview = useAction(() => api.patch<ContentPlan>(`${path}?dryRun=true`, { spec: { dependenciesListed: true } }));
-  const apply = useAction((listed: boolean) => api.patch<Server>(path, { spec: { dependenciesListed: listed } }));
-  const set = (listed: boolean) =>
-    apply.mutate(listed, {
-      onSuccess: (next) => {
-        applyServer(qc, next);
-        setPlan(null);
-      },
-    });
+  const preview = useAction(() => api.patch<ContentPlan>(`${path}?dryRun=true`, on));
+  const apply = useAction(() => api.patch<Server>(path, on));
   return (
     <>
-      <Toggle
-        checked={!!server.spec.dependenciesListed && !own}
-        disabled={preview.isPending || apply.isPending}
-        onChange={(on) => (on ? preview.mutate(undefined, { onSuccess: setPlan }) : set(false))}
-        label="Let the panel add needed mods"
-        hint="What each mod needs is added to this list. Off, the server downloads it as it starts."
-      />
+      <Notice
+        tone="info"
+        action={
+          <Button size="sm" loading={preview.isPending} onClick={() => preview.mutate(undefined, { onSuccess: setPlan })}>
+            List them here
+          </Button>
+        }
+      >
+        What this content needs isn't on this list.
+      </Notice>
       <NeedsConfirm
-        title="Let the panel add needed mods?"
+        title="List what this content needs?"
         description="Applies at the next start."
-        action="Apply"
         adds="Adds"
         plan={plan}
         loading={apply.isPending}
         onClose={() => setPlan(null)}
-        onConfirm={() => set(true)}
+        onConfirm={() =>
+          apply.mutate(undefined, {
+            onSuccess: (next) => {
+              applyServer(qc, next);
+              setPlan(null);
+            },
+          })
+        }
       />
     </>
   );

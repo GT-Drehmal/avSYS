@@ -108,7 +108,7 @@ test("a mod that needs nothing new is added without asking", async ({ page, as, 
   expect((await api("owner").get(server)).spec.mods.map((m: Entry) => m.project)).toEqual(["lithium"]);
 });
 
-test("an older server is switched to the panel adding needed mods once what it adds is seen, and back", async ({ page, as, org, api }) => {
+test("an older server has what its mods need listed once that is seen, and then never asks again", async ({ page, as, org, api, pageAs }) => {
   const slug = await org([]);
   const server = `/orgs/${slug}/servers/harpy`;
   // As one made before: the server downloads what mods need, and has its own env for it.
@@ -116,21 +116,29 @@ test("an older server is switched to the panel adding needed mods once what it a
   await api("owner").post(`/orgs/${slug}/servers`, { ...made, spec: { ...made.spec, env: [{ name: "MODRINTH_DOWNLOAD_DEPENDENCIES", value: "none" }] } });
   await api("owner").patch(server, { spec: { dependenciesListed: false } });
   expect(listed((await api("owner").get(server)).spec.mods)).toEqual([["kinswathe", "vKINS001", false, []]]);
+
+  // An operator is not told: only an admin can do it.
+  const invite = await api("owner").post(`/orgs/${slug}/invites`, { role: "operator" });
+  await api("operator").post(`/invites/${invite.token}/accept`);
+  const operator = await pageAs("operator");
+  await operator.goto(`/o/${slug}/s/harpy/content`);
+  await expect(operator.getByRole("region", { name: "Mods" }).getByText("Kinswathe", { exact: true })).toBeVisible();
+  await expect(operator.getByText("What this content needs isn't on this list.")).toHaveCount(0);
+  await expect(operator.getByRole("button", { name: "List them here" })).toHaveCount(0);
+
   await as("owner");
   await page.goto(`/o/${slug}/s/harpy/content`);
-
-  const toggle = page.getByRole("switch", { name: "Let the panel add needed mods" });
-  await expect(toggle).not.toBeChecked();
-  await toggle.click();
-  const preview = page.getByRole("dialog", { name: "Let the panel add needed mods?" });
+  await expect(page.getByRole("switch", { name: /needed mods/ })).toHaveCount(0);
+  await expect(page.getByText("What this content needs isn't on this list.")).toBeVisible();
+  await page.getByRole("button", { name: "List them here" }).click();
+  const preview = page.getByRole("dialog", { name: "List what this content needs?" });
   await expect(preview.getByRole("region", { name: "Adds" })).toHaveText("AddsWathe (needed by Kinswathe)");
-  // Nothing changes until it is applied.
+  // Nothing changes until it is confirmed.
   expect((await api("owner").get(server)).spec.dependenciesListed ?? false).toBe(false);
-  await preview.getByRole("button", { name: "Apply" }).click();
+  await preview.getByRole("button", { name: "Confirm" }).click();
   await expect(preview).toHaveCount(0);
-  await expect(toggle).toBeChecked();
-  const mods = page.getByRole("region", { name: "Mods" });
-  await expect(mods.getByText("Needed by Kinswathe")).toBeVisible();
+  await expect(page.getByText("What this content needs isn't on this list.")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Mods" }).getByText("Needed by Kinswathe")).toBeVisible();
   const { spec } = await api("owner").get(server);
   expect(spec.dependenciesListed).toBe(true);
   expect(spec.env ?? []).toEqual([]);
@@ -138,16 +146,18 @@ test("an older server is switched to the panel adding needed mods once what it a
     ["kinswathe", "vKINS001", false, []],
     ["PWATHE01", "vWATHE01", true, ["kinswathe"]],
   ]);
+  // Gone for good.
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Mods" }).getByText("Needed by Kinswathe")).toBeVisible();
+  await expect(page.getByRole("button", { name: "List them here" })).toHaveCount(0);
+});
 
-  // Back: Wathe stays, as if added by hand.
-  await toggle.click();
-  await expect(toggle).not.toBeChecked();
-  await expect(mods.getByText("Needed by Kinswathe")).toHaveCount(0);
-  await expect(mods.getByRole("button", { name: "Remove Wathe", exact: true })).toBeVisible();
-  const back = (await api("owner").get(server)).spec;
-  expect(back.dependenciesListed ?? false).toBe(false);
-  expect(listed(back.mods)).toEqual([
-    ["kinswathe", "vKINS001", false, []],
-    ["PWATHE01", "vWATHE01", false, []],
-  ]);
+test("a new server never asks to list what its mods need", async ({ page, as, org, api }) => {
+  const slug = await org([]);
+  await api("owner").post(`/orgs/${slug}/servers`, harpy([{ source: "modrinth", kind: "mod", project: "kinswathe", version: "vKINS001" }]));
+  await as("owner");
+  await page.goto(`/o/${slug}/s/harpy/content`);
+  await expect(page.getByRole("region", { name: "Mods" }).getByText("Needed by Kinswathe")).toBeVisible();
+  await expect(page.getByText("What this content needs isn't on this list.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "List them here" })).toHaveCount(0);
 });

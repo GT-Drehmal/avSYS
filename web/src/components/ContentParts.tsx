@@ -378,7 +378,6 @@ export function NeedsConfirm({
   onConfirm,
   onClose,
   description = "Other content changes with it.",
-  action = "Confirm",
   adds = "Also adds",
   loading,
 }: {
@@ -387,7 +386,6 @@ export function NeedsConfirm({
   onConfirm: () => void;
   onClose: () => void;
   description?: string;
-  action?: string;
   adds?: string;
   loading?: boolean;
 }) {
@@ -401,7 +399,7 @@ export function NeedsConfirm({
       ]
     : [];
   return (
-    <Confirm open={!!plan} onOpenChange={(o) => !o && onClose()} title={title} description={description} action={action} safe loading={loading} onConfirm={onConfirm}>
+    <Confirm open={!!plan} onOpenChange={(o) => !o && onClose()} title={title} description={description} action="Confirm" safe loading={loading} onConfirm={onConfirm}>
       <div className="flex flex-col gap-3 text-[13px]">
         {parts.every(([, list]) => list.length === 0) && <p className="text-muted">Nothing to add.</p>}
         {parts
