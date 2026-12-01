@@ -391,7 +391,7 @@ func TestMoveVolumeGivenUp(t *testing.T) {
 func TestMovingHoldsMemory(t *testing.T) {
 	mc := &avsysv1.MinecraftServer{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{avsysv1.AnnotationMoving: "b"}}}
 	mc.Spec.State = avsysv1.StateStopped
-	if !holdsMemory(mc) {
+	if !HoldsMemory(mc) {
 		t.Error("a server being moved holds no memory")
 	}
 }

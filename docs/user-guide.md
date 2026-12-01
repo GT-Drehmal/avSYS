@@ -768,6 +768,15 @@ memory, servers and players.
 - **New servers on \<node\>**, when off, keeps new servers off that node
   unless someone picks it.
 
+**Usage bars.** At the foot of the sidebar, above **Help**, three bars show
+how much of the whole cluster is taken, the same for everyone: **Memory**
+given to servers that run, out of what the nodes have (point at it to see
+what is in use); **CPU** in use; and **Storage**, servers' disks plus
+snapshots, out of the nodes' disks (a figure alone where that size is not
+known). A bar turns amber from 80% and red from 95%. For the panel's
+administrator, each opens the Nodes page. The bars are not shown where the
+cluster does not report use, nor on a phone.
+
 ## Instance settings
 
 Settings for the whole panel, for its administrator: **Account menu →

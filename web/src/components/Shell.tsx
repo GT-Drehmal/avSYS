@@ -8,6 +8,7 @@ import { clearSetups } from "../lib/setups";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { LookMenu } from "./Look";
 import { Picture } from "./Picture";
+import { UsageBars } from "./UsageBars";
 import { Button, cx, Field, Input, Loading, Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, Modal } from "./ui";
 
 /** The mark's pixels: a quartz gate with amethyst light inside, on a 16 by 16 grid of 2-unit cells. */
@@ -270,6 +271,7 @@ export function Shell() {
           </nav>
         )}
         <div className="flex items-center gap-2 md:mt-auto md:flex-col md:items-stretch">
+          <UsageBars admin={me.user.isAdmin} />
           {/* The documentation, in a tab of its own: what is open here stays. */}
           <a
             href={docsURL}
