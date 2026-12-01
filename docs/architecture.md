@@ -400,6 +400,17 @@ otherwise or it runs a modpack:
 - A change that has the image stop downloading dependencies (its env's
   override taken off, or its modpack with extra mods kept) works out what
   every Modrinth entry on the list needs, in that change.
+- Servers made before (`listolder.go`): a loop goes over the servers a
+  minute after the panel starts and every 10 minutes after. Each one
+  without the flag, with a Modrinth entry, no modpack, and no
+  `MODRINTH_DOWNLOAD_DEPENDENCIES` in `env` other than `none` or
+  `required`, is moved while it is stopped, asleep or failed, one at a
+  time: the same change as a `PATCH` naming `dependenciesListed: true`,
+  written once or not at all, and noted in its activity
+  (`content.dependencies`, by no one). One that fails (Modrinth not
+  answering) is left as it is and tried again 4 hours later. When those
+  tries are due is only kept in memory: a panel started anew tries at
+  once.
 
 A restart never changes what is installed. Changing the game version or
 loader pins each entry again for the new one. A file of the server's own

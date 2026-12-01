@@ -358,25 +358,6 @@ export interface ContentRef {
   neededBy?: string[];
 }
 
-/** An entry a change to content would add, find there, change or remove beyond what it asks: a dry run's answer. */
-export interface PlannedEntry {
-  project?: string;
-  title: string;
-  iconUrl?: string;
-  versionName?: string;
-  /** For a change, the version it was at. */
-  from?: string;
-  /** The titles of what newly needs it. */
-  neededBy?: string[];
-}
-
-export interface ContentPlan {
-  adds: PlannedEntry[];
-  has: PlannedEntry[];
-  changes: PlannedEntry[];
-  removes: PlannedEntry[];
-}
-
 export interface Modpack {
   /** "upload" is a .mrpack uploaded to the panel. */
   source: CatalogSource | "upload";

@@ -6,7 +6,7 @@ import { PackContents, PackIcon } from "../../components/Modpack";
 import { Button, Chip, Field, Input, Notice, SearchBox, Toggle } from "../../components/ui";
 import { cancelled, UploadProgress, useUpload } from "../../components/Uploading";
 import { NewerWorldConfirm } from "../../components/NewerWorld";
-import { api, ApiError, atLeast, qs, serverPath, type ContentKind, type ContentPlan, type ContentRef, type FoundFile, type ModrinthVersion, type ResourcePack, type Server } from "../../lib/api";
+import { api, ApiError, atLeast, qs, serverPath, type ContentKind, type ContentRef, type FoundFile, type ModrinthVersion, type ResourcePack, type Server } from "../../lib/api";
 import { ArchiveError } from "../../lib/archive";
 import { softwareWords } from "../../lib/format";
 import { inspectPack } from "../../lib/mrpack";
@@ -16,7 +16,7 @@ import { applyServer, keys, useAction, useMeta, useUpdateServer } from "../../li
 import { matches } from "../../lib/search";
 import { toast } from "../../lib/toast";
 import { useGameVersions } from "../../lib/software";
-import { EmptySection, NeedsConfirm, PackFromModpack, PackStack, SectionHead, VersionDialog } from "../../components/ContentParts";
+import { EmptySection, PackFromModpack, PackStack, SectionHead, VersionDialog } from "../../components/ContentParts";
 import { useServerContext } from "./ServerPage";
 
 /** How many items of content a server has before its page has a search box. */
@@ -150,8 +150,6 @@ export function Mods() {
 
   return (
     <div className="flex flex-col gap-5">
-      {canEdit && !modpack && !server.spec.dependenciesListed && mods.some((m) => m.source === "modrinth") && <ListNeeded server={server} />}
-
       {modpack && (
         <div className="flex flex-col gap-2 rounded-lg border border-line bg-surface px-4 py-3">
           <div className="flex items-center gap-3">
@@ -373,50 +371,6 @@ export function Mods() {
         onConfirm={() => olderPack?.go()}
       />
     </div>
-  );
-}
-
-/**
- * On a server made before the panel listed what Modrinth content needs (the
- * server downloads it as it starts), a way to have it listed: shown first
- * by a dry run of the same change, then applied for good.
- */
-function ListNeeded({ server }: { server: Server }) {
-  const qc = useQueryClient();
-  const path = serverPath(server.org, server.name);
-  const on = { spec: { dependenciesListed: true } };
-  const [plan, setPlan] = useState<ContentPlan | null>(null);
-  const preview = useAction(() => api.patch<ContentPlan>(`${path}?dryRun=true`, on));
-  const apply = useAction(() => api.patch<Server>(path, on));
-  return (
-    <>
-      <Notice
-        tone="info"
-        action={
-          <Button size="sm" loading={preview.isPending} onClick={() => preview.mutate(undefined, { onSuccess: setPlan })}>
-            List them here
-          </Button>
-        }
-      >
-        What this content needs isn't on this list.
-      </Notice>
-      <NeedsConfirm
-        title="List what this content needs?"
-        description="Applies at the next start."
-        adds="Adds"
-        plan={plan}
-        loading={apply.isPending}
-        onClose={() => setPlan(null)}
-        onConfirm={() =>
-          apply.mutate(undefined, {
-            onSuccess: (next) => {
-              applyServer(qc, next);
-              setPlan(null);
-            },
-          })
-        }
-      />
-    </>
   );
 }
 

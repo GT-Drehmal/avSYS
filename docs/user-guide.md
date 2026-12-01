@@ -417,15 +417,14 @@ needs to run, and what that needs, unless the server has it already:
   resource pack.
 - If Modrinth doesn't answer, nothing is added and the page says so. Try
   again in a moment.
-- Servers made before this version don't do this: the server downloads
-  what its mods need as it starts, and can bring a second copy of one it
-  has as an upload or a build of its own. Their Content page says "What
-  this content needs isn't on this list" (to Admin and up). **List them
-  here** shows what it adds and what is already there; **Confirm** lists
-  them, and from then on the server works like a new one. It needs
-  Modrinth to answer, and applies at the next start. A
-  `MODRINTH_DOWNLOAD_DEPENDENCIES` under **Settings → Advanced →
-  Environment** is taken off with it.
+- Servers made before this version are moved to this by the panel, while
+  they are stopped: what their Modrinth content needs is added to the list
+  once, and the server's activity says what was added. A running server
+  is moved after it stops. If Modrinth doesn't answer, nothing changes and
+  it is tried again a few hours later. A `MODRINTH_DOWNLOAD_DEPENDENCIES`
+  of `none` or `required` under **Settings → Advanced → Environment** is
+  taken off with it; a server with another value there, or a modpack, is
+  left as it is.
 
 **Content already on the server.** Mods, plugins and datapacks that are in
 the server's folders but were not added here join the list by themselves,

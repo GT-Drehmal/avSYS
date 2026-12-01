@@ -1074,8 +1074,7 @@ added needs that the server has already, on the list or in its folders;
 `changes` are entries something needs whose version the panel would
 change (`from` is the version before); `removes` are entries the panel
 added that nothing would need. `neededBy` are the titles of what newly
-needs each. The Content page uses it to show what **List them here** would
-add on a server made before the panel listed what content needs.
+needs each.
 
 `notes`, beside `spec` or alone, sets the server's notes: plain text, up to
 500 characters, `""` for none. Notes are the panel's own, for those who
@@ -1120,7 +1119,7 @@ The `spec` of a server, as in `kubectl get mcs -o yaml`:
 | `gameJava` | The Java the game version ships with. Set by the panel. |
 | `modpack` | `{source: modrinth\|curseforge\|upload, project, version, gameVersion, loader, title, versionName, iconUrl}`. |
 | `mods` | Mods, plugins and datapacks: `[{source: modrinth\|curseforge\|url\|upload, kind: mod\|plugin\|datapack, project, version, java, file, title, versionName, iconUrl, description, provides, dependency, neededBy}]`. `file`, for an upload, is where one found in the server's files is kept, which the image is not handed; it is the panel's to say: a request's is not taken, and an entry sent back without it keeps it; `description` is what an uploaded datapack says of itself. `provides`, `dependency` and `neededBy` are the panel's too, kept as they were whatever a request says: the mod IDs the entry's file gives the server; whether the panel added it because other Modrinth content needs it; and what on the list needs it (by `project`), whoever added it. |
-| `dependenciesListed` | Set by the panel on the servers it makes, copies following their original: what Modrinth entries need is added to `mods` as they are added, and the image downloads none (`MODRINTH_DOWNLOAD_DEPENDENCIES=none`). Not set on a server made before, or with a modpack, the image downloads it at each start. A `PATCH` with `dependenciesListed: true` turns it on for such a server: every Modrinth entry's needs are worked out in that change (refused with `upstream` (502) if Modrinth does not answer), and a `MODRINTH_DOWNLOAD_DEPENDENCIES` in `env` is taken off. A request that does not name it leaves it as it is; `MODRINTH_DOWNLOAD_DEPENDENCIES` in `env` overrides both. |
+| `dependenciesListed` | Set by the panel on the servers it makes, copies following their original: what Modrinth entries need is added to `mods` as they are added, and the image downloads none (`MODRINTH_DOWNLOAD_DEPENDENCIES=none`). Not set on a server made before, or with a modpack, the image downloads it at each start. The panel turns it on for a server made before by itself, while the server is stopped (see the user guide); a `PATCH` with `dependenciesListed: true` does the same at once: every Modrinth entry's needs are worked out in that change (refused with `upstream` (502) if Modrinth does not answer), and a `MODRINTH_DOWNLOAD_DEPENDENCIES` in `env` is taken off. A request that does not name it leaves it as it is; `MODRINTH_DOWNLOAD_DEPENDENCIES` in `env` overrides both. |
 | `resourcePack` | `{url, sha1, enforce, prompt, uploaded, project, formats, stack}`. |
 | `properties` | `server.properties` entries the panel sets. |
 | `ops`, `whitelist` | Players, by name or UUID, up to 1000 each. |

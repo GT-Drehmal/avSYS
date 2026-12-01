@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, GripVertical, Plus, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { api, ApiError, serverPath, type CatalogSource, type ContentPlan, type ModrinthVersion, type PlannedEntry, type Server, type StackedPack } from "../lib/api";
+import { api, ApiError, serverPath, type CatalogSource, type ModrinthVersion, type Server, type StackedPack } from "../lib/api";
 import { fetchVersions, sourceNames, versionsKey } from "../lib/catalog";
 import { ago, bytes } from "../lib/format";
 import type { PackFile } from "../lib/mrpack";
@@ -10,7 +10,7 @@ import { toast } from "../lib/toast";
 import { packOfVersion, ProjectLink, stackedTitle } from "./Content";
 import { usePackFiles } from "./Modpack";
 import { ProjectIcon } from "./ModrinthSearch";
-import { Button, Chip, Confirm, cx, Modal, Spinner } from "./ui";
+import { Button, Chip, cx, Modal, Spinner } from "./ui";
 
 // What a server's Content page and the form for making a server both show
 // content with.
@@ -334,52 +334,4 @@ export function PackFromModpack({ server, update, disabled, onLooking }: { serve
       Use {packFileName(f)} from the pack
     </Button>
   ));
-}
-
-/** What a change to content also does: "Also adds: X (needed by Y)". */
-export function NeedsConfirm({
-  title,
-  plan,
-  onConfirm,
-  onClose,
-  description = "Other content changes with it.",
-  adds = "Also adds",
-  loading,
-}: {
-  title: string;
-  plan: ContentPlan | null;
-  onConfirm: () => void;
-  onClose: () => void;
-  description?: string;
-  adds?: string;
-  loading?: boolean;
-}) {
-  const named = (e: PlannedEntry) => `${e.title}${e.from ? ` ${e.from} → ${e.versionName || "newest"}` : ""}${e.neededBy?.length ? ` (needed by ${e.neededBy.join(", ")})` : ""}`;
-  const parts: [string, PlannedEntry[]][] = plan
-    ? [
-        [adds, plan.adds],
-        ["Also removes", plan.removes],
-        ["Changes version", plan.changes],
-        ["Already here", plan.has],
-      ]
-    : [];
-  return (
-    <Confirm open={!!plan} onOpenChange={(o) => !o && onClose()} title={title} description={description} action="Confirm" safe loading={loading} onConfirm={onConfirm}>
-      <div className="flex flex-col gap-3 text-[13px]">
-        {parts.every(([, list]) => list.length === 0) && <p className="text-muted">Nothing to add.</p>}
-        {parts
-          .filter(([, list]) => list.length > 0)
-          .map(([label, list]) => (
-            <section key={label} aria-label={label}>
-              <p className="font-medium">{label}</p>
-              <ul className="text-muted">
-                {list.map((e) => (
-                  <li key={(e.project ?? "") + e.title}>{named(e)}</li>
-                ))}
-              </ul>
-            </section>
-          ))}
-      </div>
-    </Confirm>
-  );
 }
