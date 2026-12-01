@@ -120,14 +120,19 @@ test("an address that is not valid, taken or another organization's is refused, 
 
 test("memory changes in place within Settings' limits, and a running server says to restart", async ({ page, as, api, org }) => {
   const slug = await org(["hub"]);
-  // Running, as the cluster would say: the test panel runs nothing. Once
-  // caughtUp, its status is of its settings as they are, with no restart due.
+  // Running, as the cluster would say: the test panel runs nothing, and does
+  // not count the generations of its settings, which a change adds one to.
+  // Once caughtUp, its status is of its settings as they are, with no
+  // restart due.
   let caughtUp = false;
+  let generation = 1;
   await page.route(new RegExp(`/api/v1/orgs/${slug}/servers(/hub)?$`), async (route) => {
+    if (route.request().method() === "PATCH") generation++;
     const answer = await route.fetch();
     const body = await answer.json();
     for (const s of Array.isArray(body) ? body : [body]) {
       if (!s?.status) continue;
+      s.generation = generation;
       s.status.phase = "Running";
       if (caughtUp) Object.assign(s.status, { observedGeneration: s.generation, pendingRestart: false });
     }
