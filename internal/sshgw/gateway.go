@@ -50,6 +50,45 @@ type Gateway struct {
 	WorkspaceTries int
 	// timing, where set, replaces the usual waits, for tests.
 	timing *timing
+
+	// open are the connections each user has open, by user ID, ended at
+	// once with their account.
+	openMu sync.Mutex
+	open   map[string]map[ssh.Conn]bool
+}
+
+// EndUser closes every connection a user has open, as when their account
+// is deleted: what they had running in a workspace is told they have gone.
+func (g *Gateway) EndUser(userID string) {
+	g.openMu.Lock()
+	conns := g.open[userID]
+	delete(g.open, userID)
+	g.openMu.Unlock()
+	for c := range conns {
+		c.Close()
+	}
+}
+
+// opened notes a user's connection while it is open, until the returned
+// func is called.
+func (g *Gateway) opened(userID string, c ssh.Conn) func() {
+	g.openMu.Lock()
+	defer g.openMu.Unlock()
+	if g.open == nil {
+		g.open = map[string]map[ssh.Conn]bool{}
+	}
+	if g.open[userID] == nil {
+		g.open[userID] = map[ssh.Conn]bool{}
+	}
+	g.open[userID][c] = true
+	return func() {
+		g.openMu.Lock()
+		defer g.openMu.Unlock()
+		delete(g.open[userID], c)
+		if len(g.open[userID]) == 0 {
+			delete(g.open, userID)
+		}
+	}
 }
 
 // timing is how long the gateway waits on either side of a connection.
@@ -170,6 +209,12 @@ func (g *Gateway) handle(ctx context.Context, nc net.Conn, cfg *ssh.ServerConfig
 	defer down.Close()
 
 	ext := down.Permissions.Extensions
+	defer g.opened(ext[extUserID], down)()
+	// An account deleted since its key was taken, and before the connection
+	// was noted for EndUser to find, goes no further.
+	if _, err := g.Store.User(ctx, ext[extUserID]); err != nil {
+		return
+	}
 	log := g.Log.With("user", ext[extUsername], "namespace", ext[extNamespace], "server", ext[extServer])
 
 	var workspace *heardConn

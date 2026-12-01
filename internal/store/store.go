@@ -302,6 +302,11 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrating %s: %w", path, err)
 	}
+	// The name of who did it, kept once their account is deleted.
+	if err := addColumn(db, "audit", "user_name", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrating %s: %w", path, err)
+	}
 	if err := addListPlayerKinds(db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrating %s: %w", path, err)
@@ -515,8 +520,9 @@ type AuditEntry struct {
 	Detail string    `json:"detail,omitempty"`
 }
 
-// Activity is something done to a server, and who did it, if they are still
-// known.
+// Activity is something done to a server, and who did it, if they are
+// known: one whose account has been deleted since by the name it had, with
+// nothing else of theirs.
 type Activity struct {
 	At     time.Time `json:"at"`
 	Action string    `json:"action"`
@@ -539,7 +545,7 @@ func (s *Store) ServerActivity(ctx context.Context, orgID, server string, since 
 		args = append(args, k+"%")
 	}
 	args = append(args, limit)
-	rows, err := s.db.QueryContext(ctx, `SELECT a.at, a.action, a.detail, u.id, u.username, u.display_name, u.avatar_url
+	rows, err := s.db.QueryContext(ctx, `SELECT a.at, a.action, a.detail, u.id, u.username, u.display_name, u.avatar_url, a.user_id, a.user_name
 		FROM audit a LEFT JOIN users u ON u.id = a.user_id
 		WHERE a.org_id = ? AND a.target = ? AND a.at >= ?
 		AND a.id > COALESCE((SELECT MAX(id) FROM audit WHERE org_id = ? AND target = ? AND action = 'server.delete'), 0)
@@ -554,12 +560,16 @@ func (s *Store) ServerActivity(ctx context.Context, orgID, server string, since 
 		var at int64
 		var a Activity
 		var id, username, display, avatar sql.NullString
-		if err := rows.Scan(&at, &a.Action, &a.Detail, &id, &username, &display, &avatar); err != nil {
+		var was, wasNamed string
+		if err := rows.Scan(&at, &a.Action, &a.Detail, &id, &username, &display, &avatar, &was, &wasNamed); err != nil {
 			return nil, err
 		}
 		a.At = unix(at)
-		if id.Valid {
+		switch {
+		case id.Valid:
 			a.User = &User{ID: id.String, Username: username.String, DisplayName: display.String, AvatarURL: avatar.String}
+		case wasNamed != "":
+			a.User = &User{ID: was, Username: wasNamed}
 		}
 		out = append(out, a)
 	}

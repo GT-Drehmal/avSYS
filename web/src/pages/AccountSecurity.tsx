@@ -176,12 +176,28 @@ export function TwoFactorSetup({ onDone, onCancel }: { onDone: () => void; onCan
 }
 
 /** Asks for the password, or a recent sign-in, before doing something to two-factor. */
-function Confirming({ title, action, danger, passwordAlways, run, onClose }: { title: string; action: string; danger?: boolean; passwordAlways?: boolean; run: (password: string) => Promise<unknown>; onClose: () => void }) {
+function Confirming({
+  title,
+  description,
+  action,
+  danger,
+  passwordAlways,
+  run,
+  onClose,
+}: {
+  title: string;
+  description?: string;
+  action: string;
+  danger?: boolean;
+  passwordAlways?: boolean;
+  run: (password: string) => Promise<unknown>;
+  onClose: () => void;
+}) {
   const proof = useProof(passwordAlways);
   const [password, setPassword] = useState("");
   const go = useAction(() => run(password));
   return (
-    <Modal open onOpenChange={onClose} title={title}>
+    <Modal open onOpenChange={onClose} title={title} description={description}>
       {proof.again ? (
         <div className="flex flex-col gap-4">
           <SignInAgain />
@@ -283,6 +299,37 @@ export function TwoFactor() {
           </div>
         </div>
       </Modal>
+    </Section>
+  );
+}
+
+/** Deleting your own account, with your password as for turning two-factor off. */
+export function DeleteAccount() {
+  const me = useMe().data!;
+  const [open, setOpen] = useState(false);
+  // The panel's administrator is needed: their account stays.
+  const admin = me.user.isAdmin;
+  return (
+    <Section title="Delete account" description="Removes your account for good.">
+      <div>
+        <Button variant="danger" disabled={admin} title={admin ? "The panel needs its administrator." : undefined} onClick={() => setOpen(true)}>
+          Delete account
+        </Button>
+      </div>
+      {open && (
+        <Confirming
+          title="Delete your account?"
+          description="It goes for good, with its sign-ins, sessions, tokens, SSH keys, two-factor and Minecraft accounts. Your players come off the servers' whitelists and operators. The activity log keeps your name, and what you made stays."
+          action="Delete account"
+          danger
+          passwordAlways
+          onClose={() => setOpen(false)}
+          run={async (password) => {
+            await api.del("/me", { password });
+            window.location.assign("/login");
+          }}
+        />
+      )}
     </Section>
   );
 }

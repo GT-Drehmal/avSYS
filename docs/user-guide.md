@@ -97,6 +97,13 @@ The **Account** page, from the menu at the bottom left:
 - **Two-factor.** See [Signing in](#signing-in).
 - **Sessions.** Where you are signed in. Sign out any of them, or
   **Sign out everywhere else**. Changing your password signs out the rest.
+- **Delete account.** Removes your account for good, after your password
+  (or, without one, a fresh sign-in). Your sign-ins, sessions, tokens, SSH
+  keys, two-factor and Minecraft accounts go, and your players come off the
+  whitelists and operators they were on for you being a member. The
+  activity log keeps your name, and what you made stays with its
+  organization. If you are the only owner of an organization, make someone
+  else an owner first. The panel's administrator cannot delete their own.
 
 ## Organizations and roles
 
@@ -130,7 +137,8 @@ names they play as.
   it can do. Only an owner can make someone an owner or change an owner.
   An organization always keeps at least one owner.
 - **Remove** someone with the trash button; on your own row it is
-  **Leave**. Their account is kept.
+  **Leave**. Their account is kept: the panel's administrator deletes
+  accounts from [Instance settings](#instance-settings).
 - The panel's administrator sees a key button on each row, to make a
   **reset sign-in** link for someone who forgot their password or lost
   their phone. With passwords off, the link only turns two-factor off.
@@ -784,6 +792,16 @@ Instance settings**, under **Nodes**.
   two-factor up at their next sign-in or page; a panel from before this
   setting has **Admins and owners** where its old switch, **Require
   two-factor for administrators**, was on, and **Nobody** where it was off.
+- **Users**: everyone with an account, with their organizations and the
+  Minecraft names they play as. Search by name, organization or player.
+  The trash button deletes someone's account, after asking: their
+  sign-ins (Discord and the rest), sessions, tokens, SSH keys, two-factor,
+  Minecraft accounts and the invite links they made go, they are signed
+  out everywhere at once, and their players come off the servers'
+  whitelists and operators, as when someone leaves. The activity log keeps
+  their name, and what they made stays. Someone who is the only owner of
+  an organization is not deleted until someone else is made an owner.
+  Your own account is not deleted here.
 - **Deleted snapshots**: how long a deleted snapshot waits in
   [Recently deleted](#recently-deleted) before it is removed for good, from
   1 to 90 days (7 unless you change it), or **Not kept**, which removes it

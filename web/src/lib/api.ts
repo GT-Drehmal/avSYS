@@ -871,6 +871,20 @@ export interface Member {
   minecraftAccounts?: MinecraftAccount[];
 }
 
+/** An account, as the panel's administrator sees it in the list of everyone. */
+export interface UserSummary {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string;
+  isAdmin: boolean;
+  createdAt: string;
+  /** The organizations they are a member of, with their role. */
+  orgs: { slug: string; name: string; role: Role }[];
+  /** The names of the players they have linked, the main one first. */
+  minecraft: string[];
+}
+
 export interface Invite {
   token: string;
   role: Role;
