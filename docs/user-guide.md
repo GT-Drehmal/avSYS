@@ -38,12 +38,15 @@ make an account: then the sign-in page has **Create an account**.
 **The very first account** on a new panel becomes its administrator. The
 sign-in page says **Set up avSYS**.
 
-**Two-factor.** Under **Account → Two-factor**, press **Set up**, enter
-your password, scan the code with an authenticator app, and type the code
-it shows. You get ten **recovery codes**: keep them somewhere safe. Each
+**Two-factor.** Under **Account → Two-factor**, press **Set up**, scan
+the code with an authenticator app, and type the code it shows. If you
+signed in more than ten minutes ago, enter your password first. You get ten **recovery codes**: keep them somewhere safe. Each
 works once, in place of a code from the app. After that, every sign-in
 asks for a code too: after your password, and after GitHub, Discord,
 Google or your club's sign-in.
+
+Making new recovery codes works the same way. Turning two-factor off
+always asks for your password.
 
 If you have no password (you sign in only through a provider), there is
 none to enter: setting up, turning two-factor off and making new recovery
@@ -209,6 +212,10 @@ build**, newest unless you choose.
 - **Resources.** **Memory** and **Storage**. Storage can grow later, not
   shrink. **Node** picks where it runs, automatic unless you choose. Under
   **Launch flags**, Aikar's flags are on by default.
+
+  Memory is the server's whole limit. Java needs some of it for itself,
+  so the game gets 768 MB and a tenth less, but never less than half. A
+  12 GB server gets about 10 GB for the game.
 - **Network.** The **Hostname** players type. Under **Connection, ports
   and sleep**: how it is reached (the shared address is usual), **Sleep
   when empty**, and **Extra ports**.
@@ -288,6 +295,14 @@ Its buttons:
 
 Replacing, putting back and deleting the world need the server stopped.
 
+**Servers with several worlds.** Some servers keep more than one world:
+maps for Multiverse, or folders a mod switches between. All of them are
+kept, copied, imported and backed up with the server. But **Settings →
+World** shows and changes only the main one (the one `level-name` in
+`server.properties` names, with its Nether and End), and saving a server's
+world to the library takes only that one. Use **Files**, SFTP or the
+terminal for the others.
+
 ## A server's page
 
 ![A server's page, with its live console](images/server.png)
@@ -338,7 +353,9 @@ deletes them.
 **Pictures.** A server's picture is the icon players see in their server
 list. Upload any picture and it is cropped square; players see a new one
 after the next restart. Organizations and people have pictures too. Phone
-photos come out the right way up.
+photos come out the right way up. PNG, JPEG, GIF, WebP and AVIF all work.
+Instead of **Upload**, you can drag a picture file onto where a picture is
+chosen, or paste one there with Ctrl/Cmd+V.
 
 ### Notes
 
@@ -405,6 +422,14 @@ minutes, and at once when the page is opened or an import finishes.
   upload, so that a second copy of what it needs is never downloaded.
 - A long list has a search box above it.
 
+**Two copies of a mod.** A mod from Modrinth brings the mods it needs,
+even when the server already has one of them as an upload, a renamed file
+or a build of its own. Then the server has two copies. Until the panel
+checks for this ([#337](https://github.com/GT-Drehmal/avSYS/issues/337)),
+add `MODRINTH_DOWNLOAD_DEPENDENCIES=none` under **Settings → Advanced →
+Environment**. From then on, nothing is added by itself: add each mod
+the others need yourself.
+
 **Modpacks.** A modpack server shows its pack, with its version button, and
 the mods in it (**Mods in this pack**). Files only players need are marked
 "Client only, left out". **Mods added on top of the pack** are your own.
@@ -444,7 +469,9 @@ someone linking an account, joining, leaving, or changing role.
   server. See below.
 - **Added in game**: players someone added with `/whitelist add` or `/op`.
   **Keep** lists them in the settings; **Remove** takes them off.
-- Someone taken off the whitelist is put out, not only kept out.
+- **Kick players taken off the whitelist**: ticked, someone taken off is
+  put out at once; unticked, they stay until they leave. Ticked for a new
+  server.
 - A member taken off in game with `/whitelist remove` or `/deop` is put
   back within a minute. To keep a member off, untick them under
   **Members**.

@@ -177,7 +177,8 @@ Where the provider sends the browser back. **Public.** Register
 
 - An account already linked to this provider account is signed in. One
   signed in already, as themselves, is signed in again: the session they
-  had ends, and the new one counts as a recent sign-in (see
+  had ends, and the new one counts as a recent sign-in for an account
+  with no password (see
   [`POST /me/two-factor/setup`](#post-metwo-factorsetup)).
 - Someone signed in already has the provider account linked to theirs.
 - Otherwise a new account is made, under the same rules as
@@ -240,7 +241,8 @@ linked providers `[{provider, login}]`; `look` is `{theme, accent}` (see
 `mustSetUpTwoFactor` whether this session is held until you set it up;
 `twoFactorLevel` who has to (see
 [`PUT /settings/two-factor`](#put-settingstwo-factor)); `recentSignIn`
-whether this session was signed in within the last ten minutes;
+whether this session's sign-in will do in place of the password (see
+[`POST /me/two-factor/setup`](#post-metwo-factorsetup));
 `minecraftAccounts` `[{uuid, name, linkedAt, main, verified}]`.
 
 ### `PATCH /me`
@@ -288,12 +290,14 @@ Make one your main account. Returns your accounts.
 
 Prove a linked account is yours. With no body, opens a check and returns
 `{name, until, address}`: join `address` in the game as that account before
-`until` to get a code. Then send `{code}` to finish; returns
+`until` to get a code. `address` is `verify.<router domain>`, or with no
+router domain the panel's own host; empty where that is `localhost` or an
+IP address. Then send `{code}` to finish; returns
 `{name, verified: true}`. Errors: `no_check` (409), `wrong_code` (400).
 
 ### `PUT /me/avatar`
 
-Set your picture. Body: a PNG, JPEG or GIF of up to 4 MB. Returns `204`.
+Set your picture. Body: a PNG, JPEG, GIF or WebP of up to 4 MB. Returns `204`.
 `too_large` (413).
 
 ### `DELETE /me/avatar`
@@ -339,15 +343,18 @@ Sign one session out. Returns `204`.
 ### `POST /me/two-factor/setup`
 
 Begin setting up two-factor. Body: `{password}`. Returns
-`{secret, url, qr}` for the authenticator app. Errors: `wrong_password`
-(400), `conflict` (409, already on), `recent_sign_in` (403).
+`{secret, url, qr}` for the authenticator app. Errors: `password_needed`
+(400), `wrong_password` (400), `conflict` (409, already on),
+`recent_sign_in` (403).
 
-An account with no password (one that signs in only through a provider,
-or any account while passwords are off) gives none: instead, the session
-must have been signed in within the last ten minutes, which an API token
-never is. Otherwise it is `recent_sign_in`, and signing in again through
-the provider, from the same browser, makes it recent. The same goes for
-turning two-factor off and for new recovery codes.
+The password can be left out within ten minutes of this session signing
+in: with the password, or making the account, for an account with one;
+through the provider for an account with none (one that signs in only
+through a provider, or any account while passwords are off). An API token
+never has. After that, an account with a password gives it
+(`password_needed` without it), and one with none gets `recent_sign_in`:
+signing in again through the provider, from the same browser, makes it
+recent. The same goes for new recovery codes.
 
 ### `POST /me/two-factor`
 
@@ -357,8 +364,8 @@ Finish setting it up. Body: `{code}` from the app. Returns
 
 ### `POST /me/two-factor/off`
 
-Turn it off. Body: `{password}`, or a recent sign-in as for setting it up.
-Returns `204`. `required` (409) for someone who has to use two-factor.
+Turn it off. Body: `{password}`, always, for an account with one; for one
+with none, a recent sign-in as for setting it up. Returns `204`. `required` (409) for someone who has to use two-factor.
 
 ### `POST /me/two-factor/recovery-codes`
 
@@ -528,7 +535,7 @@ The organization's picture, as a 128-pixel PNG. **Viewer.** `404` if none.
 
 ### `PUT /orgs/{org}/icon`
 
-Set it. **Owner.** Body: a PNG, JPEG or GIF of up to 4 MB. Returns `204`.
+Set it. **Owner.** Body: a PNG, JPEG, GIF or WebP of up to 4 MB. Returns `204`.
 
 ### `DELETE /orgs/{org}/icon`
 
@@ -875,7 +882,7 @@ was uploaded.
 
 ### `PUT /orgs/{org}/worlds/{world}/icon`
 
-**Operator.** Body: a PNG, JPEG or GIF of up to 4 MB. Returns `204`.
+**Operator.** Body: a PNG, JPEG, GIF or WebP of up to 4 MB. Returns `204`.
 
 ### `DELETE /orgs/{org}/worlds/{world}/icon`
 
@@ -930,7 +937,7 @@ Make a server. **Admin.** Body:
 | `fromTemplate` | From a template's current version. |
 | `world` | With one of the three above: `new` for a new world in place of the source's, `kept` to keep a template's world even where it gives its servers new ones. |
 | `node` | A node to put it on, in place of the panel's choice. |
-| `picture` | With one of the three above: a PNG as base64, or `null` for none. |
+| `picture` | With one of the three above: a PNG, JPEG, GIF or WebP as base64, or `null` for none. |
 | `notes` | Notes for the panel, up to 500 characters. Left out, a server made from a snapshot or server has its original's notes, and one made from a template the template's `description`. |
 
 At most one of `fromSnapshot`, `fromServer` and `fromTemplate`.
@@ -1393,7 +1400,7 @@ it has none.
 
 ### `PUT /orgs/{org}/servers/{server}/icon`
 
-Set it. **Admin.** Body: a PNG, JPEG or GIF of up to 4 MB, at most 4096
+Set it. **Admin.** Body: a PNG, JPEG, GIF or WebP of up to 4 MB, at most 4096
 pixels a side. The panel crops it square, scales it to 64 pixels and writes
 `server-icon.png`. Query: `wait=true` waits for a server made a moment ago
 to have its files; with it, `start=true` starts the server afterwards.
