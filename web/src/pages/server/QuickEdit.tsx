@@ -179,7 +179,7 @@ function AddressFields({ server, domains, onClose }: { server: Server; domains: 
   );
 }
 
-export function MemoryValue({ server, canEdit, editing, onEditing, onRestartDue }: EditProps & { onRestartDue: () => void }) {
+export function MemoryValue({ server, canEdit, editing, onEditing, onRestartDue }: EditProps & { onRestartDue: (generation: number) => void }) {
   const pencil = useReturnFocus(editing);
   if (canEdit && editing) return <MemoryForm server={server} onClose={() => onEditing(false)} onRestartDue={onRestartDue} />;
   return (
@@ -193,7 +193,7 @@ export function MemoryValue({ server, canEdit, editing, onEditing, onRestartDue 
   );
 }
 
-function MemoryForm({ server, onClose, onRestartDue }: { server: Server; onClose: () => void; onRestartDue: () => void }) {
+function MemoryForm({ server, onClose, onRestartDue }: { server: Server; onClose: () => void; onRestartDue: (generation: number) => void }) {
   const was = toGigabytes(server.spec.resources.memory);
   const [gb, setGb] = useState(was);
   const [error, setError] = useState("");
@@ -207,9 +207,9 @@ function MemoryForm({ server, onClose, onRestartDue }: { server: Server; onClose
     update.mutate(
       { spec: { resources: { ...server.spec.resources, memory } } },
       {
-        onSuccess: () => {
+        onSuccess: (next) => {
           toast.info("Memory saved");
-          if (running) onRestartDue();
+          if (running && next.generation) onRestartDue(next.generation);
           onClose();
         },
         onError: (err) => setError(err instanceof Error ? err.message : "Something went wrong."),

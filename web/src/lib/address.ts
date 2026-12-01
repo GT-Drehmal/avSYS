@@ -22,10 +22,15 @@ export function splitHost(host: string, domains: string[]): { part: string; doma
   return host || domains.length === 0 ? { part: host, domain: "" } : { part: "", domain: domains[0] };
 }
 
-/** The hostname a name and a domain make. A whole name typed or pasted in is taken as it is. */
+/**
+ * The hostname a name and a domain make. A whole name typed or pasted in is
+ * taken as it is: one under the organization's domains, or one ending in a
+ * dot, which says it is whole.
+ */
 export function joinHost(part: string, domain: string, domains: string[]): string {
-  const p = part.trim().replace(/\.$/, "");
+  const typed = part.trim();
+  const p = typed.replace(/\.$/, "");
   const lower = p.toLowerCase();
-  if (!domain || !p || domains.some((d) => lower === d || lower.endsWith(`.${d}`))) return p;
+  if (!domain || !p || typed.endsWith(".") || domains.some((d) => lower === d || lower.endsWith(`.${d}`))) return p;
   return `${p}.${domain}`;
 }

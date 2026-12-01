@@ -36,6 +36,8 @@ test("a name and a domain make a hostname, and a whole name typed is kept", () =
   expect(joinHost("lobby.2cml.org", "2cml.org", domains)).toBe("lobby.2cml.org");
   expect(joinHost("lobby.example.net", "2cml.org", domains)).toBe("lobby.example.net");
   expect(joinHost("lobby.2cml.org.", "2cml.org", domains)).toBe("lobby.2cml.org");
+  // One ending in a dot is whole, under the organization's domains or not.
+  expect(joinHost("new.example.com.", "2cml.org", domains)).toBe("new.example.com");
   expect(joinHost("play.example.com", "", domains)).toBe("play.example.com");
   expect(joinHost("", "2cml.org", domains)).toBe("");
 });

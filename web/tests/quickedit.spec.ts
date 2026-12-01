@@ -120,11 +120,17 @@ test("an address that is not valid, taken or another organization's is refused, 
 
 test("memory changes in place within Settings' limits, and a running server says to restart", async ({ page, as, api, org }) => {
   const slug = await org(["hub"]);
-  // Running, as the cluster would say: the test panel runs nothing.
+  // Running, as the cluster would say: the test panel runs nothing. Once
+  // caughtUp, its status is of its settings as they are, with no restart due.
+  let caughtUp = false;
   await page.route(new RegExp(`/api/v1/orgs/${slug}/servers(/hub)?$`), async (route) => {
     const answer = await route.fetch();
     const body = await answer.json();
-    for (const s of Array.isArray(body) ? body : [body]) if (s?.status) s.status.phase = "Running";
+    for (const s of Array.isArray(body) ? body : [body]) {
+      if (!s?.status) continue;
+      s.status.phase = "Running";
+      if (caughtUp) Object.assign(s.status, { observedGeneration: s.generation, pendingRestart: false });
+    }
     await route.fulfill({ response: answer, json: body });
   });
   await page.route("**/api/v1/events", (route) => route.fulfill({ status: 204 }));
@@ -151,6 +157,16 @@ test("memory changes in place within Settings' limits, and a running server says
   await expect(page.getByText("Restart to apply pending changes.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Restart now" })).toBeVisible();
   expect((await api("owner").get<Server>(`/orgs/${slug}/servers/hub`)).spec.resources.memory).toBe("3584Mi");
+
+  // Put back as it was, which the status then says needs no restart: it
+  // goes, as the status says.
+  caughtUp = true;
+  await facts(page).getByRole("button", { name: "Edit memory" }).click();
+  await memory.fill("2");
+  await memory.press("Enter");
+  await expect(memory).toBeHidden();
+  await expect(facts(page)).toContainText("2 GB");
+  await expect(page.getByText("Restart to apply pending changes.")).toBeHidden();
 });
 
 test("operators and members see the address and memory, and no way to change them", async ({ page, as }) => {

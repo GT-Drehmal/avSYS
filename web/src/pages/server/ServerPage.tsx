@@ -1,6 +1,6 @@
 import { Camera, ChevronLeft, Code2, Copy, Map as MapIcon, Plug } from "lucide-react";
 import { modReached } from "../../components/ExtraPorts";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router";
 import { newFrom } from "../../lib/origin";
 import { ActivityLine } from "../../components/ActivityLine";
@@ -124,13 +124,10 @@ export function ServerPage() {
   const [connecting, setConnecting] = useState(false);
   // Which of the address and memory is being changed in place.
   const [editing, setEditing] = useState<"address" | "memory" | null>(null);
-  // Memory changed here while it ran, which applies at its next start. Said
-  // at once, before the server's status says so itself.
-  const [restartDue, setRestartDue] = useState(false);
-  const phase = server?.status.phase;
-  useEffect(() => {
-    if (phase !== "Running") setRestartDue(false);
-  }, [phase]);
+  // Memory changed here while it ran, which applies at its next start: the
+  // generation of its settings that change made. Said at once, until the
+  // status is of that change, when the status says whether a restart is due.
+  const [restartDue, setRestartDue] = useState<number | null>(null);
   const navigate = useNavigate();
   const meta = useMeta().data;
   // A server being made from a snapshot, or restored, is held stopped until
@@ -258,7 +255,7 @@ export function ServerPage() {
           )}
         </Fact>
         <Fact label="Memory" editable>
-          <MemoryValue server={server} canEdit={canEdit} editing={editing === "memory"} onEditing={edit("memory")} onRestartDue={() => setRestartDue(true)} />
+          <MemoryValue server={server} canEdit={canEdit} editing={editing === "memory"} onEditing={edit("memory")} onRestartDue={setRestartDue} />
         </Fact>
       </dl>
 
@@ -277,11 +274,11 @@ export function ServerPage() {
             The last snapshot or restore failed: {status.snapshots.error}
           </Notice>
         )}
-        {(status.pendingRestart || (restartDue && status.phase === "Running")) && (
+        {(status.pendingRestart || (restartDue !== null && (status.observedGeneration ?? 0) < restartDue && status.phase === "Running")) && (
           <Notice
             action={
               canOperate && (
-                <Button size="sm" loading={action.isPending && action.variables === "restart"} onClick={() => action.mutate("restart", { onSuccess: () => setRestartDue(false) })}>
+                <Button size="sm" loading={action.isPending && action.variables === "restart"} onClick={() => action.mutate("restart", { onSuccess: () => setRestartDue(null) })}>
                   Restart now
                 </Button>
               )
