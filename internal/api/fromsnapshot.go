@@ -436,6 +436,9 @@ func (s *Server) createFromSnapshot(w http.ResponseWriter, r *http.Request, u *s
 	if spec.Storage.Size.Value() < snap.Size {
 		return errBadRequest("The snapshot has %s of files. Give the server more storage than that.", sizeOf(snap.Size))
 	}
+	if notesOf(ctx) != nil {
+		return s.answerPlan(w, r, &spec, &record.Spec)
+	}
 	// The server is created stopped and marked, so that nothing starts the
 	// game before its files are there, and gets the state asked for last.
 	final := spec.State
@@ -586,6 +589,9 @@ func (s *Server) createFromServer(w http.ResponseWriter, r *http.Request, u *sto
 	}
 	if err := settled(mc); err != nil {
 		return err
+	}
+	if notesOf(ctx) != nil {
+		return s.answerPlan(w, r, &spec, &mc.Spec)
 	}
 	final := spec.State
 	spec.State = avsysv1.StateStopped

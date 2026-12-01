@@ -407,6 +407,11 @@ and NeoForge; plugins for Paper, Purpur and Folia; datapacks for all.
 **What a mod needs.** Adding something from Modrinth also adds what it
 needs to run, and what that needs, unless the server has it already:
 
+- Before anything is added, a short window says what comes with it:
+  **Also adds** (and what needs each), **Already here**, and, for another
+  version, what it **Also removes** or which version **Changes**. Confirm
+  or Cancel. When nothing else would change, there is no window. The New
+  server form and an import ask the same, counting the files they upload.
 - Already there means that project, or any file on the server that is
   the same mod: a fork, a renamed file, or a mod with it inside.
 - Anything another mod needs says **Needed by** and what needs it, and

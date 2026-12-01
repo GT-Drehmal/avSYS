@@ -6,7 +6,7 @@ import { AddContentDialog, ContentList, filtersFor, kindNames, kindsFor, PackFit
 import { LoaderBuildField } from "../components/LoaderBuild";
 import { describe, ScheduleFields, scheduleOf } from "../components/BackupSchedule";
 import { ExtraPorts, fitModPorts, modPortsNote, type PortDraft, portDrafts, portsOf, touchesKnownMods } from "../components/ExtraPorts";
-import { PackStack, SectionHead, VersionDialog } from "../components/ContentParts";
+import { asksFirst, NeedsConfirm, PackStack, SectionHead, VersionDialog } from "../components/ContentParts";
 import { PackDrop, PackFiles, PackIcon } from "../components/Modpack";
 import { CurseForgeOff, ModrinthSearch } from "../components/ModrinthSearch";
 import { StartPicker, type StartKind, WorldPicker } from "../components/StartPicker";
@@ -19,7 +19,7 @@ import { NotesField } from "../components/Notes";
 import { NewerWorldConfirm } from "../components/NewerWorld";
 import { McText } from "../components/McText";
 import { onPreview, PreviewsToggle, previewWarning, VersionOptions } from "../components/VersionOptions";
-import { api, ApiError, qs, serverIcon, serverPath, type BackupOverride, type CatalogSource, type ContentKind, type ContentRef, type ExposeType, type LibraryWorld, type Loader, type Modpack, type Operation, type OwnWorld, type ResourcePack, type Server, type ServerSpec, type StackedPack, type Template, sendInParts, worldIcon } from "../lib/api";
+import { api, ApiError, qs, serverIcon, serverPath, type BackupOverride, type CatalogSource, type ContentKind, type ContentPlan, type ContentRef, type ExposeType, type LibraryWorld, type Loader, type Modpack, type Operation, type OwnWorld, type ResourcePack, type Server, type ServerSpec, type StackedPack, type Template, sendInParts, worldIcon } from "../lib/api";
 import { ArchiveError } from "../lib/archive";
 import { ago, bytes, softwareWords } from "../lib/format";
 import { launchOf } from "../lib/launch";
@@ -726,6 +726,8 @@ export function ServerForm({
   const open = isOpen(v);
   const ask = open && !(source?.origin.kind === "server" && isOpen(start));
   const [askOpen, setAskOpen] = useState(false);
+  // What making it would add for the content picked, asked first.
+  const [needs, setNeeds] = useState<ContentPlan | null>(null);
   // What is made, said in the bar along the bottom: its name, what it runs, and its memory.
   const making = [
     v.displayName.trim() || (forTemplate ? "New template" : "New server"),
@@ -1408,7 +1410,16 @@ export function ServerForm({
     }
   };
 
-  const submit = async (e?: React.FormEvent, sure = false, sureNewer = false) => {
+  // What the files to upload once it is made give it, for the panel to
+  // count them in what its content needs.
+  const uploadIDs = () =>
+    Promise.all(
+      v.uploads
+        .filter((u) => u.kind !== "datapack")
+        .map(async ({ file, kind }) => ({ name: file.name, kind, provides: (await api.postRaw<{ provides: string[] | null }>(`/orgs/${org}/content/ids`, file)).provides ?? [] })),
+    );
+
+  const submit = async (e?: React.FormEvent, sure = false, sureNewer = false, sureNeeds = false) => {
     e?.preventDefault();
     if (!source && v.kind === "modpack" && !v.modpack) return setError("Pick a modpack.");
     if (!source && importing && !v.archive) return setError("Choose an archive.");
@@ -1429,6 +1440,8 @@ export function ServerForm({
     setError(null);
     const title = v.displayName || name;
     try {
+      let request: Record<string, unknown>;
+      const newer = source && keepsOriginal && worldTooNew ? "?newerWorld=true" : "";
       if (source) {
         const from =
           source.origin.kind === "server" ? { fromServer: source.origin.name } : source.origin.kind === "template" ? { fromTemplate: source.origin.id } : { fromSnapshot: source.origin.id };
@@ -1437,11 +1450,27 @@ export function ServerForm({
         // "auto" lets the panel choose for a copy of a server kept to some
         // nodes, which would otherwise be kept to them too.
         const placed = v.node === "auto" ? { spec: { ...copyRequest(), nodeSelector: {} } } : { ...(v.node ? { node: v.node } : {}), spec: copyRequest() };
-        // Answered at once: the panel takes the snapshot of a server copied
-        // as it is now, and then puts the files in, which its page shows.
         // Without its world, for one to be made or put in.
         const fresh = world !== "kept" ? { world: "new" } : source.world ? { world: "kept" } : {};
-        const server = await api.post<Server>(`/orgs/${org}/servers${keepsOriginal && worldTooNew ? "?newerWorld=true" : ""}`, { name, ...from, ...fresh, ...pictured, ...placed, notes: description.trim() });
+        request = { name, ...from, ...fresh, ...pictured, ...placed, notes: description.trim() };
+      } else {
+        request = { name, ...(v.node ? { node: v.node } : {}), spec: newRequest(), notes: description.trim() };
+      }
+      // What the panel would add for the Modrinth content picked, with the
+      // files uploaded after counted in, is asked first. A copy's content
+      // is worked out again only when it is changed.
+      if (!sureNeeds && (!source || modsChanged) && v.mods.some((m) => m.source === "modrinth")) {
+        const plan = await api.post<ContentPlan>(`/orgs/${org}/servers${newer ? `${newer}&` : "?"}dryRun=true`, { ...request, uploads: await uploadIDs() });
+        if (asksFirst(plan)) {
+          setBusy(false);
+          return setNeeds(plan);
+        }
+      }
+      setNeeds(null);
+      if (source) {
+        // Answered at once: the panel takes the snapshot of a server copied
+        // as it is now, and then puts the files in, which its page shows.
+        const server = await api.post<Server>(`/orgs/${org}/servers${newer}`, request);
         await Promise.all([qc.invalidateQueries({ queryKey: keys.servers(org) }), qc.invalidateQueries({ queryKey: keys.snapshots(org) })]);
         // How the copying goes shows on the server's page until its files
         // are in. Files to upload join them after.
@@ -1455,7 +1484,7 @@ export function ServerForm({
           if (startNow) await startIt(w, server.name);
         });
       }
-      const server = await api.post<Server>(`/orgs/${org}/servers`, { name, ...(v.node ? { node: v.node } : {}), spec: newRequest(), notes: description.trim() });
+      const server = await api.post<Server>(`/orgs/${org}/servers`, request);
       await qc.invalidateQueries({ queryKey: keys.servers(org) });
       const picture = v.picture.kind === "file" ? v.picture.file : null;
       if (!toUpload && !picture) return navigate(`/o/${org}/s/${server.name}`);
@@ -2367,6 +2396,12 @@ export function ServerForm({
         description={openWarning}
         action="Create without a whitelist"
         onConfirm={() => void submit(undefined, true, true)}
+      />
+      <NeedsConfirm
+        title={`${duplicating ? "Duplicate" : "Create"} ${name}?`}
+        plan={needs}
+        onClose={() => setNeeds(null)}
+        onConfirm={() => void submit(undefined, true, true, true)}
       />
       <NewerWorldConfirm
         open={askNewer}

@@ -271,6 +271,7 @@ func TestOrganizationRoutes(t *testing.T) {
 		// Saved lists of players: seen by everyone, changed by those who can
 		// change a server's whitelist and operators. 404: allowed, and there
 		// is no such list.
+		{"POST /orgs/{org}/content/ids", "", "x", store.RoleAdmin, 200},
 		{"GET /orgs/{org}/player-lists", "", "", store.RoleViewer, 200},
 		{"POST /orgs/{org}/player-lists", "", `{"name":"List of {who}"}`, store.RoleAdmin, 201},
 		{"GET /orgs/{org}/player-lists/{list}", "/orgs/alpha/player-lists/nope", "", store.RoleViewer, 404},

@@ -988,8 +988,13 @@ Make a server. **Admin.** Body:
 | `node` | A node to put it on, in place of the panel's choice. |
 | `picture` | With one of the three above: a PNG, JPEG, GIF or WebP as base64, or `null` for none. |
 | `notes` | Notes for the panel, up to 500 characters. Left out, a server made from a snapshot or server has its original's notes, and one made from a template the template's `description`. |
+| `uploads` | With `?dryRun=true`: the files to be uploaded once it is made, `[{name, kind, provides}]`, `provides` as `POST /orgs/{org}/content/ids` reads it. |
 
 At most one of `fromSnapshot`, `fromServer` and `fromTemplate`.
+
+With `?dryRun=true` nothing is made: the request is checked and its content
+worked out as it would be, and the answer is what the panel would do to
+`mods` beyond what was asked (see the dry run under `PATCH` below).
 
 - **A new server** is made from `spec`. What it leaves out: running, the
   newest release (settled to a version number now, so it never upgrades
@@ -1058,6 +1063,19 @@ extra mods stay) works out what every Modrinth entry needs. When Modrinth
 does not answer, nothing is changed: `upstream` (502). The same holds for a
 new server made with content, and an upload (`PUT .../content`) that is the
 same mod as one the panel added takes its place.
+
+**Dry run.** With `?dryRun=true` the change is checked and worked out by
+the same code, and refused the same way, but not made. The answer is what
+it would do to `mods` beyond what was asked:
+`{adds, has, changes, removes}`, each a list of
+`{project, title, iconUrl, versionName, from, neededBy}`. `adds` are
+entries the panel would add for what needs them; `has` are what content
+added needs that the server has already, on the list or in its folders;
+`changes` are entries something needs whose version the panel would
+change (`from` is the version before); `removes` are entries the panel
+added that nothing would need. `neededBy` are the titles of what newly
+needs each. The web app shows this before a change that adds content, and
+asks only when `adds`, `changes` or `removes` has something.
 
 `notes`, beside `spec` or alone, sets the server's notes: plain text, up to
 500 characters, `""` for none. Notes are the panel's own, for those who
@@ -1197,6 +1215,12 @@ or the server's image installed are never in it. The panel looks every
 few minutes, sooner once the server starts or stops, its files are changed
 through the panel, or an import or restore is done; not while its game is
 starting or stopping.
+
+### `POST /orgs/{org}/content/ids`
+
+**Admin.** Body: a mod or plugin file. Returns `{provides}`: the mod IDs
+it gives a server, as an upload of it is noted (`provides` in `spec.mods`).
+For the `uploads` of a dry run of a new server.
 
 ### `POST /orgs/{org}/servers/{server}/content/look`
 

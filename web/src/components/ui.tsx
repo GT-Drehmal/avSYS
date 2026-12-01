@@ -605,9 +605,11 @@ interface ConfirmProps {
   loading?: boolean;
   /** Anything else to decide before confirming, shown above the buttons. */
   children?: ReactNode;
+  /** A change that loses nothing is confirmed with the usual button. */
+  safe?: boolean;
 }
 
-export function Confirm({ open, onOpenChange, title, description, action, typeToConfirm, onConfirm, loading, children }: ConfirmProps) {
+export function Confirm({ open, onOpenChange, title, description, action, typeToConfirm, onConfirm, loading, children, safe }: ConfirmProps) {
   const [typed, setTyped] = useState("");
   const ready = !typeToConfirm || typed === typeToConfirm;
   return (
@@ -637,7 +639,7 @@ export function Confirm({ open, onOpenChange, title, description, action, typeTo
         {children}
         <div className="flex justify-end gap-2">
           <Button onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button type="submit" variant="danger" disabled={!ready} loading={loading}>
+          <Button type="submit" variant={safe ? "primary" : "danger"} disabled={!ready} loading={loading}>
             {action}
           </Button>
         </div>
