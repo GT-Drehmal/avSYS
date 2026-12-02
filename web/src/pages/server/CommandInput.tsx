@@ -105,7 +105,10 @@ export function CommandInput({ value, onChange, onHistory, tree, org, players, d
   const c = useMemo(() => (tree && value ? complete(tree, value, cursor, players) : null), [tree, value, cursor, players]);
   // A player's name nobody knows, where any player goes: checked once typing pauses.
   const word = c?.word ?? "";
-  const unknown = !!c?.profile && javaName.test(word) && c.suggestions.length === 0;
+  // Known by anyone means known, offered or not: one left out for being on
+  // the list already is not checked again.
+  const everyone = useMemo(() => [players.online, players.known, players.whitelist, players.ops, players.banned].flatMap((n) => n ?? []).map((n) => n.toLowerCase()), [players]);
+  const unknown = !!c?.profile && javaName.test(word) && c.suggestions.length === 0 && !everyone.some((n) => n.startsWith(word.toLowerCase()));
   const check = useNameCheck(org, word, open && unknown);
   const suggestions = useMemo(() => [...(c?.suggestions ?? []), ...(check.found ? [check.found.name] : [])], [c, check.found]);
   const note = open && unknown ? check.note : null;

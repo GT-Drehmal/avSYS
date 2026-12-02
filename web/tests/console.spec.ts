@@ -147,6 +147,23 @@ test("any player the organization knows is offered where any player goes, and a 
   await box.fill("");
   await box.pressSequentially("ban Herobrine");
   await expect(page.getByRole("status").filter({ hasText: "No such player" })).toBeVisible();
+  // One left out for being on the list already is not offered back.
+  await box.fill("");
+  await page.route((url) => url.pathname.endsWith("/known-players") && url.searchParams.get("server") === "survival", async (route) => {
+    const players = await (await route.fetch()).json();
+    await route.fulfill({ json: players.map((p: { name: string }) => (p.name === known ? { ...p, lists: ["ops"] } : p)) });
+  });
+  await page.reload();
+  await expect(box).toBeEnabled();
+  await box.pressSequentially(`op ${known}`);
+  await expect(hints(page).getByText("<targets>", { exact: true })).toBeVisible();
+  await page.waitForTimeout(800);
+  await expect(options(page)).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: /No such player|Checking/ })).toHaveCount(0);
+  await box.press("ControlOrMeta+a");
+  await box.press("Backspace");
+  await box.pressSequentially(`deop ${known.slice(0, 10)}`);
+  await expect(options(page).first()).toHaveText(known);
   const stranger = `player_${randomUUID().slice(0, 8)}`;
   await box.fill("");
   await box.pressSequentially(`op ${stranger}`);
