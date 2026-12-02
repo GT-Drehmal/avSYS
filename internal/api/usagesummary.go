@@ -35,17 +35,21 @@ type usageSummary struct {
 
 type summaryMemory struct {
 	// Given is the memory servers that run may use, in bytes; Used what
-	// the nodes are using; Total what the nodes have for pods.
-	Given int64 `json:"given"`
-	Used  int64 `json:"used"`
-	Total int64 `json:"total"`
+	// the nodes are using; Total what the nodes have for pods. Servers is
+	// what servers' pods are using of Used, where every server that runs
+	// was measured.
+	Given   int64  `json:"given"`
+	Used    int64  `json:"used"`
+	Total   int64  `json:"total"`
+	Servers *int64 `json:"servers,omitempty"`
 }
 
 type summaryCPU struct {
 	// In thousandths of a core: in use on the nodes, and what they have
-	// for pods.
-	Used  int64 `json:"used"`
-	Total int64 `json:"total"`
+	// for pods; Servers as for memory.
+	Used    int64  `json:"used"`
+	Total   int64  `json:"total"`
+	Servers *int64 `json:"servers,omitempty"`
 }
 
 type summaryStorage struct {
@@ -166,6 +170,9 @@ func (s *Server) workOutSummary(ctx context.Context) (view usageSummary, ok bool
 			memory.Given += mc.Spec.Resources.Memory.Value()
 		}
 		storage.Servers += mc.Spec.Storage.Size.Value()
+	}
+	if served, known := s.usage.serversInUse(); known {
+		memory.Servers, cpu.Servers = &served.Memory, &served.CPU
 	}
 	storage.Snapshots = s.snapshotBytes(ctx)
 	storage.Used = storage.Servers + storage.Snapshots

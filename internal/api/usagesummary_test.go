@@ -108,6 +108,28 @@ esac
 	setServer("beta", "games", avsysv1.StateRunning, "3Gi", "20Gi", false)
 	p.addServer("beta", "lobby", "lobby.beta.example")
 	setServer("beta", "lobby", avsysv1.StateRunning, "2Gi", "1Gi", true)
+	// world and games run, and their pods are measured, game and workspace:
+	// 3 GiB and 64 MiB, 760 thousandths of a core. A pod of alpha's that is
+	// not a server's is not counted.
+	running := func(org, name string) {
+		t.Helper()
+		mc := &avsysv1.MinecraftServer{}
+		if err := p.srv.Client.Get(ctx, client.ObjectKey{Namespace: p.srv.Namespace(org), Name: name}, mc); err != nil {
+			t.Fatal(err)
+		}
+		mc.Status.Phase = avsysv1.PhaseRunning
+		if err := p.srv.Client.Status().Update(ctx, mc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	running("alpha", "world")
+	running("beta", "games")
+	pod := func(ns, name, cpu, memory string) string {
+		return fmt.Sprintf(`{"metadata":{"name":%q,"namespace":%q},"containers":[{"name":"minecraft","usage":{"cpu":%q,"memory":%q}},{"name":"workspace","usage":{"cpu":"5m","memory":"32Mi"}}]}`, name, ns, cpu, memory)
+	}
+	world, games := pod(p.srv.Namespace("alpha"), "world", "500m", "2Gi"), pod(p.srv.Namespace("beta"), "games", "250m", "1Gi")
+	stray := pod(p.srv.Namespace("alpha"), "restore-abc", "1", "1Gi")
+	metrics.pods = `{"items":[` + world + "," + games + "," + stray + `]}`
 
 	ask := func(who string) (string, usageSummary) {
 		t.Helper()
@@ -143,6 +165,12 @@ esac
 		t.Errorf("cpu %+v; want 2100 of 20000", c)
 	}
 	mib := int64(1 << 20)
+	if m := got.Memory; m.Servers == nil || *m.Servers != 3*gi+64*mib {
+		t.Errorf("servers' memory %v; want 3 GiB and 64 MiB", m.Servers)
+	}
+	if c := got.CPU; c.Servers == nil || *c.Servers != 760 {
+		t.Errorf("servers' cpu %v; want 760", c.Servers)
+	}
 	if s := *got.Storage; s.Servers != 36*gi || s.Snapshots != 300*mib || s.Used != 36*gi+300*mib || s.Disk == nil || *s.Disk != 350*gi || s.Total != 1200*gi {
 		t.Errorf("storage %+v; want 350 GiB in use of 1200 GiB, of which 36 GiB of servers and 300 MiB of snapshots", s)
 	}
@@ -158,6 +186,20 @@ esac
 		if strings.Contains(body, name) {
 			t.Errorf("the answer names %q: %s", name, body)
 		}
+	}
+
+	// A server that runs whose pod the metrics API does not say: the
+	// servers' share is not said, rather than a part of it; the rest is.
+	metrics.pods = `{"items":[` + world + `]}`
+	p.srv.SampleUsage(ctx, at.Add(usageEvery/8))
+	if body, got := ask("viewer"); !got.Available || got.Memory.Servers != nil || got.CPU.Servers != nil || strings.Contains(body, `"servers":0`) ||
+		got.Memory.Used != 7*gi || got.Storage.Servers != 36*gi {
+		t.Errorf("with a running server not measured: %s", body)
+	}
+	metrics.pods = `{"items":[` + world + "," + games + `]}`
+	p.srv.SampleUsage(ctx, at.Add(usageEvery/4))
+	if _, got := ask("viewer"); got.Memory.Servers == nil || *got.Memory.Servers != 3*gi+64*mib {
+		t.Errorf("measured again: %v", got.Memory.Servers)
 	}
 
 	// Kept until the next sample: a server started meanwhile counts from then.

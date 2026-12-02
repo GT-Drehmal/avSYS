@@ -817,9 +817,10 @@ memory, servers and players.
 
 **Usage bars.** At the foot of the sidebar, above **Help**, three bars show
 how much of the whole cluster is in use, by anything, the same for everyone:
-**Memory**, **CPU** and **Storage**, each out of what the nodes have. Point
-at a bar to see avSYS's own share: the memory given to servers that run, and
-the storage of servers and snapshots. A bar turns amber from 80% and red
+**Memory**, **CPU** and **Storage**, each out of what the nodes have. The
+bright part of each is what avSYS's servers use: their memory and CPU, and
+the storage given to servers and snapshots. Point at a bar to see the
+numbers, with the memory given to servers that run. A bar turns amber from 80% and red
 from 95%. For the panel's administrator, each opens the Nodes page. A node
 that is down is left out. The bars are not shown where the cluster does not
 report use, nor on a phone; Storage alone is not shown where a node does not

@@ -1102,10 +1102,13 @@ export interface NodeList {
  */
 export interface UsageSummary {
   available: boolean;
-  /** In bytes: given to servers that run, in use on the nodes, and what the nodes have. */
-  memory?: { given: number; used: number; total: number };
-  /** In thousandths of a core. */
-  cpu?: { used: number; total: number };
+  /**
+   * In bytes: given to servers that run, in use on the nodes, what the nodes have, and what
+   * servers' pods use of it, where every server that runs was measured.
+   */
+  memory?: { given: number; used: number; total: number; servers?: number };
+  /** In thousandths of a core: in use, what the nodes have, and servers' pods' use as for memory. */
+  cpu?: { used: number; total: number; servers?: number };
   /**
    * In bytes: servers' storage and snapshots (used is the two together), and
    * what the nodes' disks hold of everything and how large they are, where every node says.
