@@ -221,6 +221,20 @@ test("players", async ({ page, api }) => {
   await shot(page, "players");
 });
 
+test("players offered while typing a name", async ({ page, api }) => {
+  await api("owner").post("/orgs/friends/player-lists", { name: "Event crew", names: ["Dinnerbone", "Grumm", "jeb_", "Notch"] });
+  await page.goto("/o/friends/players");
+  await page.getByRole("button", { name: "New list" }).click();
+  const dialog = page.getByRole("dialog", { name: "New list" });
+  await dialog.getByLabel("Name").fill("Builders");
+  const box = dialog.getByLabel("Players");
+  await box.fill("Notch\nGrumm\n");
+  await box.press("End");
+  await box.pressSequentially("d");
+  await expect(dialog.getByRole("option", { name: "Dinnerbone" })).toBeVisible();
+  await shot(page, "player-names");
+});
+
 test("an organization's defaults for new servers", async ({ page }) => {
   await page.goto("/o/friends/settings");
   const defaults = page.getByRole("region", { name: "New servers" });

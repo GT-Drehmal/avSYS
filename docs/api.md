@@ -947,6 +947,22 @@ Add players. **Admin.** Body: `{names?, bedrock?}`. Returns the list with
 
 Take one off. **Admin.** Returns the list.
 
+### `GET /orgs/{org}/known-players`
+
+The players the organization knows, offered as a name is typed: its
+members' Minecraft accounts, the players on its saved lists, who is on its
+servers, and everyone who has joined them (each server's `usercache.json`,
+read again every 2 minutes). **Viewer.** Returns
+`[{name, uuid, bedrock?}]`, each player once, sorted by name. A Bedrock
+player's `name` is their gamertag.
+
+### `GET /orgs/{org}/known-players/{name}`
+
+Who has a Java name: a known player, or else whoever Mojang says has it,
+asked again as Mojang needs and cached for 5 minutes. **Viewer.** Returns
+`{name, uuid}` as the account has it. `no_such_player` (404) for a name
+nobody has, `upstream` (502) when Mojang didn't answer.
+
 ## World library
 
 Worlds kept to give to servers. A world is

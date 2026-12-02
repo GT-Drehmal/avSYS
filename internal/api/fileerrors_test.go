@@ -25,6 +25,12 @@ func filesFrom(t *testing.T, p *panel, h sftp.Handlers) *sftp.Client {
 // serverFilesFrom is filesFrom for another of alpha's servers.
 func serverFilesFrom(t *testing.T, p *panel, name string, h sftp.Handlers) *sftp.Client {
 	t.Helper()
+	return orgFilesFrom(t, p, "alpha", name, h)
+}
+
+// orgFilesFrom is filesFrom for a server of any organization.
+func orgFilesFrom(t *testing.T, p *panel, org, name string, h sftp.Handlers) *sftp.Client {
+	t.Helper()
 	c, s := net.Pipe()
 	server := sftp.NewRequestServer(s, h)
 	go func() { _ = server.Serve() }()
@@ -39,7 +45,7 @@ func serverFilesFrom(t *testing.T, p *panel, name string, h sftp.Handlers) *sftp
 	used := &atomic.Int64{}
 	used.Store(time.Now().UnixNano())
 	p.srv.workspaces.mu.Lock()
-	key := p.srv.Namespace("alpha") + "/" + name
+	key := p.srv.Namespace(org) + "/" + name
 	p.srv.workspaces.conns[key] = &pooledSFTP{sftp: sc, lastUsed: used}
 	p.srv.workspaces.mu.Unlock()
 	// Taken out again when the test ends: left in, the pool would close it

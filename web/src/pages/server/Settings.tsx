@@ -19,6 +19,7 @@ import { LoaderBuildField } from "../../components/LoaderBuild";
 import { ReplaceWorld } from "../../components/ReplaceWorld";
 import { AddedInGame } from "../../components/AddedInGame";
 import { BedrockNeedsMods, SaveAsList, SavedListsField } from "../../components/PlayerLists";
+import { PlayerNamesBox } from "../../components/PlayerNames";
 import { NewerWorldConfirm } from "../../components/NewerWorld";
 import { newerThan, newerWorldWarning, runsOn } from "../../lib/worlds";
 import { NotesField } from "../../components/Notes";
@@ -397,7 +398,7 @@ export function Settings() {
           {(["whitelist", "ops"] as const).map((list) => (
             <div key={list} className="flex flex-col gap-3">
               <Field label={list === "whitelist" ? "Whitelisted players" : "Operators"}>
-                {(id) => <Textarea id={id} rows={4} {...text(list)} placeholder={playersExample} className="font-mono" spellCheck={false} />}
+                {(id) => <PlayerNamesBox org={server.org} id={id} kind="settings" value={draft[list]} onChange={(v) => set(list, v)} placeholder={playersExample} />}
               </Field>
               <AddedInGame server={server} list={list} listed={draft[list]} onKeep={(name) => setDraft((d) => ({ ...d, [list]: [...lines(d[list]), name].join("\n") }))} />
               <Button size="sm" className="self-start" aria-label={list === "whitelist" ? "Save the whitelist as a list" : "Save the operators as a list"} onClick={() => setSavingList(list)}>
