@@ -547,11 +547,10 @@ func TestGameJavaOf(t *testing.T) {
 }
 
 // Aikar's flags and extra ones reach the image as it reads them, and a server
-// that has neither starts as it always has. On Java 8, where the panel adds
-// no flag of its own (see TestBase64Off).
+// that has neither starts as it always has.
 func TestLaunchFlags(t *testing.T) {
 	envOf := func(jvm avsysv1.JVMSpec) map[string]string {
-		mc := server(func(mc *avsysv1.MinecraftServer) { mc.Spec.Version, mc.Spec.JVM = "1.16.5", jvm })
+		mc := server(func(mc *avsysv1.MinecraftServer) { mc.Spec.JVM = jvm })
 		env := map[string]string{}
 		for _, e := range minecraftEnv(mc, Config{}) {
 			env[e.Name] = e.Value

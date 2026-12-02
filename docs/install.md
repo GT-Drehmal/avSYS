@@ -541,10 +541,11 @@ sudo crictl pull docker.io/itzg/minecraft-server:java21       # other clusters
 ```
 
 On Java 17 and newer, servers start with `-XX:-UseBASE64Intrinsics`
-whatever their image's build: it closes
+(in `JDK_JAVA_OPTIONS`) whatever their image's build: it closes
 [CVE-2026-114938](https://www.wiz.io/blog/cve-2026-114938-rce-java4shell-openjdk)
 ("Java4Shell") on Java builds from before the fix. A running server takes
-it at its next start.
+it at its next start. A server whose own launch flags say
+`-XX:+UseBASE64Intrinsics` turns it back on.
 
 ## Updating
 

@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -10,33 +11,50 @@ import (
 	avsysv1 "github.com/GT-Drehmal/avSYS/api/v1alpha1"
 )
 
-// gameEnv is the game container's environment in the pod made for a server,
-// as Kubernetes reads it: where a name is given twice, the last one counts.
-func gameEnv(t *testing.T, mc *avsysv1.MinecraftServer) (env map[string]string, jvmOpts int) {
+// gameEnv is the game container's environment in the pod made for a server.
+func gameEnv(t *testing.T, mc *avsysv1.MinecraftServer) []corev1.EnvVar {
 	t.Helper()
-	pod := buildPod(mc, Config{})
-	env = map[string]string{}
-	for _, c := range pod.Spec.Containers {
-		if c.Name != MinecraftContainer {
-			continue
+	for _, c := range buildPod(mc, Config{}).Spec.Containers {
+		if c.Name == MinecraftContainer {
+			return c.Env
 		}
-		for _, e := range c.Env {
-			env[e.Name] = e.Value
-			if e.Name == "JVM_OPTS" {
-				jvmOpts++
-			}
-		}
-		return env, jvmOpts
 	}
 	t.Fatal("no game in the pod")
-	return nil, 0
+	return nil
 }
 
-// base64Says is what the JVM makes of the flags on its command line for the
-// Base64 intrinsic: the last mention of it counts. "" when none mentions it.
-func base64Says(flags string) string {
+// resolved is an environment as Kubernetes gives it to the container: in
+// order, each $(NAME) the value of NAME so far (or left as it is when there
+// is none), and of a name given twice the last.
+func resolved(env []corev1.EnvVar, from map[string]string) map[string]string {
+	out := map[string]string{}
+	for _, e := range env {
+		v := e.Value
+		if e.ValueFrom != nil {
+			v = from[e.Name]
+		}
+		out[e.Name] = os.Expand(strings.NewReplacer("$(", "${", ")", "}").Replace(v), func(name string) string {
+			if was, ok := out[name]; ok {
+				return was
+			}
+			return "$(" + name + ")"
+		})
+	}
+	return out
+}
+
+// launched is the options the java launcher starts the game with, as the
+// image puts them together: JDK_JAVA_OPTIONS ahead of Aikar's, the heap
+// and JVM_OPTS.
+func launched(env map[string]string) []string {
+	return append(strings.Fields(env["JDK_JAVA_OPTIONS"]), strings.Fields(env["JVM_OPTS"])...)
+}
+
+// base64Says is what the JVM makes of the options it is started with for
+// the Base64 intrinsic: the last mention of it counts. "" when none does.
+func base64Says(flags []string) string {
 	said := ""
-	for _, f := range strings.Fields(flags) {
+	for _, f := range flags {
 		if f == "-XX:-UseBASE64Intrinsics" || f == "-XX:+UseBASE64Intrinsics" {
 			said = f
 		}
@@ -45,8 +63,8 @@ func base64Says(flags string) string {
 }
 
 // The game is started with Java's Base64 fast path off on Java 17 and
-// newer (CVE-2026-114938). Java 8 does not know the flag and would not
-// start, and 8 and 11 are not affected.
+// newer (CVE-2026-114938). Java 8 does not know the flag, and 8 and 11 are
+// not affected.
 func TestBase64Off(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -84,59 +102,103 @@ func TestBase64Off(t *testing.T) {
 		{"its own image, by digest", func(mc *avsysv1.MinecraftServer) { mc.Spec.Image = "itzg/minecraft-server@sha256:0123" }, false},
 		{"its own image, nothing said", func(mc *avsysv1.MinecraftServer) { mc.Spec.Image = "example.org/minecraft:mine" }, false},
 	} {
-		env, n := gameEnv(t, server(c.set))
-		if got := base64Says(env["JVM_OPTS"]) == base64Off; got != c.off {
-			t.Errorf("%s: JVM_OPTS=%q, want it off: %v", c.name, env["JVM_OPTS"], c.off)
+		raw := gameEnv(t, server(c.set))
+		env := resolved(raw, nil)
+		if got := base64Says(launched(env)) == base64Off; got != c.off {
+			t.Errorf("%s: JDK_JAVA_OPTIONS=%q, want it off: %v", c.name, env["JDK_JAVA_OPTIONS"], c.off)
 		}
-		if !c.off && n != 0 {
-			t.Errorf("%s: JVM_OPTS set though nothing asked for it: %q", c.name, env["JVM_OPTS"])
+		for _, e := range raw {
+			if !c.off && e.Name == "JDK_JAVA_OPTIONS" {
+				t.Errorf("%s: JDK_JAVA_OPTIONS set though nothing asked for it: %q", c.name, e.Value)
+			}
 		}
 	}
 }
 
-// A server's own flags are kept before the panel's, which come last so that
-// none of the server's turns the fast path on again, and are not given twice.
-func TestBase64OffWithOwnFlags(t *testing.T) {
+// The server's own flags, in its fields or its own environment, are left
+// exactly as they were: the panel's flag goes ahead of them, apart.
+func TestBase64OffLeavesOwnFlags(t *testing.T) {
 	on := true
-	for _, c := range []struct{ own, want string }{
-		{"", base64Off},
-		{"-XX:+UseZGC\n-Dfoo=bar", "-XX:+UseZGC -Dfoo=bar " + base64Off},
-		{"-XX:+UseBASE64Intrinsics", "-XX:+UseBASE64Intrinsics " + base64Off},
-		{base64Off, base64Off},
-		{base64Off + " -XX:+UseZGC", base64Off + " -XX:+UseZGC"},
-		{base64Off + " -XX:+UseBASE64Intrinsics", base64Off + " -XX:+UseBASE64Intrinsics " + base64Off},
-	} {
+	for _, own := range []string{"", "-XX:+UseZGC\n-Dfoo=bar", base64Off} {
 		mc := server(func(mc *avsysv1.MinecraftServer) {
-			mc.Spec.JVM = avsysv1.JVMSpec{AikarFlags: &on, ExtraFlags: c.own}
-			// An older entry is overridden by the fields, as before.
-			mc.Spec.Env = []corev1.EnvVar{{Name: "JVM_OPTS", Value: "-XX:+UseBASE64Intrinsics"}}
+			mc.Spec.JVM = avsysv1.JVMSpec{AikarFlags: &on, ExtraFlags: own}
 		})
-		env, n := gameEnv(t, mc)
-		if env["JVM_OPTS"] != c.want || n != 1 {
-			t.Errorf("own %q: JVM_OPTS=%q (%d of them), want %q once", c.own, env["JVM_OPTS"], n, c.want)
+		env := resolved(gameEnv(t, mc), nil)
+		if want := strings.Join(strings.Fields(own), " "); env["JVM_OPTS"] != want {
+			t.Errorf("own %q: JVM_OPTS=%q, want them as they were", own, env["JVM_OPTS"])
 		}
-		if base64Says(env["JVM_OPTS"]) != base64Off {
-			t.Errorf("own %q: the fast path is on again: %q", c.own, env["JVM_OPTS"])
+		if env["JDK_JAVA_OPTIONS"] != base64Off || base64Says(launched(env)) != base64Off {
+			t.Errorf("own %q: JDK_JAVA_OPTIONS=%q", own, env["JDK_JAVA_OPTIONS"])
 		}
-		if env["USE_AIKAR_FLAGS"] != "true" {
-			t.Errorf("own %q: Aikar's flags lost", c.own)
-		}
+	}
+	// One's own that turns it on again is one's own choice: it comes after.
+	mc := server(func(mc *avsysv1.MinecraftServer) { mc.Spec.JVM.ExtraFlags = "-XX:+UseBASE64Intrinsics" })
+	if got := base64Says(launched(resolved(gameEnv(t, mc), nil))); got != "-XX:+UseBASE64Intrinsics" {
+		t.Errorf("the server's own -XX:+UseBASE64Intrinsics did not count: %q", got)
 	}
 
-	// A server not using the fields has its flags in its own environment,
-	// which would replace the panel's: they are taken in with it, once.
-	legacy := []corev1.EnvVar{{Name: "USE_AIKAR_FLAGS", Value: "true"}, {Name: "JVM_OPTS", Value: "-XX:+UseZGC  -XX:+UseBASE64Intrinsics"}, {Name: "TZ", Value: "UTC"}}
-	env, n := gameEnv(t, server(func(mc *avsysv1.MinecraftServer) { mc.Spec.Env = legacy }))
-	if want := "-XX:+UseZGC -XX:+UseBASE64Intrinsics " + base64Off; env["JVM_OPTS"] != want || n != 1 {
-		t.Errorf("own environment: JVM_OPTS=%q (%d of them), want %q once", env["JVM_OPTS"], n, want)
+	// JVM_OPTS in its own environment, made of another variable before it
+	// or read from a Secret, stays as it is and where it is.
+	fromSecret := &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
+		LocalObjectReference: corev1.LocalObjectReference{Name: "flags"}, Key: "jvm",
+	}}
+	for name, own := range map[string][]corev1.EnvVar{
+		"made of another": {{Name: "GC", Value: "-XX:+UseZGC"}, {Name: "JVM_OPTS", Value: "$(GC) -Dfoo=bar"}, {Name: "TZ", Value: "UTC"}},
+		"from a Secret":   {{Name: "JVM_OPTS", ValueFrom: fromSecret}},
+	} {
+		raw := gameEnv(t, server(func(mc *avsysv1.MinecraftServer) { mc.Spec.Env = own }))
+		var tail []corev1.EnvVar
+		for i, e := range raw {
+			if e.Name == own[0].Name {
+				tail = raw[i:]
+				break
+			}
+		}
+		if !reflect.DeepEqual(tail, own) {
+			t.Errorf("%s: the server's own environment is not as it was, last: %+v", name, tail)
+		}
+		env := resolved(raw, map[string]string{"JVM_OPTS": "-XX:+UseZGC"})
+		if env["JDK_JAVA_OPTIONS"] != base64Off || env["JVM_OPTS"] != "-XX:+UseZGC -Dfoo=bar" && env["JVM_OPTS"] != "-XX:+UseZGC" {
+			t.Errorf("%s: JDK_JAVA_OPTIONS=%q JVM_OPTS=%q", name, env["JDK_JAVA_OPTIONS"], env["JVM_OPTS"])
+		}
 	}
-	if env["USE_AIKAR_FLAGS"] != "true" || env["TZ"] != "UTC" {
-		t.Error("the rest of the server's own environment was dropped")
+}
+
+// A server that sets JDK_JAVA_OPTIONS itself keeps it: the panel's entry
+// comes after it and adds the flag to it, as Kubernetes expands it.
+func TestBase64OffWithOwnJDKOptions(t *testing.T) {
+	fromMap := &corev1.EnvVarSource{ConfigMapKeyRef: &corev1.ConfigMapKeySelector{
+		LocalObjectReference: corev1.LocalObjectReference{Name: "java"}, Key: "options",
+	}}
+	for name, c := range map[string]struct {
+		own  corev1.EnvVar
+		from map[string]string
+		want string
+	}{
+		"plain":            {corev1.EnvVar{Name: "JDK_JAVA_OPTIONS", Value: "-Dfoo=bar"}, nil, "-Dfoo=bar " + base64Off},
+		"from a ConfigMap": {corev1.EnvVar{Name: "JDK_JAVA_OPTIONS", ValueFrom: fromMap}, map[string]string{"JDK_JAVA_OPTIONS": "-Xss1m"}, "-Xss1m " + base64Off},
+		"turning it on":    {corev1.EnvVar{Name: "JDK_JAVA_OPTIONS", Value: "-XX:+UseBASE64Intrinsics"}, nil, "-XX:+UseBASE64Intrinsics " + base64Off},
+	} {
+		raw := gameEnv(t, server(func(mc *avsysv1.MinecraftServer) { mc.Spec.Env = []corev1.EnvVar{c.own} }))
+		n := 0
+		for _, e := range raw {
+			if e.Name == "JDK_JAVA_OPTIONS" {
+				n++
+			}
+		}
+		if last := raw[len(raw)-1]; n != 2 || !reflect.DeepEqual(raw[len(raw)-2], c.own) || last.Value != "$(JDK_JAVA_OPTIONS) "+base64Off {
+			t.Errorf("%s: want the server's own, then the panel's, got %+v", name, raw)
+		}
+		if got := resolved(raw, c.from)["JDK_JAVA_OPTIONS"]; got != c.want {
+			t.Errorf("%s: JDK_JAVA_OPTIONS=%q, want %q", name, got, c.want)
+		}
 	}
-	// On Java 8 its own is left as it was.
-	env, n = gameEnv(t, server(func(mc *avsysv1.MinecraftServer) { mc.Spec.Version, mc.Spec.Env = "1.16.5", legacy }))
-	if env["JVM_OPTS"] != "-XX:+UseZGC  -XX:+UseBASE64Intrinsics" || n != 1 {
-		t.Errorf("own environment on Java 8: JVM_OPTS=%q (%d of them)", env["JVM_OPTS"], n)
+	// On Java 8 it is left alone.
+	raw := gameEnv(t, server(func(mc *avsysv1.MinecraftServer) {
+		mc.Spec.Version, mc.Spec.Env = "1.16.5", []corev1.EnvVar{{Name: "JDK_JAVA_OPTIONS", Value: "-Dfoo=bar"}}
+	}))
+	if last := raw[len(raw)-1]; last.Name != "JDK_JAVA_OPTIONS" || last.Value != "-Dfoo=bar" {
+		t.Errorf("Java 8: %+v", raw)
 	}
 }
 
@@ -151,7 +213,7 @@ func TestBase64OffLeavesSettings(t *testing.T) {
 			mc.Spec.JVM = avsysv1.JVMSpec{AikarFlags: &on, ExtraFlags: "-XX:+UseZGC"}
 		}),
 		server(func(mc *avsysv1.MinecraftServer) {
-			mc.Spec.Env = []corev1.EnvVar{{Name: "JVM_OPTS", Value: "-XX:+UseZGC"}}
+			mc.Spec.Env = []corev1.EnvVar{{Name: "JDK_JAVA_OPTIONS", Value: "-Dfoo=bar"}}
 		}),
 	} {
 		before := mc.DeepCopy()

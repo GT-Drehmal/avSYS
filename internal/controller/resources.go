@@ -233,19 +233,12 @@ func closesBase64(mc *avsysv1.MinecraftServer) bool {
 	return imageJava(imageFor(mc)) >= 17
 }
 
-// withBase64Off is launch flags with base64Off last, where it wins over one
-// that turns it on again, unless the last of those is base64Off already.
-func withBase64Off(flags []string) []string {
-	for i := len(flags) - 1; i >= 0; i-- {
-		if flags[i] == base64Off {
-			return flags
-		}
-		if flags[i] == "-XX:+UseBASE64Intrinsics" {
-			break
-		}
-	}
-	return append(flags, base64Off)
-}
+// jdkJavaOptions is read by the java launcher of Java 9 and newer, which
+// puts it ahead of the command line's own options: every way the image
+// starts the game goes through that launcher. So the server's own flags,
+// in JVM_OPTS, come after and are left as they are; one that turns
+// base64Off on again is the server's own choice.
+const jdkJavaOptions = "JDK_JAVA_OPTIONS"
 
 // heapSize is the Java heap for a container memory limit, in the form the
 // image's MEMORY variable takes. A JVM running Minecraft needs memory beyond
@@ -296,28 +289,19 @@ func minecraftEnv(mc *avsysv1.MinecraftServer, cfg Config) []corev1.EnvVar {
 	}
 	// After the heap and Aikar's on the command line, so that one given here
 	// wins over theirs: the image puts JVM_OPTS last.
-	flags := strings.Fields(mc.Spec.JVM.ExtraFlags)
-	launch := mc.Spec.JVM.AikarFlags != nil || mc.Spec.JVM.ExtraFlags != ""
-	// The panel's own come last of all, where the server's cannot undo
-	// them. One not using the fields may have its flags in its own
-	// environment, which would replace these: they are taken in here.
-	folded := false
-	if closesBase64(mc) {
-		if !launch {
-			var own *corev1.EnvVar
-			for i := range mc.Spec.Env {
-				if mc.Spec.Env[i].Name == "JVM_OPTS" {
-					own = &mc.Spec.Env[i]
-				}
-			}
-			if own != nil && own.ValueFrom == nil {
-				flags, folded = strings.Fields(own.Value), true
-			}
-		}
-		flags = withBase64Off(flags)
+	if extra := strings.Join(strings.Fields(mc.Spec.JVM.ExtraFlags), " "); extra != "" {
+		env["JVM_OPTS"] = extra
 	}
-	if len(flags) > 0 {
-		env["JVM_OPTS"] = strings.Join(flags, " ")
+	// The panel's own flags reach Java apart from the server's, which stay
+	// as they are (see jdkJavaOptions). Where the server sets
+	// JDK_JAVA_OPTIONS itself, the panel's are added to it below.
+	ownJDKOptions := false
+	for _, e := range mc.Spec.Env {
+		ownJDKOptions = ownJDKOptions || e.Name == jdkJavaOptions
+	}
+	closes := closesBase64(mc)
+	if closes && !ownJDKOptions {
+		env[jdkJavaOptions] = base64Off
 	}
 
 	switch {
@@ -476,11 +460,17 @@ func minecraftEnv(mc *avsysv1.MinecraftServer, cfg Config) []corev1.EnvVar {
 	// A server's own environment comes last and wins, except over launch
 	// flags set in their own fields: an older entry for those would
 	// otherwise override what its settings now say.
+	launch := mc.Spec.JVM.AikarFlags != nil || mc.Spec.JVM.ExtraFlags != ""
 	for _, e := range mc.Spec.Env {
-		if launch && e.Name == "USE_AIKAR_FLAGS" || (launch || folded) && e.Name == "JVM_OPTS" {
+		if launch && (e.Name == "USE_AIKAR_FLAGS" || e.Name == "JVM_OPTS") {
 			continue
 		}
 		out = append(out, e)
+	}
+	// After the server's own, which Kubernetes puts in its place: the
+	// server's options, then the panel's.
+	if closes && ownJDKOptions {
+		out = append(out, corev1.EnvVar{Name: jdkJavaOptions, Value: "$(" + jdkJavaOptions + ") " + base64Off})
 	}
 	return out
 }
