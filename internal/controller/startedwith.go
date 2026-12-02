@@ -121,12 +121,15 @@ func podHash(mc *avsysv1.MinecraftServer, cfg Config) string {
 // was made with (see StartedWith).
 //
 // Only what the game would start differently with is put back: a change
-// that needs no restart stays. Nor is all of that: its content, whose
+// that needs no restart, or that the game was given as it was made, as its
+// operators and whitelist, stays. Nor is all of that: its content, whose
 // files may be gone or replaced already, and with content changed, its
-// software, which content is pinned to, stay waiting for the restart. So
-// does a resource pack uploaded, or replaced by another, since.
+// software, which content is pinned to, and its extra ports, opened for
+// content, stay waiting for the restart. So does a resource pack
+// uploaded, or replaced by another, since.
 func Discard(was *avsysv1.MinecraftServerSpec, mc *avsysv1.MinecraftServer, cfg Config) (avsysv1.MinecraftServerSpec, []string) {
 	was = was.DeepCopy()
+	appliedLive(was, &mc.Spec)
 	// "Latest" set by the panel to the version the game runs is no
 	// change made to it.
 	if mc.Spec.Modpack == nil && was.Version == "LATEST" && mc.Spec.Version != "LATEST" && RanVersion(mc.Status.Version) == mc.Spec.Version {
@@ -148,6 +151,12 @@ func Discard(was *avsysv1.MinecraftServerSpec, mc *avsysv1.MinecraftServer, cfg 
 			continue
 		case "resourcePack":
 			if uploadedPack(was.ResourcePack) != uploadedPack(mc.Spec.ResourcePack) {
+				continue
+			}
+		case "ports":
+			// Opened for content added since, as for a mod's own port:
+			// they go with the content, which stays.
+			if !contentSame {
 				continue
 			}
 		}

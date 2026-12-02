@@ -44,16 +44,39 @@ func (s *Server) discardPending(w http.ResponseWriter, r *http.Request, u *store
 		if len(names) == 0 {
 			return nil, errNothingToDiscard
 		}
-		now, err := json.Marshal(mc.Spec)
-		if err != nil {
-			return nil, err
-		}
-		then, err := json.Marshal(back)
-		if err != nil {
-			return nil, err
-		}
-		return jsonpatch.CreateMergePatch(now, then)
+		return discardPatch(&mc.Spec, &back)
 	}, nil, false, "server.discard")
+}
+
+// discardPatch is the merge patch that makes settings now of those put
+// back, as a request to change them would say it.
+func discardPatch(now, back *avsysv1.MinecraftServerSpec) (json.RawMessage, error) {
+	from, err := json.Marshal(now)
+	if err != nil {
+		return nil, err
+	}
+	to, err := json.Marshal(back)
+	if err != nil {
+		return nil, err
+	}
+	patch, err := jsonpatch.CreateMergePatch(from, to)
+	if err != nil {
+		return nil, err
+	}
+	// A loader build not named is let go with a change of version or
+	// loader (see mergeSpec): the one it started with is named, whether it
+	// changed or not.
+	var named map[string]json.RawMessage
+	if err := json.Unmarshal(patch, &named); err != nil {
+		return nil, err
+	}
+	_, version := named["version"]
+	_, loader := named["loader"]
+	if _, build := named["loaderVersion"]; (version || loader) && !build {
+		named["loaderVersion"], _ = json.Marshal(back.LoaderVersion)
+		return json.Marshal(named)
+	}
+	return patch, nil
 }
 
 // runsGame says whether a server's pod has its game in it, running or not.

@@ -1190,11 +1190,12 @@ other action is `404`.
 Put back the settings that wait for a restart as the running game started
 with them, so that nothing waits any more. **Admin.** It is a change of
 settings like `PATCH`, with the same checks, logged as `server.discard`.
-Only what waits is put back: a change that needs no restart stays. So do
+Only what waits is put back: a change that needs no restart stays, as do
+`ops` and `whitelist`, which the game is given as they change. So do
 content (`mods`, `modpack`, `dependenciesListed`), whose files changed
 already, and with content changed, the software it is pinned to
-(`version`, `loader`, `loaderVersion`, `gameJava`); a resource pack
-uploaded or replaced since; and a new picture. Those still wait for the
+(`version`, `loader`, `loaderVersion`, `gameJava`) and `ports`, opened
+for it; a resource pack uploaded or replaced since; and a new picture. Those still wait for the
 restart. `status.discardable` names what it would put back. Returns the
 server. `nothing_pending` (409) when nothing can be put back: the server
 is not running, nothing waits, or only what cannot be put back does.

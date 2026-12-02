@@ -2,8 +2,10 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -156,4 +158,29 @@ func TestDiscardPendingChanges(t *testing.T) {
 	}
 	change(`{"resources":{"memory":"8Gi"}}`)
 	discard("admin", http.StatusConflict)
+}
+
+// A loader build kept through a change of version is named in what a
+// discard sends: left out, it would go with the version put back.
+func TestDiscardPatchKeepsTheLoaderBuild(t *testing.T) {
+	back := avsysv1.MinecraftServerSpec{Version: "1.21.4", Loader: avsysv1.LoaderFabric, LoaderVersion: "0.16.10"}
+	now := back
+	now.Version = "1.21.5"
+	patch, err := discardPatch(&now, &back)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var named map[string]any
+	if err := json.Unmarshal(patch, &named); err != nil {
+		t.Fatal(err)
+	}
+	if named["version"] != "1.21.4" || named["loaderVersion"] != "0.16.10" {
+		t.Errorf("patch %s", patch)
+	}
+	// Nothing of the software changed: nothing of it is named.
+	now = back
+	now.JVM.ExtraFlags = "-XX:+UseZGC"
+	if patch, _ := discardPatch(&now, &back); strings.Contains(string(patch), "loaderVersion") {
+		t.Errorf("patch %s", patch)
+	}
 }

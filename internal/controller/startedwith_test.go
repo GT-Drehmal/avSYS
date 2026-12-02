@@ -288,6 +288,23 @@ func TestDiscard(t *testing.T) {
 			mc.Spec.ResourcePack = uploaded('a')
 			mc.Spec.ResourcePack.Enforce = true
 		}, []string{"resourcePack"}, nil},
+		// Given to the game as they changed: nothing of theirs waits.
+		{"operators and whitelist, and memory", func(mc *avsysv1.MinecraftServer) { mc.Spec.Ops = []string{"Steve"} }, func(mc *avsysv1.MinecraftServer) {
+			mc.Spec.Ops, mc.Spec.Whitelist = nil, []string{"Alex"}
+			mc.Spec.Resources.Memory = resource.MustParse("6Gi")
+		}, []string{"resources"}, func(t *testing.T, spec avsysv1.MinecraftServerSpec) {
+			if len(spec.Ops) != 0 || len(spec.Whitelist) != 1 {
+				t.Errorf("operators %v, whitelist %v put back", spec.Ops, spec.Whitelist)
+			}
+		}},
+		{"an extra port", nil, func(mc *avsysv1.MinecraftServer) {
+			mc.Spec.Ports = []avsysv1.ExtraPort{{Name: "voice", Port: 24454, Protocol: corev1.ProtocolUDP, For: "simple-voice-chat"}}
+		}, []string{"ports"}, nil},
+		// Opened for content added since, which stays: so do they.
+		{"content added with its port", nil, func(mc *avsysv1.MinecraftServer) {
+			mc.Spec.Mods = []avsysv1.ContentRef{lithium}
+			mc.Spec.Ports = []avsysv1.ExtraPort{{Name: "voice", Port: 24454, Protocol: corev1.ProtocolUDP, For: "simple-voice-chat"}}
+		}, nil, nil},
 		// Set by the panel to the version the game runs: no change of anyone's.
 		{"Latest set to the version it runs, and memory", func(mc *avsysv1.MinecraftServer) { mc.Spec.Version = "LATEST" }, func(mc *avsysv1.MinecraftServer) {
 			mc.Spec.Version, mc.Status.Version = "1.21.4", "1.21.4"
@@ -324,7 +341,7 @@ func TestDiscard(t *testing.T) {
 		if len(names) > 0 {
 			after := mc.DeepCopy()
 			after.Spec = back
-			whole := !strings.Contains(c.name, "content added") && !strings.HasPrefix(c.name, "Latest")
+			whole := !strings.Contains(c.name, "content added") && !strings.HasPrefix(c.name, "Latest") && !strings.HasPrefix(c.name, "operators")
 			if whole && podHash(after, Config{}) != podHash(was, Config{}) {
 				t.Errorf("%s: still differs from how it started", c.name)
 			}
