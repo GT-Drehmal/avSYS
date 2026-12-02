@@ -266,10 +266,19 @@ stateDiagram-v2
 - A stopped or sleeping server still has its pod, with only the workspace
   in it. Starting it makes the pod again with the game.
 - A change to a running server's settings is not applied under it:
-  `status.pendingRestart` says it waits for the next restart.
-- **Restart.** A running server whose settings have not changed is told
-  to stop over RCON, and its container starts again in place. Otherwise
-  its pod is made again.
+  `status.pendingRestart` says it waits for the next restart. Each pod
+  notes the settings it was made with (the `avsys.dev/started-with`
+  annotation), and only a difference between the pod made from those and
+  the pod made from the settings now counts, both as this panel makes
+  pods. A panel upgrade, which makes pods a little differently (other
+  images, environment, labels), so asks no running server to restart: its
+  pod is `status.outdated`, runs on as the earlier panel made it, and is
+  made again at its next restart. A stopped or sleeping server's pod,
+  with no game in it, is made again at once. Pods made before the note
+  are taken as made with the settings they have.
+- **Restart.** A running server whose settings have not changed, in a
+  pod that is not outdated, is told to stop over RCON, and its container
+  starts again in place. Otherwise its pod is made again.
 - **RCON.** The panel keeps one RCON connection open to each running game,
   to ask how fast it ticks and to read its lists: the game logs each
   connection made to it. A stopping game waits for every RCON connection to

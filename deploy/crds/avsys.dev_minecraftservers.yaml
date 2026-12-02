@@ -954,6 +954,13 @@ spec:
               observedGeneration:
                 format: int64
                 type: integer
+              outdated:
+                description: |-
+                  Outdated is true when the running server's pod is not the one the
+                  panel would make now: made by an earlier version of the panel, or
+                  with earlier settings. Its next restart makes the pod again, rather
+                  than starting the game again in the same pod.
+                type: boolean
               pendingPicture:
                 description: |-
                   PendingPicture is true when the server's picture changed while its
@@ -963,7 +970,8 @@ spec:
               pendingRestart:
                 description: |-
                   PendingRestart is true when the running server was started from an older
-                  spec; the changes apply on the next restart.
+                  spec; the changes apply on the next restart. A change in how the panel
+                  makes servers, as when it is upgraded, is none: see Outdated.
                 type: boolean
               phase:
                 type: string

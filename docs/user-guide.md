@@ -352,7 +352,8 @@ Below: the address, software and Java, players, and memory and node.
 Press the address to copy it. **Restart to apply pending changes** shows
 when settings or its picture were changed while it ran. For a new picture
 the game only has to start again, so **Restart now** keeps open terminals
-and editors.
+and editors. Upgrading the panel does not show it: a running server takes
+the new version at its next restart.
 
 Admins can change the **address** and **memory** right there: press the
 pencil beside one (it shows when you point at it or tab to it, and always

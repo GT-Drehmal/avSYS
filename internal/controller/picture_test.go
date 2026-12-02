@@ -60,7 +60,7 @@ func TestPictureChangedWaitsForTheGameToStartAgain(t *testing.T) {
 		cl := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(&avsysv1.MinecraftServer{}).WithObjects(mc, pod).Build()
 		r := &Reconciler{Client: cl, Reader: cl, Scheme: scheme}
 		ctx := context.Background()
-		got, pending, _, err := r.ensurePod(ctx, mc)
+		got, pending, _, _, err := r.ensurePod(ctx, mc)
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
@@ -73,7 +73,7 @@ func TestPictureChangedWaitsForTheGameToStartAgain(t *testing.T) {
 		if c.pod != "pod-1" {
 			got.UID = "pod-2"
 		}
-		if err := r.updateStatus(ctx, mc, got, &corev1.Service{}, nil, pending); err != nil {
+		if err := r.updateStatus(ctx, mc, got, &corev1.Service{}, nil, pending, false); err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
 		now := &avsysv1.MinecraftServer{}
