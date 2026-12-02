@@ -42,14 +42,21 @@ const phaseWords: Record<string, string> = {
 const phaseOrder = ["Running", "Starting", "Sleeping", "Stopping", "Error", "Stopped"];
 const phaseOf = (s: Server) => s.status.phase ?? "Stopped";
 
+/** When it was last up or made, whichever is newer: one just made, or never run, is not left at the bottom. */
+const activeAt = (s: Server) => {
+  const times = [s.status.lastActive, s.createdAt].filter((t): t is string => !!t && Date.parse(t) > 0);
+  return times.sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+};
+
 const serverList: ListOptions<Server> = {
   said: (s) => [s.name, displayName(s), describeSoftware(s), phaseWords[phaseOf(s)], s.status.address, s.notes],
   then: byText(displayName),
+  // Newest activity first: with many servers, those in use are the ones looked for.
   sorts: [
+    { key: "active", label: "Last activity", compare: byTime(activeAt) },
     { key: "name", label: "Name", compare: byText(displayName) },
     { key: "status", label: "Status", compare: byPlace(phaseOf, phaseOrder) },
     { key: "players", label: "Players", compare: byCount((s) => s.status.players?.online) },
-    { key: "active", label: "Last activity", compare: byTime((s) => s.status.lastActive) },
   ],
   filters: [
     { key: "status", label: "Status", values: (s) => [phaseOf(s)], name: (phase) => phaseWords[phase] ?? phase, order: phaseOrder },

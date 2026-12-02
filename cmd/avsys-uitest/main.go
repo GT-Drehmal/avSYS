@@ -50,6 +50,7 @@ import (
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	avsysv1 "github.com/GT-Drehmal/avSYS/api/v1alpha1"
 	"github.com/GT-Drehmal/avSYS/internal/api"
@@ -108,6 +109,14 @@ func run(listen, webDir, upstreamDir, readyFile string, withMetrics, withOffsite
 		WithScheme(scheme).
 		WithIndex(&avsysv1.MinecraftServer{}, router.HostnameIndex, router.IndexHostname).
 		WithStatusSubresource(&avsysv1.MinecraftServer{}).
+		// A cluster notes when each thing in it was made; the fake one
+		// does not unless told.
+		WithInterceptorFuncs(interceptor.Funcs{Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+			if made := obj.GetCreationTimestamp(); made.IsZero() {
+				obj.SetCreationTimestamp(metav1.Now())
+			}
+			return c.Create(ctx, obj, opts...)
+		}}).
 		Build()
 
 	up, err := loadUpstream(upstreamDir)
@@ -301,20 +310,20 @@ func populate(ctx context.Context, srv *api.Server, cluster client.Client, dir s
 	// Servers in each state a list has to draw.
 	players := &avsysv1.PlayersStatus{Online: 2, Max: 20, Names: []string{"Steve", "Alex"}, Sample: []avsysv1.OnlinePlayer{{Name: "Steve", ID: "8667ba71-b85a-4004-af54-457a9734eed7"}, {Name: "Alex", ID: "ec561538-f3fd-461d-aff5-086b22154bce"}}}
 	for _, s := range []seed{
-		{org: "friends", name: "survival", display: "Survival", loader: avsysv1.LoaderPaper, version: "1.21.4", state: avsysv1.StateRunning, phase: avsysv1.PhaseRunning, players: players, lastBackup: 3 * time.Hour,
+		{org: "friends", name: "survival", display: "Survival", loader: avsysv1.LoaderPaper, version: "1.21.4", state: avsysv1.StateRunning, phase: avsysv1.PhaseRunning, players: players, lastBackup: 3 * time.Hour, active: 5 * time.Minute,
 			mods: []avsysv1.ContentRef{{Source: avsysv1.SourceModrinth, Kind: avsysv1.KindPlugin, Project: "luckperms", Title: "LuckPerms", Version: "lp1", VersionName: "v5.5.0"}}},
-		{org: "friends", name: "creative", display: "Creative", loader: avsysv1.LoaderFabric, version: "1.21.4", state: avsysv1.StateStopped, phase: avsysv1.PhaseStopped, lastBackup: 50 * time.Hour},
-		{org: "friends", name: "lobby", display: "Lobby", loader: avsysv1.LoaderVanilla, version: "1.21.4", state: avsysv1.StateRunning, phase: avsysv1.PhaseSleeping, sleep: true},
+		{org: "friends", name: "creative", display: "Creative", loader: avsysv1.LoaderFabric, version: "1.21.4", state: avsysv1.StateStopped, phase: avsysv1.PhaseStopped, lastBackup: 50 * time.Hour, active: 30 * time.Hour},
+		{org: "friends", name: "lobby", display: "Lobby", loader: avsysv1.LoaderVanilla, version: "1.21.4", state: avsysv1.StateRunning, phase: avsysv1.PhaseSleeping, sleep: true, active: 40 * time.Minute},
 		{org: "friends", name: "broken", display: "Broken", loader: avsysv1.LoaderPaper, version: "1.21.4", state: avsysv1.StateRunning, phase: avsysv1.PhaseError, message: "The server exited with code 1."},
 		{org: "club", name: "survival", display: "Survival", loader: avsysv1.LoaderVanilla, version: "1.21.4", state: avsysv1.StateStopped, phase: avsysv1.PhaseStopped},
 		// On a version from before the game could say how fast it ticks.
-		{org: "club", name: "classic", display: "Classic", loader: avsysv1.LoaderVanilla, version: "1.20.1", state: avsysv1.StateRunning, phase: avsysv1.PhaseRunning},
+		{org: "club", name: "classic", display: "Classic", loader: avsysv1.LoaderVanilla, version: "1.20.1", state: avsysv1.StateRunning, phase: avsysv1.PhaseRunning, active: 2 * time.Hour},
 		// Moved in from elsewhere: its mods and datapacks are files in its
 		// folders, which the panel did not add (see loose.go).
 		{org: "club", name: "bingo", display: "Drehmal Bingo", loader: avsysv1.LoaderFabric, version: "1.20.1", state: avsysv1.StateStopped, phase: avsysv1.PhaseStopped},
 		// Long names, as copies get, for the list to wrap: one with a short
 		// address, one with none.
-		{org: "club", name: "harpy-express-copy", display: "Harpy Express (Oct. 2026) (Copy)", loader: avsysv1.LoaderFabric, version: "1.21.4", state: avsysv1.StateRunning, phase: avsysv1.PhaseRunning, players: players, host: "lobby.2cml.org"},
+		{org: "club", name: "harpy-express-copy", display: "Harpy Express (Oct. 2026) (Copy)", loader: avsysv1.LoaderFabric, version: "1.21.4", state: avsysv1.StateRunning, phase: avsysv1.PhaseRunning, players: players, host: "lobby.2cml.org", active: 3 * time.Minute},
 		{org: "club", name: "murder-mystery-copy", display: "Murder Mystery Test Server (Copy)", loader: avsysv1.LoaderPaper, version: "1.21.4", state: avsysv1.StateStopped, phase: avsysv1.PhaseStopped, host: "-"},
 	} {
 		host := s.host
@@ -344,6 +353,10 @@ func populate(ctx context.Context, srv *api.Server, cluster client.Client, dir s
 			if s.loader == avsysv1.LoaderPaper {
 				mc.Status.Version = "Paper " + s.version
 			}
+		}
+		if s.active > 0 {
+			at := metav1.NewTime(time.Now().Add(-s.active))
+			mc.Status.LastActive = &at
 		}
 		if s.lastBackup > 0 {
 			at := metav1.NewTime(time.Now().Add(-s.lastBackup))
@@ -528,6 +541,8 @@ type seed struct {
 	host string
 	// lastBackup is how long ago its scheduled snapshot last ran, if it has.
 	lastBackup time.Duration
+	// active is how long ago it was last up or had players, if it has been.
+	active time.Duration
 }
 
 // upstream answers what the panel would ask other services, from files.
