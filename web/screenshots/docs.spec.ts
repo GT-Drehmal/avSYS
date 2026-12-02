@@ -221,6 +221,22 @@ test("players", async ({ page, api }) => {
   await shot(page, "players");
 });
 
+test("an organization's defaults for new servers", async ({ page }) => {
+  await page.goto("/o/friends/settings");
+  const defaults = page.getByRole("region", { name: "New servers" });
+  // Filled in and not saved: the test panel stays as the tests have it.
+  await defaults.getByLabel("Server type").selectOption("paper");
+  await defaults.getByLabel("Memory (GB)").fill("6");
+  await defaults.getByLabel("Message of the day").fill("Friends' server");
+  await defaults.getByLabel("View distance").fill("12");
+  await defaults.getByLabel("Who can join").selectOption("operator");
+  await defaults.getByLabel("Sleep when empty").selectOption("true");
+  // No field left looking chosen.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.waitForLoadState("networkidle").catch(() => {});
+  await defaults.screenshot({ path: "../docs/images/org-defaults.png", animations: "disabled", caret: "hide" });
+});
+
 test("backups", async ({ page }) => {
   await page.goto("/o/friends/backups");
   await expect(page.getByRole("heading", { name: "Backups" })).toBeVisible();

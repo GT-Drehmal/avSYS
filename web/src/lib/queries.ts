@@ -1,6 +1,6 @@
 import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { api, ApiError, serverPath, type Activity, type BackupPolicy, type BinList, type Cluster, type LibraryWorld, type Me, type Meta, type Offsite, type Operation, type OperationDone, type PanelState, type PlayerList, type Server, type SnapshotList, type SpecPatch, type Template } from "./api";
+import { api, ApiError, serverPath, type Activity, type BackupPolicy, type BinList, type Cluster, type LibraryWorld, type Me, type Meta, type Offsite, type Operation, type OperationDone, type PanelState, type PlayerList, type Server, type ServerDefaults, type SnapshotList, type SpecPatch, type Template } from "./api";
 import { presenceKey, tab, tellAgain, type Present } from "./presence";
 import { toast } from "./toast";
 
@@ -34,6 +34,8 @@ export const keys = {
   /** What is being done to a server's snapshots now, as the event stream says, or null. */
   running: (org: string, server: string) => ["running", org, server] as const,
   backupPolicy: (org: string) => ["backup-policy", org] as const,
+  /** What its New server form starts with. */
+  serverDefaults: (org: string) => ["server-defaults", org] as const,
   offsite: (org: string) => ["offsite", org] as const,
   activity: (org: string, server: string) => ["activity", org, server] as const,
   /** Who is on a server's whitelist and operators in game other than by the panel. */
@@ -284,6 +286,10 @@ export const useBin = (org: string, enabled = true) => useQuery({ queryKey: keys
 
 export const useBackupPolicy = (org: string) =>
   useQuery({ queryKey: keys.backupPolicy(org), queryFn: () => api.get<BackupPolicy>(`/orgs/${org}/backup-policy`) });
+
+/** What an organization's New server form starts with: none for who may not make servers. */
+export const useServerDefaults = (org: string, enabled = true) =>
+  useQuery({ queryKey: keys.serverDefaults(org), queryFn: () => api.get<ServerDefaults>(`/orgs/${org}/server-defaults`), enabled, retry: false });
 
 export const useOffsite = (org: string) => useQuery({ queryKey: keys.offsite(org), queryFn: () => api.get<Offsite>(`/orgs/${org}/offsite`) });
 

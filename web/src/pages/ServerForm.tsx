@@ -19,7 +19,7 @@ import { NotesField } from "../components/Notes";
 import { NewerWorldConfirm } from "../components/NewerWorld";
 import { McText } from "../components/McText";
 import { onPreview, PreviewsToggle, previewWarning, VersionOptions } from "../components/VersionOptions";
-import { api, ApiError, qs, serverIcon, serverPath, type BackupOverride, type CatalogSource, type ContentKind, type ContentRef, type ExposeType, type LibraryWorld, type Loader, type Modpack, type Operation, type OwnWorld, type ResourcePack, type Server, type ServerSpec, type StackedPack, type Template, sendInParts, worldIcon } from "../lib/api";
+import { api, ApiError, qs, serverIcon, serverPath, type BackupOverride, type CatalogSource, type ContentKind, type ContentRef, type ExposeType, type LibraryWorld, type Loader, type Modpack, type Operation, type OwnWorld, type ResourcePack, type Server, type ServerDefaults, type ServerSpec, type StackedPack, type Template, sendInParts, worldIcon } from "../lib/api";
 import { ArchiveError } from "../lib/archive";
 import { ago, bytes, softwareWords } from "../lib/format";
 import { launchOf } from "../lib/launch";
@@ -492,6 +492,49 @@ function presetValues(p: Preset, name: string | null): Values {
   };
 }
 
+/** A new server's form filled in with its organization's defaults, where they say. */
+function withDefaults(v: Values, d: ServerDefaults | undefined): Values {
+  if (!d) return v;
+  const rest = { ...d.properties };
+  const take = (key: string) => {
+    const value = rest[key];
+    delete rest[key];
+    return value;
+  };
+  const [motd, gamemode, difficulty, maxPlayers, pvp, levelType, seed, structures, hardcore] = ["motd", "gamemode", "difficulty", "max-players", "pvp", "level-type", "level-seed", "generate-structures", "hardcore"].map(take);
+  const other = Object.entries(rest)
+    .map(([k, value]) => `${k}=${value}`)
+    .join("\n");
+  return {
+    ...v,
+    loader: d.loader ?? v.loader,
+    version: d.version ?? v.version,
+    memory: toGigabytes(d.memory) || v.memory,
+    storage: toGigabytes(d.storage) || v.storage,
+    node: d.node ?? v.node,
+    aikar: d.aikarFlags ?? v.aikar,
+    extraFlags: d.extraFlags ?? v.extraFlags,
+    motd: motd ?? v.motd,
+    gamemode: gamemode ?? v.gamemode,
+    difficulty: difficulty ?? v.difficulty,
+    maxPlayers: maxPlayers ?? v.maxPlayers,
+    pvp: pvp ?? v.pvp,
+    levelType: levelType ?? v.levelType,
+    seed: seed ?? v.seed,
+    structures: structures === undefined ? v.structures : structures !== "false",
+    hardcore: hardcore === undefined ? v.hardcore : hardcore === "true",
+    otherProperties: other || v.otherProperties,
+    join: d.join ?? v.join,
+    enforceWhitelist: d.enforceWhitelist ?? v.enforceWhitelist,
+    autoOp: d.autoOp ?? v.autoOp,
+    whitelistLists: d.whitelistLists ?? v.whitelistLists,
+    opLists: d.opLists ?? v.opLists,
+    exposeType: d.expose ?? v.exposeType,
+    sleep: d.sleep ?? v.sleep,
+    idleMinutes: d.idleMinutes ? String(d.idleMinutes) : v.idleMinutes,
+  };
+}
+
 /** The server.properties the form's values come to. An empty value is one the panel does not set. */
 function propertiesOf(v: Values): Record<string, string> {
   const properties: Record<string, string> = { ...parseProperties(v.otherProperties) };
@@ -531,12 +574,15 @@ export function ServerForm({
   lead,
   pick,
   world: given,
+  defaults,
   taken,
   history,
 }: {
   org: string;
   source?: Source;
   preset?: Preset;
+  /** The organization's defaults, which a new one starts with where they say: not one made from anything. */
+  defaults?: ServerDefaults;
   /** What a new server is to be picked from, to start with. */
   pick?: StartKind;
   /** Making a template of settings alone, or changing the one given. */
@@ -584,11 +630,16 @@ export function ServerForm({
         : editing?.spec
           ? presetValues({ id: editing.id, name: editing.name, spec: editing.spec }, null)
           : given
-            ? { ...fresh, displayName: given.name, storage: String(Math.max(Number(fresh.storage), roomFor(given))) }
-            : fresh;
+            ? (() => {
+                const made = withDefaults(fresh, defaults);
+                return { ...made, displayName: given.name, storage: String(Math.max(Number(made.storage), roomFor(given))) };
+              })()
+            : withDefaults(fresh, defaults);
     // The pack of the world it starts with comes with it.
     const packWorld = packWorldOf(given ?? null, theirs && theirsFrom ? { id: theirsFrom, world: theirs } : null);
-    return { values: packWorld ? withWorldPack(values, packWorld, forTemplate) : values, packWorld: packWorld?.key ?? "" };
+    // What the organization's defaults set, which an archive's settings put back to the panel's own.
+    const defaulted = (Object.keys(fresh) as (keyof Values)[]).filter((k) => !source && !preset && !editing?.spec && values[k] !== fresh[k] && k !== "displayName" && k !== "storage");
+    return { values: packWorld ? withWorldPack(values, packWorld, forTemplate) : values, packWorld: packWorld?.key ?? "", defaulted };
   });
   const start = initial.values;
   // The panel's notes on it: a template's own, or those of what it is made from.
@@ -935,6 +986,17 @@ export function ServerForm({
     if (given) void libraryPicture(given);
   }, []);
 
+  /**
+   * The form as the panel's own defaults have it where the organization's
+   * filled it in and nobody changed it since: an imported server keeps what
+   * its archive has, not those.
+   */
+  const asBuiltIn = (now: Values): Values => {
+    const out: Record<string, unknown> = { ...now };
+    for (const k of initial.defaulted) if (now[k] === start[k]) out[k] = fresh[k];
+    return out as unknown as Values;
+  };
+
   /** Reads an archive of a server and fills the form in with what it says. */
   const pickArchive = async (file: File) => {
     setError(null);
@@ -945,7 +1007,9 @@ export function ServerForm({
       const content = await contentOf(f);
       if (read !== reads.current) return;
       const p = f.properties;
-      setValues((was) => ({
+      setValues((now) => {
+        const was = asBuiltIn(now);
+        return {
         ...was,
         kind: "import",
         archive: { file, found: f },
@@ -976,7 +1040,8 @@ export function ServerForm({
           return { packs, packRequired: p["require-resource-pack"] === "true", packPrompt: given?.prompt ?? "" };
         })(),
         storage: String(Math.max(10, Math.ceil((f.size * 1.5 + file.size) / GiB))),
-      }));
+        };
+      });
       setNeedsLoader(false);
     } catch (err) {
       if (read === reads.current) setError(err instanceof ArchiveError ? err.message : "Could not read this archive.");

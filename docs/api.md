@@ -599,6 +599,32 @@ taken as `example.org`. Returns `{domains, editable, inUse}`, where `inUse`
 lists other organizations' servers already under one (they keep working).
 `domain_claimed` (409) for a domain another organization has.
 
+### `GET /orgs/{org}/server-defaults`
+
+What the organization's New server form starts with. **Admin.** Returns
+`{loader?, version?, memory?, storage?, node?, aikarFlags?, extraFlags?, properties?, join?, enforceWhitelist?, autoOp?, whitelistLists?, opLists?, expose?, sleep?, idleMinutes?}`;
+each left out is the panel's own. `memory` and `storage` are quantities
+(`6Gi`), kept in whole MiB (`6144Mi`); `properties` are server.properties entries (`motd`, `gamemode`,
+`difficulty`, `view-distance`, `simulation-distance` and any other);
+`join` is `anyone`, `list` (only the whitelist) or a role from which
+members can join; `expose` is a connection type, as `spec.expose.type`.
+Saved lists the organization no longer has are left out.
+
+They only fill in the form. `POST /orgs/{org}/servers` does not apply
+them, and a server made from a template, another server, a snapshot or an
+archive does not take them. Changing them changes no server.
+
+### `PUT /orgs/{org}/server-defaults`
+
+Replace them, whole. **Admin.** Body: as above; `{}` is the panel's own for
+everything. Each is checked as the form checks it: a known server type,
+memory of at least `512Mi`, storage of at least `1Gi`, JVM flags as for a
+server, a game mode and difficulty the game has, view distance 3–32 and
+simulation distance 5–32 chunks, `white-list` and `enforce-whitelist` set
+by `join` and `enforceWhitelist` rather than as properties, and sleep
+after 1–1440 minutes. Saved lists the organization does not have are
+dropped. Returns them as kept.
+
 ## Snapshots and backups
 
 A snapshot is `{id, time, server, trigger, by?, version?, loader?, size, added, files, offsite?, name?, color?}`.

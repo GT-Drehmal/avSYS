@@ -155,6 +155,19 @@ snapshots too. While deleted snapshots are kept (see
 [Recently deleted](#recently-deleted)), delete its snapshots first and wait
 until they are gone; the panel's administrator can delete it at once.
 
+**New servers** (admins and owners) is what the
+[New server form](#making-a-server) starts with in this organization: the
+server type and game version, memory, storage, node, launch flags, message
+of the day, game mode, difficulty, view and simulation distance, other
+server.properties, who can join, kicking players taken off the whitelist,
+operators by role, saved lists, how it is reached, and sleep when empty.
+An empty field shows the panel's own default and uses it. They only fill
+in the form, which can still be changed before **Create server**, and a new
+template starts with them too. Changing them changes no server you already
+have. Scheduled snapshots are set on the **Backups** page.
+
+![New servers, in an organization's settings](images/org-defaults.png)
+
 ## Making a server
 
 Every way of making a server is the same form: **New server** on the
@@ -167,11 +180,14 @@ change anything before you press **Create server**.
 
 | Choose | To |
 | --- | --- |
-| **New** | Start from nothing. |
+| **New** | Start from nothing: the panel's defaults, or your organization's [New servers](#organization-settings) settings. |
 | **Template** | Make a server like a [template](#templates). |
 | **Server** | Copy one of your servers as it is now, world included. |
 | **Snapshot** | Make a server from any [snapshot](#backups-and-snapshots), even one of a server that was deleted. |
 | **Import** | Bring in a server you ran somewhere else: a `.zip` or `.tar.gz` of its folder. The form shows what it found in it: the world, plugins, mods, operators and the whitelist. |
+
+A template, a server, a snapshot or an import fills the form from itself,
+not from the organization's **New servers** settings.
 
 Other ways in, which open the same form:
 

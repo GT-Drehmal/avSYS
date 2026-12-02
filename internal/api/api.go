@@ -513,6 +513,8 @@ func (s *Server) Handler() http.Handler {
 	api("GET /orgs/{org}/backup-policy", s.authed(s.getBackupPolicy))
 	api("PUT /orgs/{org}/backup-policy", s.authed(s.putBackupPolicy))
 	api("POST /orgs/{org}/backup-policy/run", s.authed(s.runBackupPolicy))
+	api("GET /orgs/{org}/server-defaults", s.authed(s.getServerDefaults))
+	api("PUT /orgs/{org}/server-defaults", s.authed(s.putServerDefaults))
 	api("GET /orgs/{org}/icon", s.authed(s.getOrgIcon))
 	api("PUT /orgs/{org}/icon", s.authed(s.putOrgIcon))
 	api("DELETE /orgs/{org}/icon", s.authed(s.deleteOrgIcon))

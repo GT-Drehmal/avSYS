@@ -736,6 +736,28 @@ export interface BackupOverride {
   keep?: BackupPolicy["keep"] | null;
 }
 
+/** What an organization's New server form starts with. Each left out is the panel's own. */
+export interface ServerDefaults {
+  loader?: Loader;
+  version?: string;
+  /** Quantities, as a server's spec has them: "6Gi". */
+  memory?: string;
+  storage?: string;
+  node?: string;
+  aikarFlags?: boolean;
+  extraFlags?: string;
+  /** server.properties entries: motd, gamemode, difficulty, view-distance and any other. */
+  properties?: Record<string, string>;
+  join?: "anyone" | "list" | Role;
+  enforceWhitelist?: boolean;
+  autoOp?: string;
+  whitelistLists?: string[];
+  opLists?: string[];
+  expose?: ExposeType;
+  sleep?: boolean;
+  idleMinutes?: number;
+}
+
 /** An organization's daily snapshots and how long they are kept. */
 export interface BackupPolicy {
   enabled: boolean;

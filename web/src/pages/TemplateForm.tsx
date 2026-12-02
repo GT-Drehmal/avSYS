@@ -5,7 +5,7 @@ import { ServerPicker, SnapshotPicker, TemplatePicker } from "../components/Star
 import { cx, Loading, Notice, PageHeader, Section } from "../components/ui";
 import { api, ApiError, qs, type Template } from "../lib/api";
 import { originOf, type Origin } from "../lib/origin";
-import { keys, useMeta } from "../lib/queries";
+import { keys, useMeta, useServerDefaults } from "../lib/queries";
 import { NewFromSource } from "./NewFromSource";
 import { ServerForm } from "./ServerForm";
 
@@ -43,6 +43,8 @@ export function TemplateForm() {
   const asked = search.get("start");
   const from: From = froms.find(([f]) => f === asked)?.[0] ?? "new";
   const origin = originOf(search.get("from"));
+  // What a new one starts with, as a new server does.
+  const defaults = useServerDefaults(org, !id && !origin && from === "new");
   // Once: the form filled in from it asks for it again as it opens, and
   // would otherwise be taken away for that and opened again, without end.
   if (id && !template.isFetchedAfterMount) return <Loading />;
@@ -73,7 +75,10 @@ export function TemplateForm() {
       ))}
     </div>
   );
-  if (from === "new") return <ServerForm key="new" org={org} templating={{ template: null }} taken={none} history={none} lead={<Section title="Starting point">{segments}</Section>} />;
+  if (from === "new") {
+    if (defaults.isPending) return <Loading />;
+    return <ServerForm key="new" org={org} templating={{ template: null }} defaults={defaults.data} taken={none} history={none} lead={<Section title="Starting point">{segments}</Section>} />;
+  }
   // Picked, it is the form filled in from it, under an address of its own.
   const open = (picked: Origin) => navigate(`/o/${org}/templates/new?${qs({ from: `${picked.kind}:${picked.kind === "server" ? picked.name : picked.id}` })}`);
   return (
