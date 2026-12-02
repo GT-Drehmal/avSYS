@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -128,10 +129,14 @@ func GameJava(version string) int {
 	}
 }
 
+// javaTags are the Java releases itzg/minecraft-server has a tag for, as
+// javaNN; its latest carries the newest.
+var javaTags = []int{8, 11, 17, 21, 25}
+
 // javaTag is the itzg/minecraft-server tag that carries at least the given
 // Java release.
 func javaTag(java int) string {
-	for _, have := range []int{8, 11, 17, 21, 25} {
+	for _, have := range javaTags {
 		if java <= have {
 			return "java" + strconv.Itoa(have)
 		}
@@ -193,6 +198,55 @@ func imageFor(mc *avsysv1.MinecraftServer) string {
 	return defaultImageRepo + ":" + javaTag(java)
 }
 
+// javaInTag finds the Java release in an image tag: java21, java17-alpine,
+// 2025.10.0-java21.
+var javaInTag = regexp.MustCompile(`(?:^|-)java(\d+)(?:-|$)`)
+
+// imageJava is the Java release in a server image, as far as its name says:
+// 0 when it does not.
+func imageJava(image string) int {
+	name, digest, _ := strings.Cut(image, "@")
+	repo, tag := name, ""
+	if i := strings.LastIndex(name, ":"); i > strings.LastIndex(name, "/") {
+		repo, tag = name[:i], name[i+1:]
+	}
+	if m := javaInTag.FindStringSubmatch(tag); m != nil {
+		n, _ := strconv.Atoi(m[1])
+		return n
+	}
+	itzg := repo == defaultImageRepo || strings.HasSuffix(repo, "/"+defaultImageRepo)
+	if itzg && (tag == "latest" || tag == "stable" || (tag == "" && digest == "")) {
+		return javaTags[len(javaTags)-1]
+	}
+	return 0
+}
+
+// base64Off turns off the JVM's fast Base64 decoding, whose AVX-512 form
+// can be made to write out of bounds on some x86-64 CPUs (CVE-2026-114938,
+// "Java4Shell"). Decoding takes the plain Java path instead. Java 17 and
+// newer are affected and know the flag; Java 8 would not start with it.
+const base64Off = "-XX:-UseBASE64Intrinsics"
+
+// closesBase64 says whether a server's game is started with base64Off: it
+// runs on Java 17 or newer, as far as its image says.
+func closesBase64(mc *avsysv1.MinecraftServer) bool {
+	return imageJava(imageFor(mc)) >= 17
+}
+
+// withBase64Off is launch flags with base64Off last, where it wins over one
+// that turns it on again, unless the last of those is base64Off already.
+func withBase64Off(flags []string) []string {
+	for i := len(flags) - 1; i >= 0; i-- {
+		if flags[i] == base64Off {
+			return flags
+		}
+		if flags[i] == "-XX:+UseBASE64Intrinsics" {
+			break
+		}
+	}
+	return append(flags, base64Off)
+}
+
 // heapSize is the Java heap for a container memory limit, in the form the
 // image's MEMORY variable takes. A JVM running Minecraft needs memory beyond
 // its heap (code, threads, network buffers, the collector itself) that is
@@ -242,8 +296,28 @@ func minecraftEnv(mc *avsysv1.MinecraftServer, cfg Config) []corev1.EnvVar {
 	}
 	// After the heap and Aikar's on the command line, so that one given here
 	// wins over theirs: the image puts JVM_OPTS last.
-	if extra := strings.Join(strings.Fields(mc.Spec.JVM.ExtraFlags), " "); extra != "" {
-		env["JVM_OPTS"] = extra
+	flags := strings.Fields(mc.Spec.JVM.ExtraFlags)
+	launch := mc.Spec.JVM.AikarFlags != nil || mc.Spec.JVM.ExtraFlags != ""
+	// The panel's own come last of all, where the server's cannot undo
+	// them. One not using the fields may have its flags in its own
+	// environment, which would replace these: they are taken in here.
+	folded := false
+	if closesBase64(mc) {
+		if !launch {
+			var own *corev1.EnvVar
+			for i := range mc.Spec.Env {
+				if mc.Spec.Env[i].Name == "JVM_OPTS" {
+					own = &mc.Spec.Env[i]
+				}
+			}
+			if own != nil && own.ValueFrom == nil {
+				flags, folded = strings.Fields(own.Value), true
+			}
+		}
+		flags = withBase64Off(flags)
+	}
+	if len(flags) > 0 {
+		env["JVM_OPTS"] = strings.Join(flags, " ")
 	}
 
 	switch {
@@ -402,9 +476,8 @@ func minecraftEnv(mc *avsysv1.MinecraftServer, cfg Config) []corev1.EnvVar {
 	// A server's own environment comes last and wins, except over launch
 	// flags set in their own fields: an older entry for those would
 	// otherwise override what its settings now say.
-	launch := mc.Spec.JVM.AikarFlags != nil || mc.Spec.JVM.ExtraFlags != ""
 	for _, e := range mc.Spec.Env {
-		if launch && (e.Name == "USE_AIKAR_FLAGS" || e.Name == "JVM_OPTS") {
+		if launch && e.Name == "USE_AIKAR_FLAGS" || (launch || folded) && e.Name == "JVM_OPTS" {
 			continue
 		}
 		out = append(out, e)
