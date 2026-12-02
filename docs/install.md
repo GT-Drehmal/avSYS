@@ -537,8 +537,8 @@ kubelets a `get` there is enough to run commands in pods on the node. The
 panel can already make pods in any namespace, so it adds little to what it
 may do; a cluster that would rather not grant it can remove the rule, and
 then the Storage bar is not shown and nothing else changes. The disk counted is the
-kubelet's own (`/var/lib/kubelet`), and the images' where that is a separate
-disk; volumes a storage class keeps on yet another disk are not.
+kubelet's own (`/var/lib/kubelet`), and the images' where that is a disk of
+another size; volumes a storage class keeps on yet another disk are not.
 
 ## Updating
 

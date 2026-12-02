@@ -331,6 +331,8 @@ func TestDiskOf(t *testing.T) {
 	}{
 		{"images on the same disk", kubeletStats(300, 1000, 0, 0), 300 * gi, 1000 * gi, true},
 		{"images on a disk of their own", kubeletStats(300, 1000, 40, 100), 340 * gi, 1100 * gi, true},
+		// Measured a moment apart, as the kubelet does: the same disk.
+		{"images on the same disk, with room left measured apart", kubeletStats(300, 1000, 301, 1000), 300 * gi, 1000 * gi, true},
 		{"no disk said", `{"node":{"nodeName":"n"}}`, 0, 0, false},
 		{"no runtime said", `{"node":{"fs":{"capacityBytes":100,"usedBytes":10}}}`, 10, 100, true},
 		{"not a summary", `<html>`, 0, 0, false},

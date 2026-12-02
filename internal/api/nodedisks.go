@@ -18,7 +18,7 @@ import (
 //
 // The disk counted is the one the kubelet keeps pods' files on (its "node
 // filesystem", that of /var/lib/kubelet), and the one container images are
-// kept on where that is a separate disk. Volumes kept on another disk still,
+// kept on where that is a disk of another size. Volumes on another disk still,
 // as a local-path provisioner can be set to, are not counted.
 
 // nodeStatsWait is how long one node's kubelet is waited for: the nodes are
@@ -61,13 +61,14 @@ func diskOf(raw []byte) (nodeDisk, bool) {
 		return nodeDisk{}, false
 	}
 	disk := nodeDisk{Used: *fs.UsedBytes, Capacity: *fs.CapacityBytes}
-	// Images on a disk of their own: counted too. On the same disk, the
-	// kubelet gives the same size and room left for both. Its usedBytes is
-	// what the images take, not the disk: what is not left is counted.
+	// Images on a disk of their own: counted too. The kubelet measures the
+	// two apart, so the room left on one disk can differ between them: a
+	// disk of another size is taken for another disk, and one of the same
+	// size for the same, never counted twice. Its usedBytes is what the
+	// images take, not the disk: what is not left is counted.
 	if rt := sum.Node.Runtime; rt != nil && rt.ImageFs != nil {
 		img := rt.ImageFs
-		if img.CapacityBytes != nil && img.AvailableBytes != nil && *img.CapacityBytes > 0 &&
-			(*img.CapacityBytes != *fs.CapacityBytes || fs.AvailableBytes == nil || *img.AvailableBytes != *fs.AvailableBytes) {
+		if img.CapacityBytes != nil && img.AvailableBytes != nil && *img.CapacityBytes > 0 && *img.CapacityBytes != *fs.CapacityBytes {
 			disk.Capacity += *img.CapacityBytes
 			disk.Used += max(0, *img.CapacityBytes-*img.AvailableBytes)
 		}
