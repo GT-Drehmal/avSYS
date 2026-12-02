@@ -64,7 +64,7 @@ test("memory changed on a running server is discarded: the bar goes and Settings
   // Said nowhere else: no toast.
   await expect(page.getByRole("status").filter({ hasText: /discard/i })).toHaveCount(0);
 
-  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Settings" }).click();
   await expect(page.getByLabel("Memory (GB)")).toHaveValue("2");
   // In the activity log, as who did it.
   await page.goto(`/o/${slug}/s/hub`);
