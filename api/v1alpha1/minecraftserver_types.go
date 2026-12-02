@@ -669,6 +669,10 @@ type MinecraftServerStatus struct {
 	// with earlier settings. Its next restart makes the pod again, rather
 	// than starting the game again in the same pod.
 	Outdated bool `json:"outdated,omitempty"`
+	// Discardable names the settings that wait for a restart and can be put
+	// back as the running game started with them instead, as in the spec's
+	// JSON (see the panel's discard).
+	Discardable []string `json:"discardable,omitempty"`
 	// PendingPicture is true when the server's picture changed while its
 	// game was up: players see the new one once the game starts again,
 	// which restarting it in place is enough for.

@@ -6,8 +6,11 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"reflect"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
 
 	avsysv1 "github.com/GT-Drehmal/avSYS/api/v1alpha1"
 )
@@ -40,6 +43,19 @@ func encodeStartedWith(spec *avsysv1.MinecraftServerSpec) string {
 		return ""
 	}
 	return s
+}
+
+// NoteStartedWith notes on a pod that it is made with these settings, as
+// the controller does as it makes one.
+func NoteStartedWith(pod *corev1.Pod, spec *avsysv1.MinecraftServerSpec) {
+	if pod.Annotations == nil {
+		pod.Annotations = map[string]string{}
+	}
+	if was := encodeStartedWith(spec); was != "" {
+		pod.Annotations[annotationStartedWith] = was
+	} else {
+		delete(pod.Annotations, annotationStartedWith)
+	}
 }
 
 // StartedWith is the settings a server's pod was made with, as noted on
@@ -87,4 +103,100 @@ func startedAs(pod *corev1.Pod, mc *avsysv1.MinecraftServer) (*avsysv1.Minecraft
 // podHash is the hash of the pod this panel makes for a server.
 func podHash(mc *avsysv1.MinecraftServer, cfg Config) string {
 	return buildPod(mc, cfg).Annotations[annotationSpecHash]
+}
+
+// Discard is a server's settings with what waits for a restart put back as
+// its game was started with it, as far as it can be, and the names of the
+// settings put back, as in the spec's JSON. was is what its pod notes it
+// was made with (see StartedWith).
+//
+// Only what the game would start differently with is put back: a change
+// that needs no restart stays. Nor is all of that: its content, whose
+// files may be gone or replaced already, and with content changed, its
+// software, which content is pinned to, stay waiting for the restart. So
+// does a resource pack uploaded, or replaced by another, since.
+func Discard(was *avsysv1.MinecraftServerSpec, mc *avsysv1.MinecraftServer, cfg Config) (avsysv1.MinecraftServerSpec, []string) {
+	was = was.DeepCopy()
+	// "Latest" set by the panel to the version the game runs is no
+	// change made to it.
+	if mc.Spec.Modpack == nil && was.Version == "LATEST" && mc.Spec.Version != "LATEST" && RanVersion(mc.Status.Version) == mc.Spec.Version {
+		was.Version, was.GameJava = mc.Spec.Version, mc.Spec.GameJava
+	}
+	now := podHash(mc, cfg)
+	back := *mc.Spec.DeepCopy()
+	contentSame := equality.Semantic.DeepEqual(was.Mods, mc.Spec.Mods) && equality.Semantic.DeepEqual(was.Modpack, mc.Spec.Modpack) && was.DependenciesListed == mc.Spec.DependenciesListed
+	from, to := reflect.ValueOf(was).Elem(), reflect.ValueOf(&back).Elem()
+	var names []string
+	software := false
+	for i := range to.NumField() {
+		name := specName(to.Type().Field(i))
+		if equality.Semantic.DeepEqual(from.Field(i).Interface(), to.Field(i).Interface()) {
+			continue
+		}
+		switch name {
+		case "state", "worldOrigin", "mods", "modpack", "dependenciesListed":
+			continue
+		case "resourcePack":
+			if uploadedPack(was.ResourcePack) != uploadedPack(mc.Spec.ResourcePack) {
+				continue
+			}
+		}
+		// What the game would start with otherwise, this one setting put back.
+		alone := mc.DeepCopy()
+		reflect.ValueOf(&alone.Spec).Elem().Field(i).Set(from.Field(i))
+		if podHash(alone, cfg) == now {
+			continue
+		}
+		if softwareField[name] {
+			// Put back together, below: one goes with the others.
+			software = true
+			continue
+		}
+		to.Field(i).Set(from.Field(i))
+		names = append(names, name)
+	}
+	if software && contentSame {
+		for i := range to.NumField() {
+			if name := specName(to.Type().Field(i)); softwareField[name] && !equality.Semantic.DeepEqual(from.Field(i).Interface(), to.Field(i).Interface()) {
+				to.Field(i).Set(from.Field(i))
+				names = append(names, name)
+			}
+		}
+	}
+	return back, names
+}
+
+// softwareField names the settings that say what software a server runs:
+// the game version, its loader, and the Java for them.
+var softwareField = map[string]bool{"version": true, "loader": true, "loaderVersion": true, "gameJava": true}
+
+// specName is a spec field's name in JSON.
+func specName(f reflect.StructField) string {
+	name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+	if name == "" {
+		return f.Name
+	}
+	return name
+}
+
+// uploadedPack says which uploaded resource pack a server has, if any.
+func uploadedPack(rp *avsysv1.ResourcePackSpec) string {
+	if rp == nil || rp.Uploaded == nil {
+		return ""
+	}
+	return rp.SHA1
+}
+
+// discardable is what of a server's settings waiting for a restart Discard
+// would put back: nothing, where nothing waits.
+func discardable(pod *corev1.Pod, mc *avsysv1.MinecraftServer, pending bool, cfg Config) []string {
+	if !pending || pod == nil {
+		return nil
+	}
+	was, ok := StartedWith(pod)
+	if !ok {
+		return nil
+	}
+	_, names := Discard(was, mc, cfg)
+	return names
 }

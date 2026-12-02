@@ -934,6 +934,14 @@ spec:
               address:
                 description: Address is what players type into the multiplayer screen.
                 type: string
+              discardable:
+                description: |-
+                  Discardable names the settings that wait for a restart and can be put
+                  back as the running game started with them instead, as in the spec's
+                  JSON (see the panel's discard).
+                items:
+                  type: string
+                type: array
               lastActive:
                 description: LastActive is the last time a player was seen online,
                   or the server became ready.

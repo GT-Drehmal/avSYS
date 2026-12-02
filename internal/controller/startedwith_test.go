@@ -138,7 +138,7 @@ func TestPanelUpgradeIsNotPending(t *testing.T) {
 			t.Errorf("%s: outdated %v, want %v", c.name, outdated, c.outdated)
 		}
 		// As the server's status says it.
-		if err := r.updateStatus(context.Background(), mc, got, &corev1.Service{}, nil, pending, outdated); err != nil {
+		if err := r.updateStatus(context.Background(), mc, got, &corev1.Service{}, nil, pending, outdated, nil); err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
 		now := &avsysv1.MinecraftServer{}
@@ -212,6 +212,123 @@ func TestSettledPodOutdatedOnlyByPanel(t *testing.T) {
 		}
 		if pending || outdated != c.outdated {
 			t.Errorf("%s: pending %v, outdated %v; want outdated %v", c.name, pending, outdated, c.outdated)
+		}
+	}
+}
+
+// Discard puts back, as the game started with them, the settings that wait
+// for a restart, and only those: not a change the game takes without one,
+// not content, whose files changed already, nor the software its content
+// is pinned to, nor a resource pack uploaded since.
+func TestDiscard(t *testing.T) {
+	sha := func(c byte) string { return strings.Repeat(string(c), 40) }
+	uploaded := func(c byte) *avsysv1.ResourcePackSpec {
+		return &avsysv1.ResourcePackSpec{URL: "https://panel.example/packs/" + sha(c) + ".zip", SHA1: sha(c), Uploaded: &avsysv1.UploadedPack{Name: "p.zip", Size: 1}}
+	}
+	lithium := avsysv1.ContentRef{Source: avsysv1.SourceModrinth, Kind: avsysv1.KindMod, Project: "lithium", Version: "a"}
+	for _, c := range []struct {
+		name    string
+		started func(*avsysv1.MinecraftServer)
+		now     func(*avsysv1.MinecraftServer)
+		back    []string
+		check   func(*testing.T, avsysv1.MinecraftServerSpec)
+	}{
+		{"nothing changed", nil, nil, nil, nil},
+		{"memory, properties and its name", nil, func(mc *avsysv1.MinecraftServer) {
+			mc.Spec.Resources.Memory = resource.MustParse("6Gi")
+			mc.Spec.Properties = map[string]string{"motd": "new"}
+			mc.Spec.DisplayName = "New name"
+		}, []string{"properties", "resources"}, func(t *testing.T, spec avsysv1.MinecraftServerSpec) {
+			if spec.Resources.Memory.String() != "4Gi" || spec.Properties != nil {
+				t.Errorf("memory %s, properties %v: not put back", spec.Resources.Memory.String(), spec.Properties)
+			}
+			if spec.DisplayName != "New name" {
+				t.Errorf("its name, which waits for nothing, put back to %q", spec.DisplayName)
+			}
+		}},
+		{"a property taken off", func(mc *avsysv1.MinecraftServer) {
+			mc.Spec.Properties = map[string]string{"motd": "old", "pvp": "false"}
+		},
+			func(mc *avsysv1.MinecraftServer) { mc.Spec.Properties = map[string]string{"motd": "old"} }, []string{"properties"},
+			func(t *testing.T, spec avsysv1.MinecraftServerSpec) {
+				if spec.Properties["pvp"] != "false" {
+					t.Errorf("properties %v", spec.Properties)
+				}
+			}},
+		{"JVM flags", nil, func(mc *avsysv1.MinecraftServer) { mc.Spec.JVM.ExtraFlags = "-XX:+UseZGC" }, []string{"jvm"}, nil},
+		{"content added", nil, func(mc *avsysv1.MinecraftServer) { mc.Spec.Mods = []avsysv1.ContentRef{lithium} }, nil, nil},
+		{"content added, and memory", nil, func(mc *avsysv1.MinecraftServer) {
+			mc.Spec.Mods = []avsysv1.ContentRef{lithium}
+			mc.Spec.Resources.Memory = resource.MustParse("6Gi")
+		}, []string{"resources"}, func(t *testing.T, spec avsysv1.MinecraftServerSpec) {
+			if len(spec.Mods) != 1 {
+				t.Errorf("content put back: %v", spec.Mods)
+			}
+		}},
+		{"the version, with no content", nil, func(mc *avsysv1.MinecraftServer) { mc.Spec.Version, mc.Spec.GameJava = "1.21.5", 21 }, []string{"version", "gameJava"},
+			func(t *testing.T, spec avsysv1.MinecraftServerSpec) {
+				if spec.Version != "1.21.4" || spec.GameJava != 0 {
+					t.Errorf("version %s, Java %d", spec.Version, spec.GameJava)
+				}
+			}},
+		{"the version, its content pinned again for it", func(mc *avsysv1.MinecraftServer) { mc.Spec.Mods = []avsysv1.ContentRef{lithium} }, func(mc *avsysv1.MinecraftServer) {
+			mc.Spec.Version = "1.21.5"
+			mc.Spec.Mods = []avsysv1.ContentRef{{Source: avsysv1.SourceModrinth, Kind: avsysv1.KindMod, Project: "lithium", Version: "b"}}
+		}, nil, nil},
+		{"a pack uploaded since", nil, func(mc *avsysv1.MinecraftServer) { mc.Spec.ResourcePack = uploaded('a') }, nil, nil},
+		{"another pack uploaded in place of one", func(mc *avsysv1.MinecraftServer) { mc.Spec.ResourcePack = uploaded('a') },
+			func(mc *avsysv1.MinecraftServer) { mc.Spec.ResourcePack = uploaded('b') }, nil, nil},
+		{"the uploaded pack made required", func(mc *avsysv1.MinecraftServer) { mc.Spec.ResourcePack = uploaded('a') }, func(mc *avsysv1.MinecraftServer) {
+			mc.Spec.ResourcePack = uploaded('a')
+			mc.Spec.ResourcePack.Enforce = true
+		}, []string{"resourcePack"}, nil},
+		// Set by the panel to the version the game runs: no change of anyone's.
+		{"Latest set to the version it runs, and memory", func(mc *avsysv1.MinecraftServer) { mc.Spec.Version = "LATEST" }, func(mc *avsysv1.MinecraftServer) {
+			mc.Spec.Version, mc.Status.Version = "1.21.4", "1.21.4"
+			mc.Spec.Resources.Memory = resource.MustParse("6Gi")
+		}, []string{"resources"}, func(t *testing.T, spec avsysv1.MinecraftServerSpec) {
+			if spec.Version != "1.21.4" {
+				t.Errorf("version put back to %s", spec.Version)
+			}
+		}},
+	} {
+		was := server(c.started)
+		mc := server(func(mc *avsysv1.MinecraftServer) {
+			if c.started != nil {
+				c.started(mc)
+			}
+			if c.now != nil {
+				c.now(mc)
+			}
+		})
+		pod := buildPod(was, Config{})
+		started, ok := StartedWith(pod)
+		if !ok {
+			t.Fatalf("%s: no settings noted", c.name)
+		}
+		back, names := Discard(started, mc, Config{})
+		if strings.Join(names, ",") != strings.Join(c.back, ",") {
+			t.Errorf("%s: put back %v, want %v", c.name, names, c.back)
+		}
+		if c.check != nil {
+			c.check(t, back)
+		}
+		// What is put back waits no more: where all of it could be, the game
+		// would start as it did.
+		if len(names) > 0 {
+			after := mc.DeepCopy()
+			after.Spec = back
+			whole := !strings.Contains(c.name, "content added") && !strings.HasPrefix(c.name, "Latest")
+			if whole && podHash(after, Config{}) != podHash(was, Config{}) {
+				t.Errorf("%s: still differs from how it started", c.name)
+			}
+		}
+		// As the status says it, while it waits.
+		if got := discardable(pod, mc, true, Config{}); strings.Join(got, ",") != strings.Join(c.back, ",") {
+			t.Errorf("%s: discardable %v", c.name, got)
+		}
+		if got := discardable(pod, mc, false, Config{}); got != nil {
+			t.Errorf("%s: discardable %v with nothing waiting", c.name, got)
 		}
 	}
 }

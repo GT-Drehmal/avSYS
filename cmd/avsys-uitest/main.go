@@ -250,6 +250,7 @@ func run(listen, webDir, upstreamDir, readyFile string, withMetrics, withOffsite
 	mux := http.NewServeMux()
 	mux.Handle("/", srv.Handler())
 	mux.Handle("POST /uitest/snapshots", seedOrgSnapshots(dir))
+	mux.Handle("POST /uitest/started", startedServer(srv, cluster))
 	return http.Serve(ln, mux)
 }
 

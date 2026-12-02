@@ -73,7 +73,7 @@ func TestPictureChangedWaitsForTheGameToStartAgain(t *testing.T) {
 		if c.pod != "pod-1" {
 			got.UID = "pod-2"
 		}
-		if err := r.updateStatus(ctx, mc, got, &corev1.Service{}, nil, pending, false); err != nil {
+		if err := r.updateStatus(ctx, mc, got, &corev1.Service{}, nil, pending, false, nil); err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
 		now := &avsysv1.MinecraftServer{}
