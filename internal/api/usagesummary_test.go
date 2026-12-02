@@ -181,6 +181,21 @@ esac
 		t.Errorf("with a node not measured: %s", body)
 	}
 
+	// A node that is down, and so not measured: left out, and the bars stay.
+	down := &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "pi5"}, Status: corev1.NodeStatus{
+		Allocatable: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("8Gi"), corev1.ResourceCPU: resource.MustParse("4")},
+		Capacity:    corev1.ResourceList{corev1.ResourceEphemeralStorage: resource.MustParse("100Gi")},
+		Conditions:  []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionUnknown}},
+	}}
+	if err := p.srv.Client.Create(ctx, down); err != nil {
+		t.Fatal(err)
+	}
+	metrics.nodes = `{"items":[{"metadata":{"name":"pc"},"usage":{"cpu":"2","memory":"6Gi"}},{"metadata":{"name":"pi"},"usage":{"cpu":"100m","memory":"1Gi"}},{"metadata":{"name":"nas"},"usage":{"cpu":"0","memory":"0"}}]}`
+	p.srv.SampleUsage(ctx, at.Add(3*usageEvery+usageEvery/4))
+	if body, got := ask("viewer"); !got.Available || got.Memory.Total != 44*gi || got.CPU.Total != 22000 {
+		t.Errorf("with a node that is down: %s", body)
+	}
+
 	// The metrics API fails for a while, but not as one that is not there:
 	// what nodes used is no longer known, and nothing is said.
 	metrics.err = errors.New("the metrics API timed out")

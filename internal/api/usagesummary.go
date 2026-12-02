@@ -125,8 +125,13 @@ func (s *Server) workOutSummary(ctx context.Context) (view usageSummary, ok bool
 	disks := true
 	for i := range nodes.Items {
 		n := &nodes.Items[i]
-		// Only where every node says what it is using: a part would read
-		// as the whole.
+		// A node that is down runs nothing and can take nothing: it is left
+		// out, rather than hiding the bars until it is back.
+		if nodeDown(n) {
+			continue
+		}
+		// Only where every node that is up says what it is using: a part
+		// would read as the whole.
 		used, known := s.usage.node(n.Name)
 		if !known {
 			return usageSummary{}, true
@@ -232,4 +237,16 @@ func (s *Server) measureSnapshots(ctx context.Context) map[string]int64 {
 	}
 	// An organization deleted meanwhile is no longer counted.
 	return now
+}
+
+// nodeDown says whether a node says it is not ready, as one that is off or
+// cannot be reached does. A node that says nothing about it is not taken
+// for down.
+func nodeDown(n *corev1.Node) bool {
+	for _, c := range n.Status.Conditions {
+		if c.Type == corev1.NodeReady {
+			return c.Status != corev1.ConditionTrue
+		}
+	}
+	return false
 }
