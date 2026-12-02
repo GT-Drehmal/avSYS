@@ -297,7 +297,7 @@ func (s *Server) getAvatar(w http.ResponseWriter, r *http.Request, _ *store.User
 
 // providerAvatarKey is where the address of the picture a user had from
 // signing in elsewhere is kept while one they uploaded stands in for it.
-func providerAvatarKey(userID string) string { return "provider-avatar/" + userID }
+func providerAvatarKey(userID string) string { return store.ProviderAvatarSetting(userID) }
 
 func (s *Server) putAvatar(w http.ResponseWriter, r *http.Request, u *store.User) error {
 	data, err := squarePNG(r.Body, avatarSide)

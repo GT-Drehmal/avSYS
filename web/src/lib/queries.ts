@@ -22,6 +22,8 @@ export const keys = {
   /** The panel itself and a newer release, for its administrator. */
   panel: ["panel"] as const,
   cluster: ["cluster"] as const,
+  /** Every account, for the panel's administrator. */
+  users: ["users"] as const,
   servers: (org: string) => ["servers", org] as const,
   members: (org: string) => ["members", org] as const,
   invites: (org: string) => ["invites", org] as const,

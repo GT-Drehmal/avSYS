@@ -268,6 +268,17 @@ asked of an account with no password yet. Signs out your other sessions.
 Returns `204`. Errors: `wrong_password` (400), `rate_limited`,
 `passwords_off`.
 
+### `DELETE /me`
+
+Delete your own account. Body: `{password}`, always, for an account with
+one; for one with none, a recent sign-in as for
+[setting up two-factor](#post-metwo-factorsetup). What goes and what stays
+is as for [`DELETE /users/{user}`](#delete-usersuser). Signs you out and
+returns `204`. Errors: `password_needed` (400), `wrong_password` (400),
+`recent_sign_in` (403), `last_owner` (409, you are the only owner of an
+organization: make someone else an owner first), `last_admin` (409, the
+panel's administrator).
+
 ### `PUT /me/minecraft`
 
 Link a Minecraft account by name (looked up at Mojang). Body: `{name}`.
@@ -419,6 +430,27 @@ two-factor off. Returns `201 {url, expiresAt}`. The link works once, for a
 day, and replaces any earlier one. For an account with no password, a link
 that turns two-factor off does only that. With passwords off, only such a
 link can be made: `passwords_off` without `twoFactorOff`.
+
+### `GET /users`
+
+Every account on the panel. **Instance admin.** Returns
+`[{id, username, displayName, avatarUrl, isAdmin, createdAt, orgs: [{slug, name, role}], minecraft: [name]}]`,
+by username; `minecraft` is the names of their linked players, the main one
+first.
+
+### `DELETE /users/{user}`
+
+Delete someone's account. **Instance admin.** Their sign-in links
+(Discord, GitHub and the rest), sessions, API tokens, SSH keys, two-factor,
+linked Minecraft accounts, picture and memberships go, and so do the
+invite and reset links they made. Everything they have open (pages, the
+console, SSH) is ended at once. Their players come off the whitelists and
+operators of the servers they were on for being a member, as when someone
+leaves. What they did stays in the activity log, under their username, and
+what they made (servers, worlds, templates, lists, snapshots) stays with
+its organization. Logged as `user.delete`. Returns `204`. Errors: `self`
+(409, your own: use [`DELETE /me`](#delete-me)), `last_owner` (409, they
+are the only owner of an organization), `not_found`.
 
 ### `GET /nodes`
 
@@ -1385,7 +1417,8 @@ itself; `download=text` unpacks a `.gz`). Returns
 
 What was done to the server, and by whom: the newest 50. **Viewer**; file
 and terminal activity is shown from operator up. Returns
-`[{at, action, detail?, user?}]`.
+`[{at, action, detail?, user?}]`; `user` is `{id, name, avatarUrl?}`, and
+for an account deleted since, `{id, name}` with the username it had.
 
 ### `GET /orgs/{org}/servers/{server}/lists`
 

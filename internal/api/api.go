@@ -195,6 +195,8 @@ type Server struct {
 	// packReads holds what was read of modpacks: the files each lists, and
 	// its picture.
 	packReads packReads
+	// requests are what each user has under way, ended with their account.
+	requests userRequests
 	// consoles holds one lock per server, taken to type at its console.
 	consoles sync.Map
 	// commands are the game's command trees, by game version.
@@ -353,6 +355,9 @@ func (s *Server) authed(h userHandler) http.Handler {
 		if err != nil {
 			return err
 		}
+		ctx, done := s.requests.add(r.Context(), u.ID)
+		defer done()
+		r = r.WithContext(ctx)
 		// Someone who has to set up two-factor does that first.
 		if !twoFactorSetupRoutes[r.Pattern] {
 			if must, err := s.mustSetUpTwoFactor(r.Context(), u, session); err != nil {
@@ -483,6 +488,9 @@ func (s *Server) Handler() http.Handler {
 	api("POST /me/two-factor/recovery-codes", s.authed(s.newRecoveryCodes))
 	api("PUT /settings/two-factor", s.authed(s.putTwoFactorLevel))
 	api("POST /users/{user}/reset-link", s.authed(s.createResetLink))
+	api("GET /users", s.authed(s.listUsers))
+	api("DELETE /users/{user}", s.authed(s.deleteUser))
+	api("DELETE /me", s.authed(s.deleteMe))
 
 	api("GET /me/tokens", s.authed(s.listAPITokens))
 	api("POST /me/tokens", s.authed(s.createAPIToken))

@@ -7,6 +7,7 @@ import { api, ApiError, type Meta, type PanelInfo, type PanelState, type Release
 import type { Accent } from "../lib/look";
 import { keys, useAction, useMe, useMeta, usePanel } from "../lib/queries";
 import { toast } from "../lib/toast";
+import { InstanceUsers } from "./InstanceUsers";
 
 /**
  * Waits for the panel to answer as the version given, while it restarts on
@@ -376,7 +377,7 @@ function DeletedSnapshots({ panel }: { panel: PanelInfo }) {
   );
 }
 
-/** What is set for the whole panel, by its administrator: updates, sign-in, deleted snapshots, CurseForge and its accent. */
+/** What is set for the whole panel, by its administrator: updates, sign-in, its users, deleted snapshots, CurseForge and its accent. */
 export function InstanceSettings() {
   const me = useMe().data;
   const meta = useMeta().data;
@@ -389,6 +390,7 @@ export function InstanceSettings() {
       <PageHeader title="Instance settings" description="For the whole panel." />
       <Updates state={state.data} />
       {meta && <SignIn meta={meta} />}
+      <InstanceUsers />
       {meta?.snapshots && <DeletedSnapshots panel={state.data.panel} />}
       <CurseForge panel={state.data.panel} />
       <PanelAccent panel={state.data.panel} />

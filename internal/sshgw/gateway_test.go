@@ -196,12 +196,24 @@ func gateway(t *testing.T, waits ...timing) (addr string, steve ssh.Signer, ws *
 // let into world.alpha only.
 func gatewayTo(t *testing.T, dialer kube.PodDialer, key, steve ssh.Signer, waits ...timing) (addr string, st *store.Store) {
 	t.Helper()
+	_, addr, st = gatewayOf(t, dialer, key, steve, waits...)
+	return addr, st
+}
+
+// gatewayOf is gatewayTo, with the gateway itself.
+func gatewayOf(t *testing.T, dialer kube.PodDialer, key, steve ssh.Signer, waits ...timing) (g *Gateway, addr string, st *store.Store) {
+	t.Helper()
 	ctx := context.Background()
 	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
+	// The panel's administrator is someone else, as steve's account may
+	// be deleted.
+	if err := st.CreateUser(ctx, &store.User{Username: "root"}); err != nil {
+		t.Fatal(err)
+	}
 	u := &store.User{Username: "steve"}
 	if err := st.CreateUser(ctx, u); err != nil {
 		t.Fatal(err)
@@ -209,7 +221,7 @@ func gatewayTo(t *testing.T, dialer kube.PodDialer, key, steve ssh.Signer, waits
 	if err := st.AddSSHKey(ctx, &store.SSHKey{UserID: u.ID, Name: "laptop", PublicKey: string(ssh.MarshalAuthorizedKey(steve.PublicKey())), Fingerprint: ssh.FingerprintSHA256(steve.PublicKey())}); err != nil {
 		t.Fatal(err)
 	}
-	g := &Gateway{Store: st, Authz: allow{"steve", "alpha", "world"}, Dialer: dialer, HostKey: signer(t), WorkspaceKey: key, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	g = &Gateway{Store: st, Authz: allow{"steve", "alpha", "world"}, Dialer: dialer, HostKey: signer(t), WorkspaceKey: key, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	if len(waits) > 0 {
 		g.timing = &waits[0]
 	}
@@ -220,7 +232,7 @@ func gatewayTo(t *testing.T, dialer kube.PodDialer, key, steve ssh.Signer, waits
 	ctx, cancel := context.WithCancel(ctx)
 	t.Cleanup(cancel)
 	go func() { _ = g.Serve(ctx, ln) }()
-	return ln.Addr().String(), st
+	return g, ln.Addr().String(), st
 }
 
 // connect signs in to the gateway as user with key, and returns what the
@@ -313,5 +325,40 @@ func TestGatewayWorkspaceUnreachable(t *testing.T) {
 	_, errs, code := run(t, c, "say hello")
 	if code != 1 || !strings.Contains(errs, "The workspace for this server is not reachable right now.") {
 		t.Errorf("%q, exit %d", errs, code)
+	}
+}
+
+// Deleting someone's account ends what they have open through the gateway
+// at once, and a key of theirs gets nobody in after.
+func TestGatewayEndsADeletedAccount(t *testing.T) {
+	ws := &workspace{key: signer(t), seen: make(chan string, 100)}
+	steve := signer(t)
+	g, addr, st := gatewayOf(t, ws, ws.key, steve)
+	c, _, err := connect(t, addr, "world.alpha", steve)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if out, _, _ := run(t, c, "say hello"); out != "hello to steve\n" {
+		t.Fatalf("before: %q", out)
+	}
+	ctx := context.Background()
+	u, err := st.UserByUsername(ctx, "steve")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DeleteUser(ctx, u.ID, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	g.EndUser(u.ID)
+	ended := make(chan error, 1)
+	go func() { ended <- c.Wait() }()
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the connection was not ended")
+	}
+	if _, _, err := connect(t, addr, "world.alpha", steve); err == nil {
+		t.Error("the deleted account's key got in")
 	}
 }
