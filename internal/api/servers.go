@@ -1327,5 +1327,11 @@ func (s *Server) rconFor(ctx context.Context, mc *avsysv1.MinecraftServer, comma
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
 	defer conn.Close()
-	return rcon.Run(conn, string(secret.Data["password"]), command)
+	c, err := rcon.Login(conn, string(secret.Data["password"]))
+	if err != nil {
+		return "", err
+	}
+	// In turn with the panel's other commands to the game, on any
+	// connection: see rconLine.
+	return s.lines.command(ctx, mc.Namespace+"/"+mc.Name, c, command)
 }

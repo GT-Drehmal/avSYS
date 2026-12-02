@@ -51,6 +51,11 @@ func read(r io.Reader) (id, typ int32, body string, err error) {
 // command after another. It is not for two to use at once, and after an
 // error it is to be closed: what is left unread of one command's output
 // would be taken for the next one's.
+//
+// The game gathers what a command prints in one place for all its RCON
+// connections, emptied as each command starts: two commands at once, on two
+// connections, can each get both outputs, or none. Whoever has more than
+// one connection to a game takes them in turn.
 type Client struct {
 	conn net.Conn
 	id   int32
@@ -86,9 +91,12 @@ func (c *Client) Command(command string) (string, error) {
 	if err := write(c.conn, cmd, typeCommand, command); err != nil {
 		return "", err
 	}
-	_, _, first, err := read(c.conn)
+	id, _, first, err := read(c.conn)
 	if err != nil {
 		return "", err
+	}
+	if id != cmd {
+		return "", fmt.Errorf("rcon: an answer to request %d, not %d", id, cmd)
 	}
 	if err := write(c.conn, sentinel, typeSentinel, ""); err != nil {
 		return first, err
@@ -102,6 +110,9 @@ func (c *Client) Command(command string) (string, error) {
 		}
 		if id == sentinel {
 			return out.String(), nil
+		}
+		if id != cmd {
+			return out.String(), fmt.Errorf("rcon: an answer to request %d, not %d", id, cmd)
 		}
 		out.WriteString(body)
 	}
