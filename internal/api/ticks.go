@@ -308,8 +308,8 @@ func (s *Server) tickCommand(ctx context.Context, st *tickState, mc *avsysv1.Min
 		st.session = session
 	}
 	session := st.session
-	stop := context.AfterFunc(ctx, func() { session.Close() })
-	out, err := session.Command(command)
+	stop := context.AfterFunc(ctx, func() { session.conn.Close() })
+	out, err := session.command(ctx, command)
 	if !stop() && err == nil {
 		err = ctx.Err()
 	}

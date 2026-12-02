@@ -244,7 +244,7 @@ func NodeUsage(ctx context.Context, reader client.Reader) ([]corev1.Node, map[st
 		// Every server has a pod for its workspace, stopped or not; one
 		// that is to run has its game there too.
 		need := workspaceMemory.Value()
-		if holdsMemory(mc) {
+		if HoldsMemory(mc) {
 			need = ServerNeeds(mc.Spec.Resources.Memory)
 		}
 		// A server's pod has its name. Where it is bound already, only
@@ -275,11 +275,11 @@ func NodeUsage(ctx context.Context, reader client.Reader) ([]corev1.Node, map[st
 	return nodes.Items, reserved, nil
 }
 
-// holdsMemory says whether a server's memory is kept for it on its node:
+// HoldsMemory says whether a server's memory is kept for it on its node:
 // one that is to run, though held stopped for a moment while a restore puts
 // its files back, or while it is made from a snapshot. One asleep gives it
 // back until woken.
-func holdsMemory(mc *avsysv1.MinecraftServer) bool {
+func HoldsMemory(mc *avsysv1.MinecraftServer) bool {
 	if _, asleep := mc.Annotations[avsysv1.AnnotationAsleep]; asleep {
 		return false
 	}

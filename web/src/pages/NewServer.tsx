@@ -3,7 +3,7 @@ import { originOf } from "../lib/origin";
 import type { StartKind } from "../components/StartPicker";
 import { Loading, Notice, PageHeader } from "../components/ui";
 import { ApiError } from "../lib/api";
-import { useOrgSnapshots, useServers, useWorlds } from "../lib/queries";
+import { useOrgSnapshots, useServerDefaults, useServers, useWorlds } from "../lib/queries";
 import { NewFromSource } from "./NewFromSource";
 import { ServerForm } from "./ServerForm";
 
@@ -29,7 +29,9 @@ function NewFromNothing({ org, pick, world }: { org: string; pick?: StartKind; w
   // A world from the library to start with, as its address says: until it
   // can be, the form is not shown, rather than one that would make a new one.
   const worlds = useWorlds(org, !!world);
-  if (world && worlds.isPending) return <Loading />;
+  // The organization's defaults fill it in, once: it waits for them.
+  const defaults = useServerDefaults(org);
+  if ((world && worlds.isPending) || defaults.isPending) return <Loading />;
   const asked = worlds.data?.find((w) => w.id === world);
   const given = asked?.ready ? asked : undefined;
   if (world && !given) {
@@ -52,5 +54,5 @@ function NewFromNothing({ org, pick, world }: { org: string; pick?: StartKind; w
   }
   const taken = new Set(servers.data?.map((s) => s.name));
   const history = new Set(snapshots.data?.snapshots.map((s) => s.server));
-  return <ServerForm org={org} pick={given ? undefined : pick} world={given} taken={taken} history={history} />;
+  return <ServerForm org={org} pick={given ? undefined : pick} world={given} defaults={defaults.data} taken={taken} history={history} />;
 }

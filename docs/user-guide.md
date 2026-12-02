@@ -97,6 +97,13 @@ The **Account** page, from the menu at the bottom left:
 - **Two-factor.** See [Signing in](#signing-in).
 - **Sessions.** Where you are signed in. Sign out any of them, or
   **Sign out everywhere else**. Changing your password signs out the rest.
+- **Delete account.** Removes your account for good, after your password
+  (or, without one, a fresh sign-in). Your sign-ins, sessions, tokens, SSH
+  keys, two-factor and Minecraft accounts go, and your players come off the
+  whitelists and operators they were on for you being a member. The
+  activity log keeps your name, and what you made stays with its
+  organization. If you are the only owner of an organization, make someone
+  else an owner first. The panel's administrator cannot delete their own.
 
 ## Organizations and roles
 
@@ -130,7 +137,8 @@ names they play as.
   it can do. Only an owner can make someone an owner or change an owner.
   An organization always keeps at least one owner.
 - **Remove** someone with the trash button; on your own row it is
-  **Leave**. Their account is kept.
+  **Leave**. Their account is kept: the panel's administrator deletes
+  accounts from [Instance settings](#instance-settings).
 - The panel's administrator sees a key button on each row, to make a
   **reset sign-in** link for someone who forgot their password or lost
   their phone. With passwords off, the link only turns two-factor off.
@@ -147,6 +155,19 @@ snapshots too. While deleted snapshots are kept (see
 [Recently deleted](#recently-deleted)), delete its snapshots first and wait
 until they are gone; the panel's administrator can delete it at once.
 
+**New servers** (admins and owners) is what the
+[New server form](#making-a-server) starts with in this organization: the
+server type and game version, memory, storage, node, launch flags, message
+of the day, game mode, difficulty, view and simulation distance, other
+server.properties, who can join, kicking players taken off the whitelist,
+operators by role, saved lists, how it is reached, and sleep when empty.
+An empty field shows the panel's own default and uses it. They only fill
+in the form, which can still be changed before **Create server**, and a new
+template starts with them too. Changing them changes no server you already
+have. Scheduled snapshots are set on the **Backups** page.
+
+![New servers, in an organization's settings](images/org-defaults.png)
+
 ## Making a server
 
 Every way of making a server is the same form: **New server** on the
@@ -159,11 +180,14 @@ change anything before you press **Create server**.
 
 | Choose | To |
 | --- | --- |
-| **New** | Start from nothing. |
+| **New** | Start from nothing: the panel's defaults, or your organization's [New servers](#organization-settings) settings. |
 | **Template** | Make a server like a [template](#templates). |
 | **Server** | Copy one of your servers as it is now, world included. |
 | **Snapshot** | Make a server from any [snapshot](#backups-and-snapshots), even one of a server that was deleted. |
 | **Import** | Bring in a server you ran somewhere else: a `.zip` or `.tar.gz` of its folder. The form shows what it found in it: the world, plugins, mods, operators and the whitelist. |
+
+A template, a server, a snapshot or an import fills the form from itself,
+not from the organization's **New servers** settings.
 
 Other ways in, which open the same form:
 
@@ -235,8 +259,10 @@ takes you there.
 The panel goes to the new server's page. If there are files to send from
 your computer (an archive, a world, uploaded mods, a picture), a card in
 the corner shows how far along they are. Keep the tab open until it is
-done: closing it stops them, and the browser asks first. The card says
-what went wrong if something did, with a link to where to put it right.
+done: closing it stops them, and the browser asks first. A large file is
+sent in parts; a part that stops or is lost is sent again by itself. The
+card says what went wrong if something did, with a link to where to put it
+right.
 Once everything is in, the server starts.
 
 Copies of a server, a template or a snapshot are made by the panel itself:
@@ -320,7 +346,9 @@ Its [notes](#notes) are under them. The buttons:
 
 Below: the address, software and Java, players, and memory and node.
 Press the address to copy it. **Restart to apply pending changes** shows
-when settings were changed while it ran.
+when settings or its picture were changed while it ran. For a new picture
+the game only has to start again, so **Restart now** keeps open terminals
+and editors.
 
 Admins can change the **address** and **memory** right there: press the
 pencil beside one (it shows when you point at it or tab to it, and always
@@ -498,6 +526,8 @@ someone linking an account, joining, leaving, or changing role.
 - **Kick players taken off the whitelist**: ticked, someone taken off is
   put out at once; unticked, they stay until they leave. Ticked for a new
   server.
+- While the whitelist is off in game, nobody is taken off it: those who
+  should be come off once the server runs with it on again.
 - A member taken off in game with `/whitelist remove` or `/deop` is put
   back within a minute. To keep a member off, untick them under
   **Members**.
@@ -777,6 +807,15 @@ memory, servers and players.
 - **New servers on \<node\>**, when off, keeps new servers off that node
   unless someone picks it.
 
+**Usage bars.** At the foot of the sidebar, above **Help**, three bars show
+how much of the whole cluster is taken, the same for everyone: **Memory**
+given to servers that run, out of what the nodes have (point at it to see
+what is in use); **CPU** in use; and **Storage**, servers' disks plus
+snapshots, out of the nodes' disks (a figure alone where that size is not
+known). A bar turns amber from 80% and red from 95%. For the panel's
+administrator, each opens the Nodes page. The bars are not shown where the
+cluster does not report use, nor on a phone.
+
 ## Instance settings
 
 Settings for the whole panel, for its administrator: **Account menu →
@@ -793,6 +832,16 @@ Instance settings**, under **Nodes**.
   two-factor up at their next sign-in or page; a panel from before this
   setting has **Admins and owners** where its old switch, **Require
   two-factor for administrators**, was on, and **Nobody** where it was off.
+- **Users**: everyone with an account, with their organizations and the
+  Minecraft names they play as. Search by name, organization or player.
+  The trash button deletes someone's account, after asking: their
+  sign-ins (Discord and the rest), sessions, tokens, SSH keys, two-factor,
+  Minecraft accounts and the invite links they made go, they are signed
+  out everywhere at once, and their players come off the servers'
+  whitelists and operators, as when someone leaves. The activity log keeps
+  their name, and what they made stays. Someone who is the only owner of
+  an organization is not deleted until someone else is made an owner.
+  Your own account is not deleted here.
 - **Deleted snapshots**: how long a deleted snapshot waits in
   [Recently deleted](#recently-deleted) before it is removed for good, from
   1 to 90 days (7 unless you change it), or **Not kept**, which removes it

@@ -81,6 +81,9 @@ who can make one only once they have two-factor, where they have to.
 
 - Request bodies are JSON unless a route says it takes a file, in which
   case the body is the file's bytes. JSON bodies are at most 1 MiB.
+- A body that sends nothing for a minute is given up on with
+  `408 stalled`, and an answer nobody reads for a minute is cut off. There
+  is no limit on how long a body or answer that keeps moving takes.
 - Answers are JSON unless said otherwise.
 - A failure is `{"code": "...", "message": "..."}` with a matching status.
   `message` is a sentence meant for a person. Common codes: `invalid`
@@ -265,6 +268,17 @@ asked of an account with no password yet. Signs out your other sessions.
 Returns `204`. Errors: `wrong_password` (400), `rate_limited`,
 `passwords_off`.
 
+### `DELETE /me`
+
+Delete your own account. Body: `{password}`, always, for an account with
+one; for one with none, a recent sign-in as for
+[setting up two-factor](#post-metwo-factorsetup). What goes and what stays
+is as for [`DELETE /users/{user}`](#delete-usersuser). Signs you out and
+returns `204`. Errors: `password_needed` (400), `wrong_password` (400),
+`recent_sign_in` (403), `last_owner` (409, you are the only owner of an
+organization: make someone else an owner first), `last_admin` (409, the
+panel's administrator).
+
 ### `PUT /me/minecraft`
 
 Link a Minecraft account by name (looked up at Mojang). Body: `{name}`.
@@ -417,6 +431,27 @@ day, and replaces any earlier one. For an account with no password, a link
 that turns two-factor off does only that. With passwords off, only such a
 link can be made: `passwords_off` without `twoFactorOff`.
 
+### `GET /users`
+
+Every account on the panel. **Instance admin.** Returns
+`[{id, username, displayName, avatarUrl, isAdmin, createdAt, orgs: [{slug, name, role}], minecraft: [name]}]`,
+by username; `minecraft` is the names of their linked players, the main one
+first.
+
+### `DELETE /users/{user}`
+
+Delete someone's account. **Instance admin.** Their sign-in links
+(Discord, GitHub and the rest), sessions, API tokens, SSH keys, two-factor,
+linked Minecraft accounts, picture and memberships go, and so do the
+invite and reset links they made. Everything they have open (pages, the
+console, SSH) is ended at once. Their players come off the whitelists and
+operators of the servers they were on for being a member, as when someone
+leaves. What they did stays in the activity log, under their username, and
+what they made (servers, worlds, templates, lists, snapshots) stays with
+its organization. Logged as `user.delete`. Returns `204`. Errors: `self`
+(409, your own: use [`DELETE /me`](#delete-me)), `last_owner` (409, they
+are the only owner of an organization), `not_found`.
+
 ### `GET /nodes`
 
 The cluster's nodes. **Signed in**; the instance administrator sees more.
@@ -440,6 +475,19 @@ where `update` is a newer release: `{version, notes, command?, manifest?}`.
 
 Recent memory and CPU of each node. **Instance admin.** Returns
 `{available, every, nodes: {<node>: [samples]}}`.
+
+### `GET /usage`
+
+How much of the whole cluster is taken, for the bars at the foot of the
+sidebar. **Anyone signed in**, with the same figures for everyone: totals
+only, no servers or organizations. Returns `{available, memory?, cpu?,
+storage?}`: `memory` is `{given, used, total}` in bytes (given is what
+servers that run may use, used what the nodes use), `cpu` is `{used, total}`
+in thousandths of a core, and `storage` is `{used, servers, snapshots,
+total?}` in bytes (servers' storage plus snapshots; `total` is the nodes'
+disks, left out where a node does not say). `available` is `false`, with
+nothing else, where the cluster has no metrics API. Worked out again once
+per usage sample, every 30 seconds.
 
 ### `PATCH /nodes/{node}`
 
@@ -563,6 +611,32 @@ Set them. **Instance admin.** Body: `{domains: [...]}`; `*.example.org` is
 taken as `example.org`. Returns `{domains, editable, inUse}`, where `inUse`
 lists other organizations' servers already under one (they keep working).
 `domain_claimed` (409) for a domain another organization has.
+
+### `GET /orgs/{org}/server-defaults`
+
+What the organization's New server form starts with. **Admin.** Returns
+`{loader?, version?, memory?, storage?, node?, aikarFlags?, extraFlags?, properties?, join?, enforceWhitelist?, autoOp?, whitelistLists?, opLists?, expose?, sleep?, idleMinutes?}`;
+each left out is the panel's own. `memory` and `storage` are quantities
+(`6Gi`), kept in whole MiB (`6144Mi`); `properties` are server.properties entries (`motd`, `gamemode`,
+`difficulty`, `view-distance`, `simulation-distance` and any other);
+`join` is `anyone`, `list` (only the whitelist) or a role from which
+members can join; `expose` is a connection type, as `spec.expose.type`.
+Saved lists the organization no longer has are left out.
+
+They only fill in the form. `POST /orgs/{org}/servers` does not apply
+them, and a server made from a template, another server, a snapshot or an
+archive does not take them. Changing them changes no server.
+
+### `PUT /orgs/{org}/server-defaults`
+
+Replace them, whole. **Admin.** Body: as above; `{}` is the panel's own for
+everything. Each is checked as the form checks it: a known server type,
+memory of at least `512Mi`, storage of at least `1Gi`, JVM flags as for a
+server, a game mode and difficulty the game has, view distance 3–32 and
+simulation distance 5–32 chunks, `white-list` and `enforce-whitelist` set
+by `join` and `enforceWhitelist` rather than as properties, and sleep
+after 1–1440 minutes. Saved lists the organization does not have are
+dropped. Returns them as kept.
 
 ## Snapshots and backups
 
@@ -814,7 +888,10 @@ Send a part. **Operator.** Query: `upload`, `offset` (bytes sent so far;
 0 starts over), `size?` (the whole file, to check there is room),
 `length?` (this part's length, to notice one cut short). Body: the part.
 Returns `{received}`. A part that is not the next one gets
-`409 {"code":"offset","received":N}`.
+`409 {"code":"offset","received":N}`. A part that stops arriving gets
+`408 stalled`, and nothing of it is kept: ask how much has arrived, and
+send it again from there. Send it again too after a `5xx`, or when the
+connection is lost.
 
 ### `DELETE /orgs/{org}/uploads`
 
@@ -988,8 +1065,13 @@ Make a server. **Admin.** Body:
 | `node` | A node to put it on, in place of the panel's choice. |
 | `picture` | With one of the three above: a PNG, JPEG, GIF or WebP as base64, or `null` for none. |
 | `notes` | Notes for the panel, up to 500 characters. Left out, a server made from a snapshot or server has its original's notes, and one made from a template the template's `description`. |
+| `uploads` | With `?dryRun=true`: the files to be uploaded once it is made, `[{name, kind, provides}]`, `provides` as `POST /orgs/{org}/content/ids` reads it. |
 
 At most one of `fromSnapshot`, `fromServer` and `fromTemplate`.
+
+With `?dryRun=true` nothing is made: the request is checked and its content
+worked out as it would be, and the answer is what the panel would do to
+`mods` beyond what was asked (see the dry run under `PATCH` below).
 
 - **A new server** is made from `spec`. What it leaves out: running, the
   newest release (settled to a version number now, so it never upgrades
@@ -1058,6 +1140,18 @@ extra mods stay) works out what every Modrinth entry needs. When Modrinth
 does not answer, nothing is changed: `upstream` (502). The same holds for a
 new server made with content, and an upload (`PUT .../content`) that is the
 same mod as one the panel added takes its place.
+
+**Dry run.** With `?dryRun=true` the change is checked and worked out by
+the same code, and refused the same way, but not made. The answer is what
+it would do to `mods` beyond what was asked:
+`{adds, has, changes, removes}`, each a list of
+`{project, title, iconUrl, versionName, from, neededBy}`. `adds` are
+entries the panel would add for what needs them; `has` are what content
+added needs that the server has already, on the list or in its folders;
+`changes` are entries something needs whose version the panel would
+change (`from` is the version before); `removes` are entries the panel
+added that nothing would need. `neededBy` are the titles of what newly
+needs each.
 
 `notes`, beside `spec` or alone, sets the server's notes: plain text, up to
 500 characters, `""` for none. Notes are the panel's own, for those who
@@ -1147,8 +1241,11 @@ server made before the panel kept this, or outside it, has none.
 `Sleeping` or `Error`), `message`, `address` (what players type),
 `ports` (where each extra port is reached), `version` (as the running game
 says), `players: {online, max, names}`, `maxPlayers`, `node`,
-`lastActive`, `restarts`, `pendingRestart`, `snapshots` (the last one, and
-the last error) and `observedGeneration`.
+`lastActive`, `restarts`, `pendingRestart`, `pendingPicture`, `snapshots`
+(the last one, and the last error) and `observedGeneration`.
+`pendingPicture` is true when the picture was set or removed while the game
+was up, which shows it only once it starts again; `pendingRestart` is then
+true too, and a restart is made in place.
 
 ## A server's content
 
@@ -1197,6 +1294,12 @@ or the server's image installed are never in it. The panel looks every
 few minutes, sooner once the server starts or stops, its files are changed
 through the panel, or an import or restore is done; not while its game is
 starting or stopping.
+
+### `POST /orgs/{org}/content/ids`
+
+**Admin.** Body: a mod or plugin file. Returns `{provides}`: the mod IDs
+it gives a server, as an upload of it is noted (`provides` in `spec.mods`).
+For the `uploads` of a dry run of a new server.
 
 ### `POST /orgs/{org}/servers/{server}/content/look`
 
@@ -1307,7 +1410,9 @@ Query: `upload`. Returns `{received}`.
 
 Send a part of an archive straight into the server's volume. **Admin.**
 Query: `upload`, `offset`, `length?`, `wait?`. Body: up to 64 MiB. Returns
-`{received}`; `409 offset` as for [uploads](#uploads). Then call
+`{received}`; `409 offset` and `408 stalled` as for [uploads](#uploads);
+`502 workspace` when the server's files stop answering partway, which is
+sent again the same way. Then call
 `PUT .../import?from=upload&upload=<id>&size=<bytes>`.
 
 ### `DELETE /orgs/{org}/servers/{server}/import/upload`
@@ -1374,7 +1479,8 @@ itself; `download=text` unpacks a `.gz`). Returns
 
 What was done to the server, and by whom: the newest 50. **Viewer**; file
 and terminal activity is shown from operator up. Returns
-`[{at, action, detail?, user?}]`.
+`[{at, action, detail?, user?}]`; `user` is `{id, name, avatarUrl?}`, and
+for an account deleted since, `{id, name}` with the username it had.
 
 ### `GET /orgs/{org}/servers/{server}/lists`
 
@@ -1387,7 +1493,17 @@ not by the panel. **Admin.** Returns
 
 Take a player added in game off `ops` or `whitelist`. **Admin.** Returns
 `204`. A player the panel put there is refused: `member`, `saved_list` or
-`listed` (409).
+`listed` (409). So is one taken off the whitelist of a running server whose
+game has its whitelist off: `whitelist_off` (409).
+
+While a server's game runs with its whitelist off (the `server.properties`
+in its files says `white-list=false`), the panel only puts players on it.
+Who is to come off is taken off once the game has it on: as it starts with
+it on, or within a minute of `/whitelist on` at its console. A file that
+cannot be read, or does not say, counts as on. With
+`enforce-whitelist` on, vanilla up to 1.21.8, and the loaders built on it,
+put out everyone not on the whitelist when someone is taken off it, even
+with it off. Paper, and 1.21.9 and newer, do not.
 
 ## A server's snapshots and operations
 
@@ -1467,6 +1583,9 @@ Returns `204`.
 ### `DELETE /orgs/{org}/servers/{server}/icon`
 
 Remove it. **Admin.** Returns `204`.
+
+The game reads its picture only as it starts: either change, made while
+the game is up, sets `status.pendingPicture` until it starts again.
 
 ### `PUT /orgs/{org}/servers/{server}/resource-pack`
 

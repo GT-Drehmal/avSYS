@@ -237,6 +237,8 @@ func TestOrganizationRoutes(t *testing.T) {
 		{"GET /orgs/{org}/backup-policy", "", "", store.RoleViewer, 200},
 		{"PUT /orgs/{org}/backup-policy", "", `{"enabled":true,"minute":540,"keep":{"daily":7,"weekly":4,"monthly":12,"yearly":2}}`, store.RoleAdmin, 200},
 		{"POST /orgs/{org}/backup-policy/run", "", "", store.RoleAdmin, 503},
+		{"GET /orgs/{org}/server-defaults", "", "", store.RoleAdmin, 200},
+		{"PUT /orgs/{org}/server-defaults", "", `{"memory":"6Gi"}`, store.RoleAdmin, 200},
 		// 404: allowed, and it has no picture. 400: allowed, and what was
 		// sent is not one.
 		{"GET /orgs/{org}/icon", "", "", store.RoleViewer, 404},
@@ -271,6 +273,7 @@ func TestOrganizationRoutes(t *testing.T) {
 		// Saved lists of players: seen by everyone, changed by those who can
 		// change a server's whitelist and operators. 404: allowed, and there
 		// is no such list.
+		{"POST /orgs/{org}/content/ids", "", "x", store.RoleAdmin, 200},
 		{"GET /orgs/{org}/player-lists", "", "", store.RoleViewer, 200},
 		{"POST /orgs/{org}/player-lists", "", `{"name":"List of {who}"}`, store.RoleAdmin, 201},
 		{"GET /orgs/{org}/player-lists/{list}", "/orgs/alpha/player-lists/nope", "", store.RoleViewer, 404},

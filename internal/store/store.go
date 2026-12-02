@@ -243,6 +243,15 @@ CREATE TABLE IF NOT EXISTS snapshot_names (
 	updated_at INTEGER NOT NULL,
 	PRIMARY KEY (org_id, id)
 );
+-- What an organization's New server form starts with, as JSON in the
+-- API's words. Only the form reads it: nothing is applied to a server from
+-- it, and changing it changes no server.
+CREATE TABLE IF NOT EXISTS server_defaults (
+	org_id     TEXT PRIMARY KEY REFERENCES orgs(id) ON DELETE CASCADE,
+	defaults   TEXT NOT NULL,
+	by_user    TEXT NOT NULL DEFAULT '',
+	updated_at INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS audit_org ON audit(org_id, id);
 CREATE INDEX IF NOT EXISTS audit_target ON audit(org_id, target, id);
 `
@@ -299,6 +308,11 @@ func Open(path string) (*Store, error) {
 		return nil, fmt.Errorf("migrating %s: %w", path, err)
 	}
 	if err := addColumn(db, "template_snapshots", "form", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrating %s: %w", path, err)
+	}
+	// The name of who did it, kept once their account is deleted.
+	if err := addColumn(db, "audit", "user_name", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrating %s: %w", path, err)
 	}
@@ -515,8 +529,9 @@ type AuditEntry struct {
 	Detail string    `json:"detail,omitempty"`
 }
 
-// Activity is something done to a server, and who did it, if they are still
-// known.
+// Activity is something done to a server, and who did it, if they are
+// known: one whose account has been deleted since by the name it had, with
+// nothing else of theirs.
 type Activity struct {
 	At     time.Time `json:"at"`
 	Action string    `json:"action"`
@@ -539,7 +554,7 @@ func (s *Store) ServerActivity(ctx context.Context, orgID, server string, since 
 		args = append(args, k+"%")
 	}
 	args = append(args, limit)
-	rows, err := s.db.QueryContext(ctx, `SELECT a.at, a.action, a.detail, u.id, u.username, u.display_name, u.avatar_url
+	rows, err := s.db.QueryContext(ctx, `SELECT a.at, a.action, a.detail, u.id, u.username, u.display_name, u.avatar_url, a.user_id, a.user_name
 		FROM audit a LEFT JOIN users u ON u.id = a.user_id
 		WHERE a.org_id = ? AND a.target = ? AND a.at >= ?
 		AND a.id > COALESCE((SELECT MAX(id) FROM audit WHERE org_id = ? AND target = ? AND action = 'server.delete'), 0)
@@ -554,12 +569,16 @@ func (s *Store) ServerActivity(ctx context.Context, orgID, server string, since 
 		var at int64
 		var a Activity
 		var id, username, display, avatar sql.NullString
-		if err := rows.Scan(&at, &a.Action, &a.Detail, &id, &username, &display, &avatar); err != nil {
+		var was, wasNamed string
+		if err := rows.Scan(&at, &a.Action, &a.Detail, &id, &username, &display, &avatar, &was, &wasNamed); err != nil {
 			return nil, err
 		}
 		a.At = unix(at)
-		if id.Valid {
+		switch {
+		case id.Valid:
 			a.User = &User{ID: id.String, Username: username.String, DisplayName: display.String, AvatarURL: avatar.String}
+		case wasNamed != "":
+			a.User = &User{ID: was, Username: wasNamed}
 		}
 		out = append(out, a)
 	}

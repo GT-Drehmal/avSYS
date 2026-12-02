@@ -677,7 +677,7 @@ func (s *Server) gameSession(ctx context.Context, mc *avsysv1.MinecraftServer) (
 	// by closing.
 	stop := context.AfterFunc(ctx, session.release)
 	run = func(command string) (string, error) {
-		out, err := session.Command(command)
+		out, err := session.command(ctx, command)
 		if err == nil {
 			err = ctx.Err()
 		}

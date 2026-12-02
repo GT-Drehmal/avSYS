@@ -50,6 +50,45 @@ type Gateway struct {
 	WorkspaceTries int
 	// timing, where set, replaces the usual waits, for tests.
 	timing *timing
+
+	// open are the connections each user has open, by user ID, ended at
+	// once with their account.
+	openMu sync.Mutex
+	open   map[string]map[ssh.Conn]bool
+}
+
+// EndUser closes every connection a user has open, as when their account
+// is deleted: what they had running in a workspace is told they have gone.
+func (g *Gateway) EndUser(userID string) {
+	g.openMu.Lock()
+	conns := g.open[userID]
+	delete(g.open, userID)
+	g.openMu.Unlock()
+	for c := range conns {
+		c.Close()
+	}
+}
+
+// opened notes a user's connection while it is open, until the returned
+// func is called.
+func (g *Gateway) opened(userID string, c ssh.Conn) func() {
+	g.openMu.Lock()
+	defer g.openMu.Unlock()
+	if g.open == nil {
+		g.open = map[string]map[ssh.Conn]bool{}
+	}
+	if g.open[userID] == nil {
+		g.open[userID] = map[ssh.Conn]bool{}
+	}
+	g.open[userID][c] = true
+	return func() {
+		g.openMu.Lock()
+		defer g.openMu.Unlock()
+		delete(g.open[userID], c)
+		if len(g.open[userID]) == 0 {
+			delete(g.open, userID)
+		}
+	}
 }
 
 // timing is how long the gateway waits on either side of a connection.
@@ -170,13 +209,15 @@ func (g *Gateway) handle(ctx context.Context, nc net.Conn, cfg *ssh.ServerConfig
 	defer down.Close()
 
 	ext := down.Permissions.Extensions
+	defer g.opened(ext[extUserID], down)()
+	// An account deleted since its key was taken, and before the connection
+	// was noted for EndUser to find, goes no further.
+	if _, err := g.Store.User(ctx, ext[extUserID]); err != nil {
+		return
+	}
 	log := g.Log.With("user", ext[extUsername], "namespace", ext[extNamespace], "server", ext[extServer])
 
-	var workspace *heardConn
-	up, upChans, upReqs, err := g.dialWorkspace(ctx, ext[extNamespace], ext[extServer], g.WorkspaceTries, func(c net.Conn) net.Conn {
-		workspace = heard(c)
-		return workspace
-	})
+	up, upChans, upReqs, workspace, err := g.dialWorkspace(ctx, ext[extNamespace], ext[extServer], g.WorkspaceTries)
 	if err != nil {
 		log.Warn("workspace unreachable", "error", err)
 		go ssh.DiscardRequests(downReqs)
@@ -299,9 +340,9 @@ var workspaceUser = "mc"
 var workspaceDials = 15
 
 // dialWorkspace opens an SSH connection to a server's workspace, waiting
-// briefly for a pod that is being replaced. wrap, if set, is given the
-// connection to the workspace before SSH is spoken over it.
-func (g *Gateway) dialWorkspace(ctx context.Context, namespace, server string, tries int, wrap func(net.Conn) net.Conn) (ssh.Conn, <-chan ssh.NewChannel, <-chan *ssh.Request, error) {
+// briefly for a pod that is being replaced. It gives the connection to the
+// workspace as heard, for its silences to be watched.
+func (g *Gateway) dialWorkspace(ctx context.Context, namespace, server string, tries int) (ssh.Conn, <-chan ssh.NewChannel, <-chan *ssh.Request, *heardConn, error) {
 	cfg := &ssh.ClientConfig{
 		User: workspaceUser,
 		Auth: []ssh.AuthMethod{ssh.PublicKeys(g.WorkspaceKey)},
@@ -319,27 +360,96 @@ func (g *Gateway) dialWorkspace(ctx context.Context, namespace, server string, t
 		if attempt > 0 {
 			select {
 			case <-ctx.Done():
-				return nil, nil, nil, ctx.Err()
+				return nil, nil, nil, nil, ctx.Err()
 			case <-time.After(time.Second):
 			}
 		}
-		nc, err := g.Dialer.DialPod(ctx, namespace, server, controller.WorkspacePort)
+		d, err := g.dialOnce(ctx, namespace, server, cfg)
 		if err != nil {
 			lastErr = err
 			continue
 		}
-		if wrap != nil {
-			nc = wrap(nc)
-		}
-		conn, chans, reqs, err := ssh.NewClientConn(nc, server, cfg)
-		if err != nil {
-			nc.Close()
-			lastErr = err
-			continue
-		}
-		return conn, chans, reqs, nil
+		return d.conn, d.chans, d.reqs, d.nc, nil
 	}
-	return nil, nil, nil, lastErr
+	return nil, nil, nil, nil, lastErr
+}
+
+// answerWait is how long a workspace has to answer a connection to it. The
+// tunnel to a pod takes no deadlines: one that never answers would be waited
+// on for ever.
+var answerWait = 20 * time.Second
+
+type dialed struct {
+	conn  ssh.Conn
+	chans <-chan ssh.NewChannel
+	reqs  <-chan *ssh.Request
+	nc    *heardConn
+}
+
+// dialOnce connects to a workspace and signs in to it, giving up on one that
+// has not answered within answerWait, or as ctx ends.
+func (g *Gateway) dialOnce(ctx context.Context, namespace, server string, cfg *ssh.ClientConfig) (*dialed, error) {
+	ctx, cancel := context.WithTimeout(ctx, answerWait)
+	defer cancel()
+	var (
+		mu        sync.Mutex
+		nc        net.Conn
+		abandoned bool
+	)
+	// held keeps the connection made, to be closed if it is given up on;
+	// one made after that is closed at once.
+	held := func(c net.Conn) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		if abandoned {
+			c.Close()
+			return false
+		}
+		nc = c
+		return true
+	}
+	type result struct {
+		d   *dialed
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		c, err := g.Dialer.DialPod(ctx, namespace, server, controller.WorkspacePort)
+		if err != nil {
+			done <- result{err: err}
+			return
+		}
+		h := heard(c)
+		if !held(h) {
+			done <- result{err: errors.New("given up on")}
+			return
+		}
+		conn, chans, reqs, err := ssh.NewClientConn(h, server, cfg)
+		if err != nil {
+			h.Close()
+			done <- result{err: err}
+			return
+		}
+		done <- result{d: &dialed{conn, chans, reqs, h}}
+	}()
+	select {
+	case r := <-done:
+		return r.d, r.err
+	case <-ctx.Done():
+		mu.Lock()
+		abandoned = true
+		if nc != nil {
+			nc.Close()
+		}
+		mu.Unlock()
+		// Signed in just as it was given up on: let go of.
+		go func() {
+			if r := <-done; r.d != nil {
+				r.d.conn.Close()
+			}
+		}()
+		return nil, fmt.Errorf("the workspace did not answer: %w", ctx.Err())
+	}
 }
 
 // DialWorkspace returns an SSH client connected to a server's workspace, for
@@ -356,11 +466,27 @@ func (g *Gateway) DialWorkspaceNow(ctx context.Context, namespace, server string
 	return g.dialClient(ctx, namespace, server, 1)
 }
 
+// dialClient is a connection of the panel's own to a workspace. One that
+// goes silent, even when asked whether it is still there, as a tunnel that
+// stalls or a pod on a node that stopped does, is closed: whatever is sent
+// over it or waited for from it (a file, a command's output, a snapshot)
+// then fails, rather than waiting for ever. A transfer that keeps moving is
+// never cut off, however long it takes.
 func (g *Gateway) dialClient(ctx context.Context, namespace, server string, tries int) (*ssh.Client, error) {
-	conn, chans, reqs, err := g.dialWorkspace(ctx, namespace, server, tries, nil)
+	conn, chans, reqs, nc, err := g.dialWorkspace(ctx, namespace, server, tries)
 	if err != nil {
 		return nil, err
 	}
+	waits := g.waits()
+	stop := make(chan struct{})
+	go watch(conn, nc, waits, stop)
+	go func() {
+		_ = conn.Wait()
+		close(stop)
+		if g.Log != nil && nc.quiet() >= waits.quietMost {
+			g.Log.Warn("a workspace went silent; its connection was closed", "namespace", namespace, "server", server)
+		}
+	}()
 	return ssh.NewClient(conn, chans, reqs), nil
 }
 

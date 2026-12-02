@@ -88,21 +88,48 @@ export interface Progress {
   total: number;
 }
 
+/** How long an upload may send nothing before it is given up on. */
+const sendIdle = 90_000;
+
 /**
  * PUT a file, as putRaw does, saying as it goes how much has been sent and
  * stopping when the signal aborts. fetch cannot say how far an upload is.
+ * One that sends nothing for idle ms is given up on, as "stalled".
  */
-export function upload<T = void>(path: string, file: Blob, onProgress: (p: Progress) => void, signal?: AbortSignal, method: "PUT" | "POST" = "PUT"): Promise<T> {
+export function upload<T = void>(path: string, file: Blob, onProgress: (p: Progress) => void, signal?: AbortSignal, method: "PUT" | "POST" = "PUT", idle = sendIdle): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open(method, base + path);
     xhr.setRequestHeader("X-Avsys", "1");
-    xhr.upload.onprogress = (e) => onProgress({ sent: e.loaded, total: e.lengthComputable ? e.total : file.size });
+    let stalled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const quiet = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        stalled = true;
+        xhr.abort();
+      }, idle);
+    };
+    const done = () => clearTimeout(timer);
+    xhr.upload.onprogress = (e) => {
+      quiet();
+      onProgress({ sent: e.loaded, total: e.lengthComputable ? e.total : file.size });
+    };
     // All of it is sent: the rest is the panel's.
-    xhr.upload.onload = () => onProgress({ sent: file.size, total: file.size });
-    xhr.onerror = () => reject(new ApiError(0, "network", "Could not reach the panel. Check your connection."));
-    xhr.onabort = () => reject(new ApiError(0, "aborted", "Upload cancelled."));
+    xhr.upload.onload = () => {
+      done();
+      onProgress({ sent: file.size, total: file.size });
+    };
+    xhr.onerror = () => {
+      done();
+      reject(new ApiError(0, "network", "Could not reach the panel. Check your connection."));
+    };
+    xhr.onabort = () => {
+      done();
+      reject(stalled ? new ApiError(0, "stalled", "The upload stopped. Try again.") : new ApiError(0, "aborted", "Upload cancelled."));
+    };
     xhr.onload = () => {
+      done();
       const isJSON = xhr.getResponseHeader("Content-Type")?.includes("application/json");
       let data: unknown = xhr.responseText;
       if (isJSON) {
@@ -119,6 +146,7 @@ export function upload<T = void>(path: string, file: Blob, onProgress: (p: Progr
     if (signal?.aborted) return reject(new ApiError(0, "aborted", "Upload cancelled."));
     signal?.addEventListener("abort", () => xhr.abort(), { once: true });
     xhr.send(file);
+    quiet();
   });
 }
 
@@ -172,21 +200,27 @@ export async function sendInParts(part: (q: PartQuery) => string, received: (q: 
   do {
     const from = at;
     const piece = file.slice(from, Math.min(from + partSize, file.size));
+    const waiting = wait && from === 0;
     try {
       const got = await upload<{ received: number }>(
-        part({ upload: name, offset: from, length: piece.size, size: file.size, wait: wait && from === 0 ? "true" : undefined }),
+        part({ upload: name, offset: from, length: piece.size, size: file.size, wait: waiting ? "true" : undefined }),
         piece,
         (p) => onProgress({ sent: from + p.sent, total: file.size }),
         signal,
+        "PUT",
+        // The first, to a server made a moment ago, waits for its files
+        // before any of it is taken.
+        waiting ? 4 * sendIdle : sendIdle,
       );
       // Taken, and no further: as one lost.
       if (got.received <= from && file.size > 0) throw new ApiError(0, "lost", "The part did not arrive.");
       at = got.received;
       failing = 0;
     } catch (err) {
-      // Lost on the way, or the panel or the server's files out of reach
-      // for a moment: again, from where it got to. Turned down: not.
-      const lost = err instanceof ApiError && (err.status === 0 || err.status >= 502 || err.code === "offset") && err.code !== "aborted" && err.status !== 507;
+      // Lost on the way, stopped partway, or the panel or the server's
+      // files out of reach for a moment: again, from where it got to.
+      // Turned down: not.
+      const lost = err instanceof ApiError && (err.status === 0 || err.status === 408 || err.status >= 502 || err.code === "offset") && err.code !== "aborted" && err.status !== 507;
       if (!lost || ++failing > 10) throw err;
       onProgress({ sent: from, total: file.size });
       await pause(Math.min(30_000, 500 * 2 ** failing), signal);
@@ -528,6 +562,8 @@ export interface ServerStatus {
   lastActive?: string;
   restarts?: number;
   pendingRestart?: boolean;
+  /** Its picture changed while the game was up; pendingRestart is then true too. */
+  pendingPicture?: boolean;
   /** The generation of its settings the status is of. */
   observedGeneration?: number;
   /** The cluster node the server runs on. */
@@ -700,6 +736,28 @@ export interface BackupOverride {
   enabled?: boolean | null;
   minute?: number | null;
   keep?: BackupPolicy["keep"] | null;
+}
+
+/** What an organization's New server form starts with. Each left out is the panel's own. */
+export interface ServerDefaults {
+  loader?: Loader;
+  version?: string;
+  /** Quantities, as a server's spec has them: "6Gi". */
+  memory?: string;
+  storage?: string;
+  node?: string;
+  aikarFlags?: boolean;
+  extraFlags?: string;
+  /** server.properties entries: motd, gamemode, difficulty, view-distance and any other. */
+  properties?: Record<string, string>;
+  join?: "anyone" | "list" | Role;
+  enforceWhitelist?: boolean;
+  autoOp?: string;
+  whitelistLists?: string[];
+  opLists?: string[];
+  expose?: ExposeType;
+  sleep?: boolean;
+  idleMinutes?: number;
 }
 
 /** An organization's daily snapshots and how long they are kept. */
@@ -875,6 +933,20 @@ export interface Member {
   minecraftAccounts?: MinecraftAccount[];
 }
 
+/** An account, as the panel's administrator sees it in the list of everyone. */
+export interface UserSummary {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string;
+  isAdmin: boolean;
+  createdAt: string;
+  /** The organizations they are a member of, with their role. */
+  orgs: { slug: string; name: string; role: Role }[];
+  /** The names of the players they have linked, the main one first. */
+  minecraft: string[];
+}
+
 export interface Invite {
   token: string;
   role: Role;
@@ -1022,6 +1094,20 @@ export interface NodeList {
   automatic?: string;
   measuring?: boolean;
   measured?: { at: string; failed?: string[]; error?: string };
+}
+
+/**
+ * How much of the whole cluster is taken, the same for everyone: nothing but
+ * available where the cluster does not say what its nodes use.
+ */
+export interface UsageSummary {
+  available: boolean;
+  /** In bytes: given to servers that run, in use on the nodes, and what the nodes have. */
+  memory?: { given: number; used: number; total: number };
+  /** In thousandths of a core. */
+  cpu?: { used: number; total: number };
+  /** In bytes: servers' storage and snapshots, and the nodes' disks where every node says. */
+  storage?: { used: number; servers: number; snapshots: number; total?: number };
 }
 
 /** The panel itself, and a newer release than the one running: for its administrator. */

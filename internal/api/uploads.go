@@ -111,9 +111,11 @@ func (s *Server) stagePart(w http.ResponseWriter, r *http.Request, u *store.User
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	lock, _ := stagedLocks.LoadOrStore(file, &sync.Mutex{})
-	lock.(*sync.Mutex).Lock()
-	defer lock.(*sync.Mutex).Unlock()
+	lock := lockOf(&stagedLocks, file)
+	if err := lock.lock(r.Context()); err != nil {
+		return err
+	}
+	defer lock.unlock()
 
 	flags := os.O_WRONLY | os.O_APPEND
 	if offset == 0 {
@@ -159,7 +161,7 @@ func (s *Server) stagePart(w http.ResponseWriter, r *http.Request, u *store.User
 		case errors.As(err, &tooLarge):
 			return &Error{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Message: "A part can be at most 64 MB."}
 		case body.err != nil:
-			return errBadRequest("The part did not arrive whole: %v.", body.err)
+			return cutShort(body.err)
 		default:
 			return err
 		}
@@ -378,9 +380,11 @@ func (s *Server) writeFilePart(w http.ResponseWriter, r *http.Request, u *store.
 	}
 	tmp := fileUpload(full, name)
 	key := a.Namespace + "/" + server + "/" + tmp
-	lock, _ := stagedLocks.LoadOrStore(key, &sync.Mutex{})
-	lock.(*sync.Mutex).Lock()
-	defer lock.(*sync.Mutex).Unlock()
+	lock := lockOf(&stagedLocks, key)
+	if err := lock.lock(r.Context()); err != nil {
+		return err
+	}
+	defer lock.unlock()
 
 	if v, whole := sentWhole.Load(key); whole {
 		writeJSON(w, http.StatusOK, uploaded{Received: v.(wholeFile).size})
@@ -433,7 +437,7 @@ func (s *Server) writeFilePart(w http.ResponseWriter, r *http.Request, u *store.
 			return &Error{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Message: "A part can be at most 64 MB."}
 		case body.err != nil:
 			_ = sc.Truncate(tmp, offset)
-			return errBadRequest("The part did not arrive whole: %v.", body.err)
+			return cutShort(body.err)
 		default:
 			// Said before what was written is cut off, which would make
 			// room again.
@@ -519,9 +523,11 @@ func (s *Server) filePartsReceived(w http.ResponseWriter, r *http.Request, u *st
 	}
 	tmp := fileUpload(full, name)
 	key := a.Namespace + "/" + server + "/" + tmp
-	lock, _ := stagedLocks.LoadOrStore(key, &sync.Mutex{})
-	lock.(*sync.Mutex).Lock()
-	defer lock.(*sync.Mutex).Unlock()
+	lock := lockOf(&stagedLocks, key)
+	if err := lock.lock(r.Context()); err != nil {
+		return err
+	}
+	defer lock.unlock()
 
 	got, err := fileSent(key, sc, tmp)
 	if err != nil {

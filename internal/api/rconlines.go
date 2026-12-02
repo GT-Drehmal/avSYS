@@ -45,6 +45,11 @@ type rconLines struct {
 }
 
 type rconLine struct {
+	// turn is held by whoever has a command before the game, on any
+	// connection: the game gathers what a command prints in one place for
+	// all of them, emptied as each starts, so two at once can each get the
+	// other's output, or both, or none.
+	turn chan struct{}
 	// held is when the game was last seen stopping: zero while it runs.
 	held  time.Time
 	conns map[net.Conn]bool
@@ -59,10 +64,25 @@ func (l *rconLines) line(key string) *rconLine {
 	}
 	line := l.servers[key]
 	if line == nil {
-		line = &rconLine{conns: map[net.Conn]bool{}}
+		line = &rconLine{conns: map[net.Conn]bool{}, turn: make(chan struct{}, 1)}
 		l.servers[key] = line
 	}
 	return line
+}
+
+// command runs one command on a game over c, once no other command of the
+// panel's is before it on any connection. The wait is ctx's.
+func (l *rconLines) command(ctx context.Context, key string, c *rcon.Client, command string) (string, error) {
+	l.mu.Lock()
+	turn := l.line(key).turn
+	l.mu.Unlock()
+	select {
+	case turn <- struct{}{}:
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+	defer func() { <-turn }()
+	return c.Command(command)
 }
 
 // heldOff says whether a game is held: no connection is made to it.
@@ -162,10 +182,10 @@ func (l *rconLines) forget(key string) {
 // keptLine is an RCON connection to a game, logged in, kept noted until it
 // is released so that it is closed as the game stops.
 type keptLine struct {
-	*rcon.Client
-	key   string
-	conn  net.Conn
-	lines *rconLines
+	client *rcon.Client
+	key    string
+	conn   net.Conn
+	lines  *rconLines
 }
 
 // hungUp says whether the game was hung up on since.
@@ -173,6 +193,11 @@ func (k *keptLine) hungUp() bool { return !k.lines.open(k.key, k.conn) }
 
 // release closes the connection.
 func (k *keptLine) release() { k.lines.remove(k.key, k.conn) }
+
+// command runs one command on the game, in its turn; the wait is ctx's.
+func (k *keptLine) command(ctx context.Context, command string) (string, error) {
+	return k.lines.command(ctx, k.key, k.client, command)
+}
 
 // dialGame opens an RCON connection to a server's game, to be kept for one
 // command after another. The time allowed for logging in is ctx's; the
@@ -207,7 +232,7 @@ func (s *Server) dialGame(ctx context.Context, mc *avsysv1.MinecraftServer) (*ke
 	// Tunnelled connections ignore deadlines: the time allowed is kept to
 	// by closing.
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
-	k.Client, err = rcon.Login(conn, string(secret.Data["password"]))
+	k.client, err = rcon.Login(conn, string(secret.Data["password"]))
 	if !stop() && err == nil {
 		err = ctx.Err()
 	}

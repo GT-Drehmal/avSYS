@@ -21,9 +21,11 @@ The panel also keeps, on its own volumes:
 - a SQLite database (`internal/store`) for people: accounts, sessions,
   organizations and roles, invites, API tokens, SSH keys, linked Minecraft
   accounts, saved player lists, templates and the world library's records,
-  notes on servers, names and colours of snapshots (by snapshot ID), and
-  the panel's settings, including its two SSH keys. Notes and names are
-  the panel's alone: never in a `MinecraftServer`, its files or the game;
+  notes on servers, names and colours of snapshots (by snapshot ID), each
+  organization's defaults for new servers (which only fill in the New
+  server form), and the panel's settings, including its two SSH keys.
+  Notes and names are the panel's alone: never in a `MinecraftServer`, its
+  files or the game;
 - one [restic](https://restic.net) repository per organization
   (`internal/backup`) for snapshots;
 - the game's command tree of each game version its servers run, in
@@ -81,6 +83,16 @@ The panel is the only thing that reaches into the cluster. It runs as one
 replica, replaced with `Recreate`, because the database is a single file on
 a ReadWriteOnce volume. Game servers keep running while the panel is away;
 connections through the router and the SSH gateway drop for that moment.
+
+Nothing that moves data waits for ever. A connection to a workspace that
+goes silent, even when asked whether it is still there (a stalled tunnel, a
+pod on a node that stopped), is closed after 90 seconds, which fails the
+file transfer, command or snapshot using it; one that never answers is
+given up on after 20 (`internal/sshgw`). A browser's upload that sends
+nothing for a minute, or a download it stops reading, is given up on too
+(`internal/api/stall.go`), letting go of the server's files and its upload
+lock. None of these limit how long something that keeps moving takes. The
+page sends a part that failed again, from where the panel says it got to.
 
 ## The `MinecraftServer` resource
 
@@ -267,7 +279,14 @@ stateDiagram-v2
   while the connection is open), and when the server is seen asked to stop,
   sleep or restart, or no longer running. It makes none again until the
   server is seen running again, or two minutes later if it never stopped
-  (`internal/api/rconlines.go`).
+  (`internal/api/rconlines.go`). The game gathers what an RCON command
+  prints in one place for all its connections, emptied as each command
+  starts, so two commands at once on two connections can each get the
+  other's output. The panel sends one game one command at a time, on
+  whichever connection: console commands, the lists, how fast it ticks,
+  reading its help and the saves around a snapshot take turns. Commands
+  from elsewhere, such as `mc run` in a server's shell, are not in that
+  queue.
 - **Health.** The image's own health check decides when the game is
   ready. A game still loading is given time before the pod is replaced.
 - **Players.** Every ten seconds the controller asks each running game, as

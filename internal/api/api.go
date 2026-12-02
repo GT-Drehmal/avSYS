@@ -195,6 +195,8 @@ type Server struct {
 	// packReads holds what was read of modpacks: the files each lists, and
 	// its picture.
 	packReads packReads
+	// requests are what each user has under way, ended with their account.
+	requests userRequests
 	// consoles holds one lock per server, taken to type at its console.
 	consoles sync.Map
 	// commands are the game's command trees, by game version.
@@ -205,6 +207,8 @@ type Server struct {
 	bench nodeBench
 	// usage is what each running server's game has been using lately.
 	usage usage
+	// summary is the last answer of how much of the cluster is taken.
+	summary summaryCache
 	// ticks is how each server's game is asked how fast it ticks.
 	ticks ticker
 	// lines are the RCON connections kept open to games, closed as they stop.
@@ -262,6 +266,8 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var e *Error
 	switch {
 	case errors.As(err, &e):
+	case errors.Is(err, errBodyStalled):
+		e = errStalled
 	case errors.Is(err, store.ErrNotFound), apierrors.IsNotFound(err):
 		e = errNotFound
 	case errors.Is(err, store.ErrConflict), apierrors.IsAlreadyExists(err):
@@ -351,6 +357,9 @@ func (s *Server) authed(h userHandler) http.Handler {
 		if err != nil {
 			return err
 		}
+		ctx, done := s.requests.add(r.Context(), u.ID)
+		defer done()
+		r = r.WithContext(ctx)
 		// Someone who has to set up two-factor does that first.
 		if !twoFactorSetupRoutes[r.Pattern] {
 			if must, err := s.mustSetUpTwoFactor(r.Context(), u, session); err != nil {
@@ -450,6 +459,7 @@ func (s *Server) Handler() http.Handler {
 	api("GET /me", s.authed(s.getMe))
 	api("GET /nodes", s.authed(s.listNodes))
 	api("GET /nodes/usage", s.authed(s.getNodesUsage))
+	api("GET /usage", s.authed(s.getUsageSummary))
 	api("PATCH /nodes/{node}", s.authed(s.setNode))
 	api("POST /nodes/measure", s.authed(s.measureNodes))
 	api("GET /panel", s.authed(s.getPanel))
@@ -481,6 +491,9 @@ func (s *Server) Handler() http.Handler {
 	api("POST /me/two-factor/recovery-codes", s.authed(s.newRecoveryCodes))
 	api("PUT /settings/two-factor", s.authed(s.putTwoFactorLevel))
 	api("POST /users/{user}/reset-link", s.authed(s.createResetLink))
+	api("GET /users", s.authed(s.listUsers))
+	api("DELETE /users/{user}", s.authed(s.deleteUser))
+	api("DELETE /me", s.authed(s.deleteMe))
 
 	api("GET /me/tokens", s.authed(s.listAPITokens))
 	api("POST /me/tokens", s.authed(s.createAPIToken))
@@ -503,6 +516,8 @@ func (s *Server) Handler() http.Handler {
 	api("GET /orgs/{org}/backup-policy", s.authed(s.getBackupPolicy))
 	api("PUT /orgs/{org}/backup-policy", s.authed(s.putBackupPolicy))
 	api("POST /orgs/{org}/backup-policy/run", s.authed(s.runBackupPolicy))
+	api("GET /orgs/{org}/server-defaults", s.authed(s.getServerDefaults))
+	api("PUT /orgs/{org}/server-defaults", s.authed(s.putServerDefaults))
 	api("GET /orgs/{org}/icon", s.authed(s.getOrgIcon))
 	api("PUT /orgs/{org}/icon", s.authed(s.putOrgIcon))
 	api("DELETE /orgs/{org}/icon", s.authed(s.deleteOrgIcon))
@@ -530,6 +545,7 @@ func (s *Server) Handler() http.Handler {
 	api("DELETE /orgs/{org}/servers/{server}", s.authed(s.deleteServer))
 	api("POST /orgs/{org}/servers/{server}/{action}", s.authed(s.serverAction))
 	api("PUT /orgs/{org}/servers/{server}/content", s.authed(s.uploadContent))
+	api("POST /orgs/{org}/content/ids", s.authed(s.contentIDs))
 	api("PUT /orgs/{org}/servers/{server}/modpack", s.authed(s.putModpack))
 	api("GET /orgs/{org}/servers/{server}/modpack/contents", s.authed(s.getModpackContents))
 	api("POST /orgs/{org}/servers/{server}/content/look", s.authed(s.lookAtFound))
@@ -637,7 +653,7 @@ func (s *Server) Handler() http.Handler {
 	if s.Static != nil {
 		mux.Handle("/", s.staticHandler())
 	}
-	return timed(mux)
+	return timed(stallLimits(mux))
 }
 
 // staticHandler serves the web UI, falling back to index.html so that

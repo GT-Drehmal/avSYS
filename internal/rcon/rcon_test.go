@@ -154,11 +154,22 @@ func TestRunBrokenGame(t *testing.T) {
 			case 2:
 				// A size no packet has.
 				_, _ = conn.Write([]byte{0xff, 0xff, 0xff, 0x7f, 0, 0, 0, 0, 0, 0, 0, 0})
+			case 3:
+				// An answer to another request.
+				id, _, _, _ := read(conn)
+				_ = write(conn, id+7, 0, "someone else's")
+			case 4:
+				// A first piece, then one of another request's.
+				id, _, _, _ := read(conn)
+				_ = write(conn, id, 0, "part of it")
+				_, _, _, _ = read(conn)
+				_ = write(conn, id+7, 0, "someone else's")
+				_ = write(conn, id+1, 0, "Unknown request 64")
 			}
 			conn.Close()
 		}
 	}()
-	for i := range 3 {
+	for i := range 5 {
 		if out, err := Run(dial(t, ln.Addr().String()), "secret", "list"); err == nil {
 			t.Errorf("case %d: %q, no error", i, out)
 		}

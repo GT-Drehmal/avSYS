@@ -55,6 +55,9 @@ type usage struct {
 	checked   time.Time
 	// nodes is what each node was last using in all, by name.
 	nodes map[string]nodeInUse
+	// noted counts the times nodes was set, known or not: what is worked
+	// out from it is worked out again when it changes.
+	noted uint64
 	// nodeSamples is what each node has used in all lately, by name,
 	// oldest first, kept as long as servers' samples are.
 	nodeSamples map[string][]nodeSample
@@ -114,6 +117,14 @@ func (u *usage) setNodes(nodes map[string]nodeInUse) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.nodes = nodes
+	u.noted++
+}
+
+// nodesNoted is how many times what nodes use has been set, from 1.
+func (u *usage) nodesNoted() uint64 {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.noted
 }
 
 // node returns what a node was last using, if that is known.

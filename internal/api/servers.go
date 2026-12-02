@@ -76,6 +76,9 @@ func (s *Server) view(role store.Role, mc *avsysv1.MinecraftServer) serverView {
 	org, _ := s.orgOfNamespace(mc.Namespace)
 	v := serverView{Org: org, Name: mc.Name, CreatedAt: mc.CreationTimestamp.Time, Revision: mc.ResourceVersion, Generation: mc.Generation, Spec: mc.Spec, Status: mc.Status}
 	v.Java.Game, v.Java.Effective = controller.JavaOf(&mc.Spec)
+	// A picture that waits for the game to start again is shown as any
+	// other change that does, though a restart in place is enough for it.
+	v.Status.PendingRestart = mc.Status.PendingRestart || mc.Status.PendingPicture
 	v = v.forRole(role)
 	var why *Error
 	if errors.As(unfinished(mc), &why) {
@@ -126,6 +129,12 @@ func (s *Server) applyDefaults(org, name string, spec *avsysv1.MinecraftServerSp
 			spec.Mods[i].Kind = avsysv1.KindMod
 		}
 	}
+}
+
+// whitelistOn is whether a server's settings have its whitelist on. The game
+// takes TRUE as well as true.
+func whitelistOn(spec *avsysv1.MinecraftServerSpec) bool {
+	return strings.EqualFold(spec.Properties["white-list"], "true")
 }
 
 // collectors picks a garbage collector, which Aikar's flags pick already.
@@ -449,6 +458,7 @@ func (s *Server) getServer(w http.ResponseWriter, r *http.Request, u *store.User
 }
 
 func (s *Server) createServer(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	r, dry := planning(r)
 	a, err := s.org(r, u, store.RoleAdmin)
 	if err != nil {
 		return err
@@ -481,9 +491,15 @@ func (s *Server) createServer(w http.ResponseWriter, r *http.Request, u *store.U
 		// another has its original's, and one made from a template the
 		// template's description.
 		Notes *string `json:"notes"`
+		// Uploads are, for a dry run, the files to be uploaded once it is
+		// made.
+		Uploads []plannedUpload `json:"uploads"`
 	}
 	if err := decode(r, &raw); err != nil {
 		return err
+	}
+	if dry {
+		notesOf(r.Context()).uploads = raw.Uploads
 	}
 	if raw.Notes != nil {
 		notes, err := checkNotes(*raw.Notes)
@@ -629,6 +645,9 @@ func (s *Server) createServer(w http.ResponseWriter, r *http.Request, u *store.U
 	if err := s.checkHostnameOwner(r.Context(), a.Org, in.Spec.Expose.Hostname); err != nil {
 		return err
 	}
+	if dry {
+		return s.answerPlan(w, r, &in.Spec, nil)
+	}
 	if err := s.ensureNamespace(r.Context(), a.Org.Slug); err != nil {
 		return err
 	}
@@ -735,6 +754,7 @@ func errNameHasHistory(name string) error {
 // version it was pinned with: a patch that changes either and does not name
 // a build drops the old one, and the server gets the newest build instead.
 func (s *Server) updateServer(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	r, dry := planning(r)
 	a, mc, err := s.server(r, u, store.RoleAdmin)
 	if err != nil {
 		return err
@@ -750,6 +770,9 @@ func (s *Server) updateServer(w http.ResponseWriter, r *http.Request, u *store.U
 	}
 	if len(in.Spec) == 0 && in.Notes == nil {
 		return errBadRequest("Nothing to change: send {\"spec\": {...}} or {\"notes\": \"...\"}.")
+	}
+	if dry && len(in.Spec) == 0 {
+		return errBadRequest("A dry run is of a change to the spec.")
 	}
 	if in.Notes != nil {
 		notes, err := checkNotes(*in.Notes)
@@ -800,6 +823,15 @@ func (s *Server) updateServer(w http.ResponseWriter, r *http.Request, u *store.U
 			if err := s.checkWorldVersion(r, s.ranOn(r.Context(), mc, previous), &mc.Spec); err != nil {
 				return err
 			}
+		}
+		if dry {
+			// A new hostname is held to who claims what, as the change is.
+			if mc.Spec.Expose.Hostname != router.NormalizeHostname(previous.Expose.Hostname) {
+				if err := s.checkHostnameOwner(r.Context(), a.Org, mc.Spec.Expose.Hostname); err != nil {
+					return err
+				}
+			}
+			return s.answerPlan(w, r, &mc.Spec, previous)
 		}
 		// A pack uploaded before, given another address now, has its file
 		// removed, which a snapshot under way may be copying: not while one is.
@@ -862,7 +894,10 @@ func (s *Server) updateServer(w http.ResponseWriter, r *http.Request, u *store.U
 	if previous.AutoOp != mc.Spec.AutoOp || previous.AutoWhitelist != mc.Spec.AutoWhitelist ||
 		!equality.Semantic.DeepEqual(previous.OpMembers, mc.Spec.OpMembers) || !equality.Semantic.DeepEqual(previous.WhitelistMembers, mc.Spec.WhitelistMembers) ||
 		!slices.Equal(previous.Ops, mc.Spec.Ops) || !slices.Equal(previous.Whitelist, mc.Spec.Whitelist) ||
-		!slices.Equal(previous.OpLists, mc.Spec.OpLists) || !slices.Equal(previous.WhitelistLists, mc.Spec.WhitelistLists) {
+		!slices.Equal(previous.OpLists, mc.Spec.OpLists) || !slices.Equal(previous.WhitelistLists, mc.Spec.WhitelistLists) ||
+		// Turned on, as the game may have it already: what was held comes
+		// off if it has. Otherwise it comes off as the game starts with it.
+		whitelistOn(previous) != whitelistOn(&mc.Spec) {
 		s.syncOpsFor(a.Org, mc)
 	}
 	writeJSON(w, http.StatusOK, s.view(a.Role, mc))
@@ -1145,7 +1180,8 @@ func (s *Server) serverAction(w http.ResponseWriter, r *http.Request, u *store.U
 // when the controller has seen the server's latest settings and found
 // nothing new in them: a change made a moment ago, such as content taken
 // off, would otherwise be started without, and the old settings put back
-// what was removed.
+// what was removed. A picture changed since the game started is no such
+// change: the file is in place already.
 func restartsInPlace(mc *avsysv1.MinecraftServer) bool {
 	return mc.Status.Phase == avsysv1.PhaseRunning && !mc.Status.PendingRestart && mc.Status.ObservedGeneration == mc.Generation
 }
@@ -1314,5 +1350,11 @@ func (s *Server) rconFor(ctx context.Context, mc *avsysv1.MinecraftServer, comma
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
 	defer conn.Close()
-	return rcon.Run(conn, string(secret.Data["password"]), command)
+	c, err := rcon.Login(conn, string(secret.Data["password"]))
+	if err != nil {
+		return "", err
+	}
+	// In turn with the panel's other commands to the game, on any
+	// connection: see rconLine.
+	return s.lines.command(ctx, mc.Namespace+"/"+mc.Name, c, command)
 }
