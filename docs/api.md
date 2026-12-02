@@ -1185,6 +1185,20 @@ restarts the game in place; otherwise its pod is made again. Returns the
 server. `no_modpack` (409) for a server waiting for its `.mrpack`. Any
 other action is `404`.
 
+### `POST /orgs/{org}/servers/{server}/discard`
+
+Put back the settings that wait for a restart as the running game started
+with them, so that nothing waits any more. **Admin.** It is a change of
+settings like `PATCH`, with the same checks, logged as `server.discard`.
+Only what waits is put back: a change that needs no restart stays. So do
+content (`mods`, `modpack`, `dependenciesListed`), whose files changed
+already, and with content changed, the software it is pinned to
+(`version`, `loader`, `loaderVersion`, `gameJava`); a resource pack
+uploaded or replaced since; and a new picture. Those still wait for the
+restart. `status.discardable` names what it would put back. Returns the
+server. `nothing_pending` (409) when nothing can be put back: the server
+is not running, nothing waits, or only what cannot be put back does.
+
 ### The server resource
 
 The `spec` of a server, as in `kubectl get mcs -o yaml`:
@@ -1246,7 +1260,9 @@ server made before the panel kept this, or outside it, has none.
 `ports` (where each extra port is reached), `version` (as the running game
 says), `players: {online, max, names}`, `maxPlayers`, `node`,
 `lastActive`, `restarts`, `pendingRestart`, `pendingPicture`, `outdated`,
-`snapshots` (the last one, and the last error) and `observedGeneration`.
+`discardable`, `snapshots` (the last one, and the last error) and
+`observedGeneration`. `discardable` names the settings, as in `spec`,
+that wait for a restart and that a discard would put back.
 `pendingRestart` is true when its settings changed while the game was up
 in a way the game takes only when it starts again. `pendingPicture` is true
 when the picture was set or removed while the game was up, which shows it
