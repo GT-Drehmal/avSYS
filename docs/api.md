@@ -485,7 +485,8 @@ storage?}`: `memory` is `{given, used, total}` in bytes (given is what
 servers that run may use, used what the nodes use), `cpu` is `{used, total}`
 in thousandths of a core, and `storage` is `{used, servers, snapshots,
 total?}` in bytes (servers' storage plus snapshots; `total` is the nodes'
-disks, left out where a node does not say). `available` is `false`, with
+disks, left out where a node does not say). Nodes that are down are left
+out. `available` is `false`, with
 nothing else, where the cluster has no metrics API. Worked out again once
 per usage sample, every 30 seconds.
 

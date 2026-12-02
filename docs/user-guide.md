@@ -811,8 +811,9 @@ given to servers that run, out of what the nodes have (point at it to see
 what is in use); **CPU** in use; and **Storage**, servers' disks plus
 snapshots, out of the nodes' disks (a figure alone where that size is not
 known). A bar turns amber from 80% and red from 95%. For the panel's
-administrator, each opens the Nodes page. The bars are not shown where the
-cluster does not report use, nor on a phone.
+administrator, each opens the Nodes page. A node that is down is left out.
+The bars are not shown where the cluster does not report use, nor on a
+phone.
 
 ## Instance settings
 
