@@ -593,6 +593,14 @@ argument by its name only, not what it takes. Until the game's own list is
 ready, or where there is none (versions before 1.13), a running server's
 list is all from its help, the game's commands included.
 
+Where a command takes any player, not only one who is on
+(`whitelist add`/`remove`, `op`, `deop`, `ban`, `pardon`), the players on
+now come first, then everyone the organization knows; `whitelist remove`,
+`deop` and `pardon` start with who is on that list. A name nobody knows is
+checked with Mojang when you stop typing, as in the
+[forms](#typing-a-players-name). Commands for players in the world (`tp`,
+`give` and the like) offer only the players on.
+
 ![Completing a command at the console](images/console-completion.png)
 The **Log** menu opens earlier runs and crash reports, with search,
 **First error**, and **Download**.

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "./panel";
 
 // Completing commands at the console, from the game's command tree for the
@@ -120,6 +121,36 @@ test("the argument expected is shown, with what it takes", async ({ page }) => {
   await box.pressSequentially("say hello");
   await expect(hints(page).getByText("<message>", { exact: true })).toBeVisible();
   await expect(options(page)).toHaveCount(0);
+});
+
+test("any player the organization knows is offered where any player goes, and a name nobody knows is checked", async ({ page, api }) => {
+  // A player only a saved list has: the stand-in for Mojang has every player_ name.
+  const known = `player_${randomUUID().slice(0, 8)}`;
+  await api("owner").post("/orgs/friends/player-lists", { name: `Console ${known}`, names: [known] });
+  const box = await openConsole(page);
+  await box.pressSequentially("whitelist add ");
+  // Who is on first.
+  await expect(options(page).nth(0)).toHaveText("Steve");
+  await expect(options(page).nth(1)).toHaveText("Alex");
+  await expect(options(page).filter({ hasText: known })).toHaveCount(1);
+  await box.pressSequentially(known.slice(0, 10));
+  await expect(options(page)).toHaveText([known]);
+  await box.press("Tab");
+  await expect(box).toHaveValue(`whitelist add ${known} `);
+  // Players in the world are only those on.
+  for (const command of ["tp ", "give "]) {
+    await box.fill("");
+    await box.pressSequentially(`${command}${known.slice(0, 10)}`);
+    await expect(options(page)).toHaveCount(0);
+  }
+  // A name nobody knows is checked once typing pauses.
+  await box.fill("");
+  await box.pressSequentially("ban Herobrine");
+  await expect(page.getByRole("status").filter({ hasText: "No such player" })).toBeVisible();
+  const stranger = `player_${randomUUID().slice(0, 8)}`;
+  await box.fill("");
+  await box.pressSequentially(`op ${stranger}`);
+  await expect(options(page)).toHaveText([stranger]);
 });
 
 test("all of it works from the keyboard alone", async ({ page }) => {

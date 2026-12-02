@@ -2,7 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cx } from "../../components/ui";
 import { api, type Server, serverPath } from "../../lib/api";
-import { askAgainIn, type CommandNode, complete, type Edit, type EditKind, emptyUndo, ghostOf, insert, record, redo, undo } from "../../lib/completion";
+import { useNameCheck } from "../../components/PlayerNames";
+import { askAgainIn, type CommandNode, complete, type Edit, type EditKind, emptyUndo, ghostOf, insert, type Players, record, redo, undo } from "../../lib/completion";
+import { javaName } from "../../lib/playernames";
 
 /**
  * The game's command tree for the version a server runs, with the commands
@@ -52,8 +54,10 @@ interface Props {
   /** The command run before (-1, older) or after (+1, newer) the one shown, or null if there is none. */
   onHistory: (step: 1 | -1) => string | null;
   tree: CommandNode | undefined;
-  /** Who is on, offered where a player goes. */
-  players: string[];
+  /** The organization, for checking a player's name nobody knows. */
+  org: string;
+  /** Who is on, offered where a player goes, and who else is known, where any player goes. */
+  players: Players;
   disabled: boolean;
   placeholder: string;
 }
@@ -65,7 +69,7 @@ interface Props {
  * The one chosen shows faded after the cursor; Tab or a click puts it in,
  * and undo takes it out again.
  */
-export function CommandInput({ value, onChange, onHistory, tree, players, disabled, placeholder }: Props) {
+export function CommandInput({ value, onChange, onHistory, tree, org, players, disabled, placeholder }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const listId = useId();
   const [cursor, setCursor] = useState(value.length);
@@ -99,8 +103,13 @@ export function CommandInput({ value, onChange, onHistory, tree, players, disabl
   });
 
   const c = useMemo(() => (tree && value ? complete(tree, value, cursor, players) : null), [tree, value, cursor, players]);
-  const suggestions = c?.suggestions ?? [];
-  const shown = open && !!c && (suggestions.length > 0 || c.hints.length > 0);
+  // A player's name nobody knows, where any player goes: checked once typing pauses.
+  const word = c?.word ?? "";
+  const unknown = !!c?.profile && javaName.test(word) && c.suggestions.length === 0;
+  const check = useNameCheck(org, word, open && unknown);
+  const suggestions = useMemo(() => [...(c?.suggestions ?? []), ...(check.found ? [check.found.name] : [])], [c, check.found]);
+  const note = open && unknown ? check.note : null;
+  const shown = open && !!c && (suggestions.length > 0 || c.hints.length > 0 || !!note);
   // A new list starts at its first.
   const listKey = c ? `${c.start}:${suggestions.join(" ")}` : "";
   const [shownKey, setShownKey] = useState(listKey);
@@ -233,6 +242,11 @@ export function CommandInput({ value, onChange, onHistory, tree, players, disabl
                 </span>
               ))}
             </div>
+          )}
+          {note && (
+            <p role="status" className={cx("border-t border-line px-2.5 py-1.5 font-sans", note === "No such player" ? "text-danger" : "text-muted")}>
+              {note}
+            </p>
           )}
         </div>
       )}

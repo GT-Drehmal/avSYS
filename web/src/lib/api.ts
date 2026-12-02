@@ -860,6 +860,8 @@ export interface KnownPlayer {
   name: string;
   uuid?: string;
   bedrock?: boolean;
+  /** Which of one server's lists they are on, where a server was asked about. */
+  lists?: ("whitelist" | "ops" | "banned")[];
 }
 
 /** A player on one of a server's lists in game. */

@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net/http"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -31,6 +32,17 @@ type knownPlayer struct {
 	Name    string `json:"name"`
 	UUID    string `json:"uuid,omitempty"`
 	Bedrock bool   `json:"bedrock,omitempty"`
+	// Lists are those of one server's lists they are on, where one was
+	// asked about: "whitelist", "ops" and "banned".
+	Lists []string `json:"lists,omitempty"`
+}
+
+// serverLists are the lists of players a server's game keeps that the
+// console offers names from, by what the API calls each, and their files.
+var serverLists = []struct{ key, file string }{
+	{"whitelist", "whitelist.json"},
+	{"ops", "ops.json"},
+	{"banned", "banned-players.json"},
 }
 
 const (
@@ -261,7 +273,13 @@ func (s *Server) knownPlayers(ctx context.Context, a *access) ([]knownPlayer, er
 }
 
 func (s *Server) listKnownPlayers(w http.ResponseWriter, r *http.Request, u *store.User) error {
-	a, err := s.org(r, u, store.RoleViewer)
+	server := r.URL.Query().Get("server")
+	min := store.RoleViewer
+	if server != "" {
+		// For the console, which operators have.
+		min = store.RoleOperator
+	}
+	a, err := s.org(r, u, min)
 	if err != nil {
 		return err
 	}
@@ -269,8 +287,77 @@ func (s *Server) listKnownPlayers(w http.ResponseWriter, r *http.Request, u *sto
 	if err != nil {
 		return err
 	}
+	if server != "" {
+		mc := &avsysv1.MinecraftServer{}
+		if err := s.Client.Get(r.Context(), client.ObjectKey{Namespace: a.Namespace, Name: server}, mc); err != nil {
+			return err
+		}
+		players = withLists(players, s.readServerLists(r.Context(), mc))
+	}
 	writeJSON(w, http.StatusOK, players)
 	return nil
+}
+
+// readServerLists reads who is on each of a server's lists from its files,
+// which the game writes at each change: what cannot be read now is left
+// out. A workspace whose pod is not up is not waited for.
+func (s *Server) readServerLists(ctx context.Context, mc *avsysv1.MinecraftServer) map[string][]listedPlayer {
+	ctx, cancel := context.WithTimeout(ctx, joinedWait)
+	defer cancel()
+	done := make(chan map[string][]listedPlayer, 1)
+	go func() {
+		out := map[string][]listedPlayer{}
+		defer func() { done <- out }()
+		sc, err := s.workspaces.getNow(ctx, mc.Namespace, mc.Name)
+		if err != nil {
+			return
+		}
+		for _, l := range serverLists {
+			if players, err := listFile(sc, path.Join(dataRoot, l.file)); err == nil {
+				out[l.key] = players
+			}
+		}
+	}()
+	// Reading a file there cannot be called off: it is not waited for past ctx.
+	select {
+	case out := <-done:
+		return out
+	case <-ctx.Done():
+		return nil
+	}
+}
+
+// withLists marks the players on each of a server's lists, by UUID or
+// name, adding those on one who are not known otherwise.
+func withLists(players []knownPlayer, lists map[string][]listedPlayer) []knownPlayer {
+	for _, l := range serverLists {
+		for _, lp := range lists[l.key] {
+			p, ok := knownListed(lp)
+			if !ok {
+				// A list can have a name with no UUID, as the game's whitelist
+				// of an offline server does: known by name.
+				if !minecraftNamePattern.MatchString(lp.Name) {
+					continue
+				}
+				p = knownPlayer{Name: lp.Name}
+			}
+			i := slices.IndexFunc(players, func(k knownPlayer) bool {
+				if b := bareUUID(p.UUID); b != "" && bareUUID(k.UUID) == b {
+					return true
+				}
+				return k.Bedrock == p.Bedrock && strings.EqualFold(k.Name, p.Name)
+			})
+			if i < 0 {
+				players = append(players, p)
+				i = len(players) - 1
+			}
+			if !slices.Contains(players[i].Lists, l.key) {
+				players[i].Lists = append(players[i].Lists, l.key)
+			}
+		}
+	}
+	sort.SliceStable(players, func(i, j int) bool { return strings.ToLower(players[i].Name) < strings.ToLower(players[j].Name) })
+	return players
 }
 
 // checkPlayerName says who has a Java name: a player the organization
