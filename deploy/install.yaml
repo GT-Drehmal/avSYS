@@ -118,6 +118,12 @@ rules:
   - apiGroups: ["metrics.k8s.io"]
     resources: ["pods", "nodes"]
     verbs: ["get", "list"]
+  # How full each node's disk is, for the Storage bar: the kubelet's stats
+  # summary, read through the API server's proxy to it. Get only; without
+  # it, the Storage bar is not shown and everything else works.
+  - apiGroups: [""]
+    resources: ["nodes/proxy"]
+    verbs: ["get"]
   # Setting a node's speed score, and whether it takes new servers, from
   # the Nodes page. Only labels are changed.
   - apiGroups: [""]

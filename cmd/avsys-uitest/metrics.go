@@ -125,6 +125,47 @@ func (m *metricsStandIn) Nodes(context.Context) ([]byte, error) {
 	}{nodes})
 }
 
+// NodeStats answers as a node's kubelet would: how full its disk is, the
+// images on the same disk. pc's 1 TiB holds about 400 GiB, and pi5's 128 GiB
+// about 30, growing a little and shrinking as a disk does.
+func (m *metricsStandIn) NodeStats(_ context.Context, node string) ([]byte, error) {
+	if !m.on {
+		return nil, apierrors.NewNotFound(schema.GroupResource{Resource: "nodes"}, node)
+	}
+	at := m.now()
+	gib := float64(1 << 30)
+	var capacity, used float64
+	switch node {
+	case "pc":
+		capacity, used = 1024*gib, (400+8*wave(at, 90*time.Minute, 0))*gib
+	case "pi5":
+		capacity, used = 128*gib, (30+2*wave(at, 70*time.Minute, 0.3))*gib
+	default:
+		return nil, apierrors.NewNotFound(schema.GroupResource{Resource: "nodes"}, node)
+	}
+	type fs struct {
+		Available int64 `json:"availableBytes"`
+		Capacity  int64 `json:"capacityBytes"`
+		Used      int64 `json:"usedBytes"`
+	}
+	disk := fs{Available: int64(capacity - used), Capacity: int64(capacity), Used: int64(used)}
+	images := disk
+	images.Used = int64(6 * gib)
+	var sum struct {
+		Node struct {
+			NodeName string `json:"nodeName"`
+			Fs       fs     `json:"fs"`
+			Runtime  struct {
+				ImageFs fs `json:"imageFs"`
+			} `json:"runtime"`
+		} `json:"node"`
+		Pods []struct{} `json:"pods"`
+	}
+	sum.Node.NodeName, sum.Node.Fs, sum.Node.Runtime.ImageFs = node, disk, images
+	sum.Pods = []struct{}{}
+	return json.Marshal(sum)
+}
+
 // seedNodes makes the nodes the stand-in answers for, and puts the first
 // organization's servers on the faster.
 func seedNodes(ctx context.Context, cluster client.Client) error {

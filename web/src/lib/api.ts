@@ -1106,8 +1106,11 @@ export interface UsageSummary {
   memory?: { given: number; used: number; total: number };
   /** In thousandths of a core. */
   cpu?: { used: number; total: number };
-  /** In bytes: servers' storage and snapshots, and the nodes' disks where every node says. */
-  storage?: { used: number; servers: number; snapshots: number; total?: number };
+  /**
+   * In bytes: servers' storage and snapshots (used is the two together), and
+   * what the nodes' disks hold of everything and how large they are, where every node says.
+   */
+  storage?: { used: number; servers: number; snapshots: number; disk?: number; total?: number };
 }
 
 /** The panel itself, and a newer release than the one running: for its administrator. */

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,36 +21,39 @@ import (
 	avsysv1 "github.com/GT-Drehmal/avSYS/api/v1alpha1"
 )
 
-// The usage bars: the whole cluster's memory given to servers that run, CPU
-// in use and storage, the same for everyone signed in, with no server or
+// The usage bars: what the whole cluster's nodes really use of memory, CPU
+// and disk, with memory given to servers that run and servers' storage and
+// snapshots beside, the same for everyone signed in, with no server or
 // organization named. Worked out once per sample of what nodes use, and not
-// said at all where the cluster does not say what its nodes use.
+// said at all where the cluster does not say what its nodes use; storage's
+// disk alone is left out where a node's kubelet does not say how full it is.
 func TestUsageSummary(t *testing.T) {
 	p := newPanel(t)
 	ctx := context.Background()
 	gi := int64(1 << 30)
 
-	// Two nodes, with disks of 1000 and 200 GiB.
-	addNode := func(name, memory, cores, disk string) {
+	// Two nodes. Their ephemeral storage is not what is counted: what their
+	// kubelets say is.
+	addNode := func(name, memory, cores string) {
 		t.Helper()
 		n := &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: name}, Status: corev1.NodeStatus{
 			Allocatable: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse(memory), corev1.ResourceCPU: resource.MustParse(cores)},
-			Capacity:    corev1.ResourceList{},
+			Capacity:    corev1.ResourceList{corev1.ResourceEphemeralStorage: resource.MustParse("5Ti")},
 		}}
-		if disk != "" {
-			n.Status.Capacity[corev1.ResourceEphemeralStorage] = resource.MustParse(disk)
-		}
 		if err := p.srv.Client.Create(ctx, n); err != nil {
 			t.Fatal(err)
 		}
 	}
-	addNode("pc", "32Gi", "16", "1000Gi")
-	addNode("pi", "8Gi", "4", "200Gi")
+	addNode("pc", "32Gi", "16")
+	addNode("pi", "8Gi", "4")
 	metrics := &metricsStandIn{
 		pods:  `{"items":[]}`,
 		nodes: `{"items":[{"metadata":{"name":"pc"},"usage":{"cpu":"2","memory":"6Gi"}},{"metadata":{"name":"pi"},"usage":{"cpu":"100m","memory":"1Gi"}}]}`,
 	}
 	p.srv.Metrics = metrics
+	// pc's 1000 GiB disk holds 300, its images on it too; pi's 200 holds 50.
+	metrics.setStats("pc", kubeletStats(300, 1000, 300, 1000))
+	metrics.setStats("pi", kubeletStats(50, 200, 0, 0))
 
 	// Snapshots: 100 MiB of alpha's and 200 MiB of beta's.
 	dir := t.TempDir()
@@ -139,8 +143,8 @@ esac
 		t.Errorf("cpu %+v; want 2100 of 20000", c)
 	}
 	mib := int64(1 << 20)
-	if s := *got.Storage; s.Servers != 36*gi || s.Snapshots != 300*mib || s.Used != 36*gi+300*mib || s.Total != 1200*gi {
-		t.Errorf("storage %+v; want 36 GiB of servers and 300 MiB of snapshots of 1200 GiB", s)
+	if s := *got.Storage; s.Servers != 36*gi || s.Snapshots != 300*mib || s.Used != 36*gi+300*mib || s.Disk == nil || *s.Disk != 350*gi || s.Total != 1200*gi {
+		t.Errorf("storage %+v; want 350 GiB in use of 1200 GiB, of which 36 GiB of servers and 300 MiB of snapshots", s)
 	}
 
 	// The same for everyone signed in, whatever organization they are in or
@@ -166,12 +170,41 @@ esac
 		t.Errorf("after the next sample, %d given; want 13 GiB", again.Memory.Given)
 	}
 
-	// A node that does not say how large its disk is: storage has no total.
-	addNode("nas", "4Gi", "2", "")
+	// A node whose kubelet does not say how full its disk is: storage has
+	// no disk or total, and the rest is said all the same.
+	addNode("nas", "4Gi", "2")
 	metrics.nodes = `{"items":[{"metadata":{"name":"pc"},"usage":{"cpu":"2","memory":"6Gi"}},{"metadata":{"name":"pi"},"usage":{"cpu":"100m","memory":"1Gi"}},{"metadata":{"name":"nas"},"usage":{"cpu":"0","memory":"0"}}]}`
 	p.srv.SampleUsage(ctx, at.Add(2*usageEvery))
-	if body, got := ask("viewer"); got.Storage == nil || got.Storage.Total != 0 || strings.Contains(body, `"total":0`) || got.Memory.Total != 44*gi {
-		t.Errorf("with a node of unknown disk: %s", body)
+	noDisk := func(why string) {
+		t.Helper()
+		body, got := ask("viewer")
+		if !got.Available || got.Storage == nil || got.Storage.Disk != nil || got.Storage.Total != 0 || strings.Contains(body, `"disk"`) || strings.Contains(body, `"total":0`) ||
+			got.Storage.Servers != 36*gi || got.Memory.Total != 44*gi || got.CPU.Total != 22000 {
+			t.Errorf("%s: %s", why, body)
+		}
+	}
+	noDisk("with a node of unknown disk")
+	// One that does not answer at all: given up on, and the sample does not
+	// wait long for it.
+	defer func(wait time.Duration) { nodeStatsWait = wait }(nodeStatsWait)
+	nodeStatsWait = 100 * time.Millisecond
+	metrics.mu.Lock()
+	metrics.hang = map[string]bool{"nas": true}
+	metrics.mu.Unlock()
+	started := time.Now()
+	p.srv.SampleUsage(ctx, at.Add(2*usageEvery+usageEvery/2))
+	if took := time.Since(started); took > 2*time.Second {
+		t.Errorf("a sample waited %v for a kubelet that does not answer", took)
+	}
+	noDisk("with a kubelet that does not answer")
+	metrics.mu.Lock()
+	metrics.hang = nil
+	metrics.mu.Unlock()
+	// It says what it holds: counted.
+	metrics.setStats("nas", kubeletStats(10, 100, 0, 0))
+	p.srv.SampleUsage(ctx, at.Add(2*usageEvery+3*usageEvery/4))
+	if body, got := ask("viewer"); got.Storage == nil || got.Storage.Disk == nil || *got.Storage.Disk != 360*gi || got.Storage.Total != 1300*gi {
+		t.Errorf("with every kubelet answering: %s", body)
 	}
 
 	// One node the metrics API does not answer for: nothing, rather than part.
@@ -192,8 +225,15 @@ esac
 	}
 	metrics.nodes = `{"items":[{"metadata":{"name":"pc"},"usage":{"cpu":"2","memory":"6Gi"}},{"metadata":{"name":"pi"},"usage":{"cpu":"100m","memory":"1Gi"}},{"metadata":{"name":"nas"},"usage":{"cpu":"0","memory":"0"}}]}`
 	p.srv.SampleUsage(ctx, at.Add(3*usageEvery+usageEvery/4))
-	if body, got := ask("viewer"); !got.Available || got.Memory.Total != 44*gi || got.CPU.Total != 22000 {
+	if body, got := ask("viewer"); !got.Available || got.Memory.Total != 44*gi || got.CPU.Total != 22000 ||
+		got.Storage.Disk == nil || *got.Storage.Disk != 360*gi || got.Storage.Total != 1300*gi {
 		t.Errorf("with a node that is down: %s", body)
+	}
+	metrics.mu.Lock()
+	asked := metrics.asked["pi5"]
+	metrics.mu.Unlock()
+	if asked != 0 {
+		t.Errorf("the kubelet of a node that is down was asked %d times", asked)
 	}
 
 	// The metrics API fails for a while, but not as one that is not there:
@@ -230,7 +270,7 @@ esac
 		t.Fatal(err)
 	}
 	p.srv.SampleUsage(ctx, at.Add(5*usageEvery))
-	started := time.Now()
+	started = time.Now()
 	if _, got := ask("viewer"); got.Storage.Snapshots != 300*mib || time.Since(started) > 900*time.Millisecond {
 		t.Errorf("while measuring took long: %d bytes of snapshots after %v; want the last measure at once", got.Storage.Snapshots, time.Since(started))
 	}
@@ -261,5 +301,43 @@ esac
 	p.srv.SampleUsage(ctx, at.Add(6*usageEvery))
 	if body, got := ask("viewer"); got.Available || strings.TrimSpace(body) != `{"available":false}` {
 		t.Errorf("without a metrics API: %s", body)
+	}
+}
+
+// kubeletStats is a kubelet's summary of a node whose disk holds used of
+// capacity GiB, with its images on a disk of their own holding imgUsed of
+// imgCapacity, or on the same disk where imgCapacity is 0.
+func kubeletStats(used, capacity, imgUsed, imgCapacity int64) string {
+	gi := int64(1 << 30)
+	fs := func(used, capacity, images int64) string {
+		return fmt.Sprintf(`{"time":"2026-11-01T12:00:00Z","availableBytes":%d,"capacityBytes":%d,"usedBytes":%d,"inodesFree":1,"inodes":2,"inodesUsed":1}`, (capacity-used)*gi, capacity*gi, images*gi)
+	}
+	img := fs(used, capacity, 6)
+	if imgCapacity > 0 {
+		img = fs(imgUsed, imgCapacity, 6)
+	}
+	return fmt.Sprintf(`{"node":{"nodeName":"n","fs":%s,"runtime":{"imageFs":%s,"containerFs":%s}},"pods":[{"podRef":{"name":"p"}}]}`,
+		fs(used, capacity, used), img, img)
+}
+
+// A kubelet's summary: the disk pods' files are on, and the images' where
+// that is a disk of its own, counting what is not left there.
+func TestDiskOf(t *testing.T) {
+	gi := int64(1 << 30)
+	for _, c := range []struct {
+		name, raw   string
+		used, total int64
+		ok          bool
+	}{
+		{"images on the same disk", kubeletStats(300, 1000, 0, 0), 300 * gi, 1000 * gi, true},
+		{"images on a disk of their own", kubeletStats(300, 1000, 40, 100), 340 * gi, 1100 * gi, true},
+		{"no disk said", `{"node":{"nodeName":"n"}}`, 0, 0, false},
+		{"no runtime said", `{"node":{"fs":{"capacityBytes":100,"usedBytes":10}}}`, 10, 100, true},
+		{"not a summary", `<html>`, 0, 0, false},
+	} {
+		got, ok := diskOf([]byte(c.raw))
+		if ok != c.ok || got.Used != c.used || got.Capacity != c.total {
+			t.Errorf("%s: %+v %v; want %d of %d, %v", c.name, got, ok, c.used, c.total, c.ok)
+		}
 	}
 }

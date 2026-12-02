@@ -55,6 +55,11 @@ type usage struct {
 	checked   time.Time
 	// nodes is what each node was last using in all, by name.
 	nodes map[string]nodeInUse
+	// disks is what each node's disks last held, by name: of the nodes
+	// that answered. disksFailing names those that did not, for saying so
+	// only when that changes.
+	disks        map[string]nodeDisk
+	disksFailing string
 	// noted counts the times nodes was set, known or not: what is worked
 	// out from it is worked out again when it changes.
 	noted uint64
@@ -118,6 +123,32 @@ func (u *usage) setNodes(nodes map[string]nodeInUse) {
 	defer u.mu.Unlock()
 	u.nodes = nodes
 	u.noted++
+}
+
+// setDisks sets what nodes' disks hold. It is set before what nodes use,
+// which is what has the bars worked out again.
+func (u *usage) setDisks(disks map[string]nodeDisk) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.disks = disks
+}
+
+// disk returns what a node's disks last held, if that is known.
+func (u *usage) disk(name string) (nodeDisk, bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	d, ok := u.disks[name]
+	return d, ok
+}
+
+// noteDisksFailing notes which nodes' disks could not be read, and says
+// whether that changed.
+func (u *usage) noteDisksFailing(names string) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	changed := names != u.disksFailing
+	u.disksFailing = names
+	return changed
 }
 
 // nodesNoted is how many times what nodes use has been set, from 1.
@@ -220,10 +251,12 @@ type podMetrics struct {
 // Metrics is where the panel reads what its pods and the cluster's nodes are
 // using: the metrics API's list of each, as the API answers it. Where the
 // cluster has no metrics API, the error is the API's own: not found, or
-// forbidden.
+// forbidden. NodeStats is one node's kubelet's summary, which says what its
+// disks hold.
 type Metrics interface {
 	Pods(ctx context.Context) ([]byte, error)
 	Nodes(ctx context.Context) ([]byte, error)
+	NodeStats(ctx context.Context, node string) ([]byte, error)
 }
 
 // kubeMetrics asks the cluster's metrics API.
@@ -236,6 +269,10 @@ func (m kubeMetrics) Pods(ctx context.Context) ([]byte, error) {
 
 func (m kubeMetrics) Nodes(ctx context.Context) ([]byte, error) {
 	return m.rest.Get().AbsPath("/apis/metrics.k8s.io/v1beta1/nodes").Do(ctx).Raw()
+}
+
+func (m kubeMetrics) NodeStats(ctx context.Context, node string) ([]byte, error) {
+	return m.rest.Get().AbsPath("/api/v1/nodes", node, "proxy/stats/summary").Do(ctx).Raw()
 }
 
 // metrics is where use is read from: nil where nothing can say.
@@ -299,10 +336,14 @@ func (s *Server) SampleUsage(ctx context.Context, now time.Time) {
 		return
 	}
 	s.usage.setAvailable(true, now)
+	// Nodes' disks are asked about while the metrics API is.
+	disks := make(chan map[string]nodeDisk, 1)
+	go func() { disks <- s.nodeDisks(ctx, s.metrics()) }()
 	nodes, err := s.nodeMetrics(ctx)
 	if err != nil {
 		s.Log.Warn("could not read what nodes are using", "error", err)
 	}
+	s.usage.setDisks(<-disks)
 	s.usage.setNodes(nodes)
 	s.usage.noteNodes(nodes, now)
 }

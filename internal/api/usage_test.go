@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
@@ -132,10 +133,50 @@ func sampleString(s usageSample) string {
 }
 
 // metricsStandIn answers as a metrics API would: with what pods and nodes
-// use, or with err, as a cluster without one does.
+// use, or with err, as a cluster without one does. stats is each node's
+// kubelet's summary, by name: one not in it is not found, and one in hang
+// does not answer until it is given up on. asked counts the times each was
+// asked.
 type metricsStandIn struct {
 	pods, nodes string
 	err         error
+	mu          sync.Mutex
+	stats       map[string]string
+	hang        map[string]bool
+	asked       map[string]int
+}
+
+func (m *metricsStandIn) NodeStats(ctx context.Context, node string) ([]byte, error) {
+	m.mu.Lock()
+	if m.asked == nil {
+		m.asked = map[string]int{}
+	}
+	m.asked[node]++
+	raw, ok := m.stats[node]
+	hang := m.hang[node]
+	m.mu.Unlock()
+	if hang {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	if !ok {
+		return nil, apierrors.NewNotFound(schema.GroupResource{Resource: "nodes"}, node)
+	}
+	return []byte(raw), nil
+}
+
+// setStats sets what a node's kubelet says: "" for one that does not answer.
+func (m *metricsStandIn) setStats(node, raw string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.stats == nil {
+		m.stats = map[string]string{}
+	}
+	if raw == "" {
+		delete(m.stats, node)
+	} else {
+		m.stats[node] = raw
+	}
 }
 
 func (m *metricsStandIn) Pods(context.Context) ([]byte, error) {

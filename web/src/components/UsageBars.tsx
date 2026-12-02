@@ -70,9 +70,11 @@ function Bar({ label, text, share, title, to }: BarProps) {
 }
 
 /**
- * How much of the cluster is taken, at the foot of the sidebar: memory given
- * to servers that run, CPU in use, and storage. Not shown where the cluster
- * does not say, nor on a phone, where the sidebar is a bar along the top.
+ * How much of the cluster is taken, at the foot of the sidebar: what the
+ * nodes use of memory, CPU and disk, with avSYS's own share in each title.
+ * Not shown where the cluster does not say, nor on a phone, where the
+ * sidebar is a bar along the top. Storage alone is left out where the nodes'
+ * disks are not known.
  */
 export function UsageBars({ admin }: { admin: boolean }) {
   const summary = useQuery({
@@ -83,7 +85,7 @@ export function UsageBars({ admin }: { admin: boolean }) {
     retry: false,
   });
   const u = summary.data;
-  if (!u?.available || !u.memory || !u.cpu || !u.storage) return null;
+  if (!u?.available || !u.memory || !u.cpu) return null;
   const { memory, cpu, storage } = u;
   const to = admin ? "/nodes" : undefined;
   const share = (used: number, total?: number) => (total ? used / total : undefined);
@@ -92,9 +94,9 @@ export function UsageBars({ admin }: { admin: boolean }) {
     <section aria-label="Cluster usage" className="hidden flex-col gap-0.5 md:order-first md:mb-1 md:flex">
       <Bar
         label="Memory"
-        text={sizes(memory.given, memory.total)}
-        share={share(memory.given, memory.total)}
-        title={`Given to servers: ${size(memory.given)}. In use: ${size(memory.used)}. In all: ${size(memory.total)}.`}
+        text={sizes(memory.used, memory.total)}
+        share={share(memory.used, memory.total)}
+        title={`In use: ${size(memory.used)} of ${size(memory.total)}. Given to servers: ${size(memory.given)}.`}
         to={to}
       />
       <Bar
@@ -104,13 +106,15 @@ export function UsageBars({ admin }: { admin: boolean }) {
         title={`In use: ${figure(cpu.used / 1000)} of ${cores(cpu.total)} cores.`}
         to={to}
       />
-      <Bar
-        label="Storage"
-        text={storage.total ? sizes(storage.used, storage.total) : size(storage.used)}
-        share={share(storage.used, storage.total)}
-        title={`Servers: ${size(storage.servers)}. Snapshots: ${size(storage.snapshots)}.${storage.total ? ` In all: ${size(storage.total)}.` : ""}`}
-        to={to}
-      />
+      {storage?.disk !== undefined && storage.total ? (
+        <Bar
+          label="Storage"
+          text={sizes(storage.disk, storage.total)}
+          share={share(storage.disk, storage.total)}
+          title={`In use: ${size(storage.disk)} of ${size(storage.total)}. Servers: ${size(storage.servers)}. Snapshots: ${size(storage.snapshots)}.`}
+          to={to}
+        />
+      ) : null}
     </section>
   );
 }

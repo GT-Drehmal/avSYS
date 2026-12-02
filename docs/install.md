@@ -27,8 +27,9 @@ something is wrong. For what the panel does once it runs, see the
   ServiceLB, MetalLB, a cloud's), or node ports, or one node's own ports.
   See [Reaching the panel](#reaching-the-panel-ssh-and-the-router).
 - Optionally, the [metrics API](https://github.com/kubernetes-sigs/metrics-server)
-  (k3s has it), for the memory and CPU graphs on server pages and the Nodes
-  page. Without it the graphs are empty and everything else works.
+  (k3s has it), for the memory and CPU graphs on server pages, the Nodes
+  page and the usage bars. Without it the graphs are empty and everything
+  else works.
 - Optionally, a domain whose wildcard record you can point at the router,
   so new servers get an address of their own without anyone touching DNS.
 
@@ -523,6 +524,22 @@ score still host, after every node that has one. A server reserves its
 whole memory limit while it runs, and frees it while stopped or asleep. A
 server with a `nodeSelector` of its own is left to the scheduler.
 
+### How full the disks are
+
+The Storage bar at the foot of the sidebar shows what the nodes' disks
+hold. The metrics API does not say, so every 30 seconds the panel asks each
+node's kubelet for its stats summary
+(`/api/v1/nodes/<node>/proxy/stats/summary`), which needs `get` on
+`nodes/proxy` in the panel's ClusterRole. The role grants `get` alone, and
+the panel reads nothing but the stats summary. The permission is broader
+than that all the same: it reaches the kubelet's whole API, and with some
+kubelets a `get` there is enough to run commands in pods on the node. The
+panel can already make pods in any namespace, so it adds little to what it
+may do; a cluster that would rather not grant it can remove the rule, and
+then the Storage bar is not shown and nothing else changes. The disk counted is the
+kubelet's own (`/var/lib/kubelet`), and the images' where that is a separate
+disk; volumes a storage class keeps on yet another disk are not.
+
 ## Updating
 
 ### With Helm
@@ -800,3 +817,8 @@ database. The panel made a new host key. Remove the old one from
 `~/.ssh/known_hosts`.
 
 **A server's graphs are empty.** The cluster has no metrics API.
+
+**The Storage bar is missing** while Memory and CPU show. A node's kubelet
+did not say how full its disk is: the panel's log names the node. A
+`forbidden` error means the panel's ClusterRole lacks `get` on
+`nodes/proxy` (see [How full the disks are](#how-full-the-disks-are)).

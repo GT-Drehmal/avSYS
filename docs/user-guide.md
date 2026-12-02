@@ -816,14 +816,14 @@ memory, servers and players.
   unless someone picks it.
 
 **Usage bars.** At the foot of the sidebar, above **Help**, three bars show
-how much of the whole cluster is taken, the same for everyone: **Memory**
-given to servers that run, out of what the nodes have (point at it to see
-what is in use); **CPU** in use; and **Storage**, servers' disks plus
-snapshots, out of the nodes' disks (a figure alone where that size is not
-known). A bar turns amber from 80% and red from 95%. For the panel's
-administrator, each opens the Nodes page. A node that is down is left out.
-The bars are not shown where the cluster does not report use, nor on a
-phone.
+how much of the whole cluster is in use, by anything, the same for everyone:
+**Memory**, **CPU** and **Storage**, each out of what the nodes have. Point
+at a bar to see avSYS's own share: the memory given to servers that run, and
+the storage of servers and snapshots. A bar turns amber from 80% and red
+from 95%. For the panel's administrator, each opens the Nodes page. A node
+that is down is left out. The bars are not shown where the cluster does not
+report use, nor on a phone; Storage alone is not shown where a node does not
+say how full its disk is.
 
 ## Instance settings
 

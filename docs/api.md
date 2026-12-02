@@ -482,11 +482,13 @@ How much of the whole cluster is taken, for the bars at the foot of the
 sidebar. **Anyone signed in**, with the same figures for everyone: totals
 only, no servers or organizations. Returns `{available, memory?, cpu?,
 storage?}`: `memory` is `{given, used, total}` in bytes (given is what
-servers that run may use, used what the nodes use), `cpu` is `{used, total}`
-in thousandths of a core, and `storage` is `{used, servers, snapshots,
-total?}` in bytes (servers' storage plus snapshots; `total` is the nodes'
-disks, left out where a node does not say). Nodes that are down are left
-out. `available` is `false`, with
+servers that run may use, used what the nodes use of everything, total what
+they have for pods), `cpu` is `{used, total}` in thousandths of a core, and
+`storage` is `{used, servers, snapshots, disk?, total?}` in bytes (`used` is
+servers' storage plus snapshots; `disk` is what the nodes' disks hold of
+everything and `total` how large they are, from each node's kubelet, both
+left out where a node does not say). The bars show `memory.used`,
+`cpu.used` and `storage.disk`. Nodes that are down are left out. `available` is `false`, with
 nothing else, where the cluster has no metrics API. Worked out again once
 per usage sample, every 30 seconds.
 
