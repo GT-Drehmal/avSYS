@@ -207,6 +207,8 @@ type Server struct {
 	bench nodeBench
 	// usage is what each running server's game has been using lately.
 	usage usage
+	// summary is the last answer of how much of the cluster is taken.
+	summary summaryCache
 	// ticks is how each server's game is asked how fast it ticks.
 	ticks ticker
 	// lines are the RCON connections kept open to games, closed as they stop.
@@ -457,6 +459,7 @@ func (s *Server) Handler() http.Handler {
 	api("GET /me", s.authed(s.getMe))
 	api("GET /nodes", s.authed(s.listNodes))
 	api("GET /nodes/usage", s.authed(s.getNodesUsage))
+	api("GET /usage", s.authed(s.getUsageSummary))
 	api("PATCH /nodes/{node}", s.authed(s.setNode))
 	api("POST /nodes/measure", s.authed(s.measureNodes))
 	api("GET /panel", s.authed(s.getPanel))

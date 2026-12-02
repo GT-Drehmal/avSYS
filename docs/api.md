@@ -476,6 +476,19 @@ where `update` is a newer release: `{version, notes, command?, manifest?}`.
 Recent memory and CPU of each node. **Instance admin.** Returns
 `{available, every, nodes: {<node>: [samples]}}`.
 
+### `GET /usage`
+
+How much of the whole cluster is taken, for the bars at the foot of the
+sidebar. **Anyone signed in**, with the same figures for everyone: totals
+only, no servers or organizations. Returns `{available, memory?, cpu?,
+storage?}`: `memory` is `{given, used, total}` in bytes (given is what
+servers that run may use, used what the nodes use), `cpu` is `{used, total}`
+in thousandths of a core, and `storage` is `{used, servers, snapshots,
+total?}` in bytes (servers' storage plus snapshots; `total` is the nodes'
+disks, left out where a node does not say). `available` is `false`, with
+nothing else, where the cluster has no metrics API. Worked out again once
+per usage sample, every 30 seconds.
+
 ### `PATCH /nodes/{node}`
 
 Whether a node takes new servers. **Instance admin.** Body: `{automatic}`.

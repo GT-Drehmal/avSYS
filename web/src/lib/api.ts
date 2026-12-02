@@ -1092,6 +1092,20 @@ export interface NodeList {
   measured?: { at: string; failed?: string[]; error?: string };
 }
 
+/**
+ * How much of the whole cluster is taken, the same for everyone: nothing but
+ * available where the cluster does not say what its nodes use.
+ */
+export interface UsageSummary {
+  available: boolean;
+  /** In bytes: given to servers that run, in use on the nodes, and what the nodes have. */
+  memory?: { given: number; used: number; total: number };
+  /** In thousandths of a core. */
+  cpu?: { used: number; total: number };
+  /** In bytes: servers' storage and snapshots, and the nodes' disks where every node says. */
+  storage?: { used: number; servers: number; snapshots: number; total?: number };
+}
+
 /** The panel itself, and a newer release than the one running: for its administrator. */
 export interface PanelState {
   panel: PanelInfo;

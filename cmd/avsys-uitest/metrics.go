@@ -129,12 +129,13 @@ func (m *metricsStandIn) Nodes(context.Context) ([]byte, error) {
 // organization's servers on the faster.
 func seedNodes(ctx context.Context, cluster client.Client) error {
 	for _, n := range []struct {
-		name, memory, cores, score string
-	}{{"pc", "32Gi", "16", "5500"}, {"pi5", "8Gi", "4", "900"}} {
+		name, memory, cores, score, disk string
+	}{{"pc", "32Gi", "16", "5500", "1Ti"}, {"pi5", "8Gi", "4", "900", "128Gi"}} {
 		node := &corev1.Node{
 			ObjectMeta: metav1.ObjectMeta{Name: n.name, Labels: map[string]string{corev1.LabelHostname: n.name, avsysv1.LabelNodeScore: n.score}},
 			Status: corev1.NodeStatus{
 				Allocatable: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse(n.memory), corev1.ResourceCPU: resource.MustParse(n.cores)},
+				Capacity:    corev1.ResourceList{corev1.ResourceEphemeralStorage: resource.MustParse(n.disk)},
 				Conditions:  []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}},
 			},
 		}
