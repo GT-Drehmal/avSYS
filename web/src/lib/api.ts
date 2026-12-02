@@ -564,6 +564,8 @@ export interface ServerStatus {
   pendingRestart?: boolean;
   /** Its picture changed while the game was up; pendingRestart is then true too. */
   pendingPicture?: boolean;
+  /** The generation of its settings the status is of. */
+  observedGeneration?: number;
   /** The cluster node the server runs on. */
   node?: string;
   /** Written by the panel after each snapshot or restore. */
@@ -879,6 +881,8 @@ export interface Server {
   createdAt: string;
   /** Increases with every change; used to drop updates that arrive out of order. */
   revision: string;
+  /** Increases with every change to its settings; the status is of them once its observedGeneration is as high. */
+  generation?: number;
   /** Java the game version ships with, and what the server runs on. 0 when unknown. */
   java: { game: number; effective: number };
   spec: ServerSpec;

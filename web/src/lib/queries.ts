@@ -320,7 +320,11 @@ export interface ServerChange {
   newerWorld?: true;
 }
 
-export function useUpdateServer(org: string, name: string) {
+/**
+ * Saves a change of a server's settings. quiet leaves saying a failure to
+ * the caller, as a form in place does under itself.
+ */
+export function useUpdateServer(org: string, name: string, { quiet = false }: { quiet?: boolean } = {}) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (change: SpecPatch | NewerWorldMeant | ServerChange) => {
@@ -331,7 +335,7 @@ export function useUpdateServer(org: string, name: string) {
       });
     },
     onSuccess: (server) => applyServer(qc, server),
-    onError,
+    onError: quiet ? undefined : onError,
   });
 }
 
