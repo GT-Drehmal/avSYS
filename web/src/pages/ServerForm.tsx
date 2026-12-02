@@ -12,6 +12,7 @@ import { CurseForgeOff, ModrinthSearch } from "../components/ModrinthSearch";
 import { StartPicker, type StartKind, WorldPicker } from "../components/StartPicker";
 import { Picture, PictureChange, pictureForRequest, squarePicture } from "../components/Picture";
 import { SavedListsField } from "../components/PlayerLists";
+import { SoftwareLogo } from "../components/SoftwareLogo";
 import { autoOpOptions, enforcesWhitelist, exposeOptions, joinHint, joinOptions, KickOffWhitelist, LaunchFlags, lines, More, NodeChoice, openWarning, playersExample, propertiesDocs, type Join } from "../components/ServerFields";
 import { BottomBar, Button, Checked, Chip, Confirm, cx, Field, Input, Notice, PageHeader, Section, Select, Textarea, Toggle } from "../components/ui";
 import { cancelled } from "../components/Uploading";
@@ -1791,7 +1792,10 @@ export function ServerForm({
                         if (v.loader !== l.id) changeSoftware({ loader: l.id });
                       }}
                     >
-                      <span className="text-[13px] font-medium">{l.name}</span>
+                      <span className="flex items-center gap-2 text-[13px] font-medium">
+                        <SoftwareLogo loader={l.id} />
+                        {l.name}
+                      </span>
                       <span className="text-xs leading-snug text-muted">{l.blurb}</span>
                     </button>
                   ))}
