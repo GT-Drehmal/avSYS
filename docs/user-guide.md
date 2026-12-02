@@ -760,6 +760,9 @@ minigame, a modded setup. The **Templates** page.
 - **New server** on a template opens the form filled in from it.
 - A template has [notes](#notes), written and changed on its form.
 
+The **Templates** page lists them newest first, by when each was last
+saved. **Sort** puts them by name or size instead.
+
 ## The world library
 
 The **Worlds** page keeps maps to start servers from.
@@ -776,6 +779,9 @@ The **Worlds** page keeps maps to start servers from.
 - A world's datapacks come with it. Its row says how many (*4 datapacks*);
   click its name to see each one, with its description and picture. A
   server given the world lists them on its **Content** tab straight away.
+
+The **Worlds** page lists them newest first, by when each was added.
+**Sort** puts them by name, size or game version instead.
 
 A world in the library is kept unpacked, as its own files, with the
 organization's snapshots. An uploaded archive is unpacked on the panel

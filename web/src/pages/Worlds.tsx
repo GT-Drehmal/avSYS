@@ -27,9 +27,10 @@ const sources: Record<string, string> = { upload: "Uploaded", server: "From a se
 const worldList: ListOptions<LibraryWorld> = {
   said: (w) => [w.name, w.description, worldSummary(w)],
   then: byText((w) => w.name),
+  // Newest first: the one just added is the one looked for.
   sorts: [
-    { key: "name", label: "Name", compare: byText((w) => w.name) },
     { key: "added", label: "Date added", compare: byTime((w) => w.createdAt) },
+    { key: "name", label: "Name", compare: byText((w) => w.name) },
     { key: "size", label: "Size", compare: byCount((w) => w.size) },
     { key: "version", label: "Game version", compare: byVersion((w) => w.version) },
   ],
