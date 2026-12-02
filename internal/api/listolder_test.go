@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -150,4 +152,87 @@ func TestListingOlderServers(t *testing.T) {
 		t.Error("moved twice")
 	}
 	same()
+}
+
+// Harpy Express as it was in production: imported before the panel kept
+// what each file gives, so its fork of Wathe is an upload with no mod IDs
+// noted, and stopped. The move reads the fork from the server's files
+// first, keeps what it gives, and adds no second Wathe. A server whose
+// files cannot be read is left as it is, and tried again the next round.
+func TestListingOlderServerReadsItsFork(t *testing.T) {
+	p := newPanel(t)
+	harpyModrinth(t, p)
+	ctx := context.Background()
+	const forkName = "wathe-1.4.1-1.21.1+wathez.1.jar"
+	cca := jarOf(t, map[string]string{"fabric.mod.json": `{"id":"cardinal-components-base"}`})
+	root := t.TempDir()
+	lay(t, root, map[string][]byte{".avsys/content/" + forkName: jarOf(t, map[string]string{
+		"fabric.mod.json":       `{"id":"wathe","version":"1.4.1-1.21.1+wathez.1","jars":[{"file":"META-INF/jars/cca.jar"}]}`,
+		"META-INF/jars/cca.jar": string(cca),
+	})})
+	reachable := map[string]bool{"harpy": true}
+	p.srv.ContentFiles = func(_ context.Context, namespace, name string) (ServerFiles, error) {
+		if namespace == p.srv.Namespace("alpha") && reachable[name] {
+			return DirFiles(root), nil
+		}
+		return nil, errors.New("not reachable")
+	}
+	for _, name := range []string{"harpy", "far"} {
+		mc := &avsysv1.MinecraftServer{ObjectMeta: metav1.ObjectMeta{Namespace: p.srv.Namespace("alpha"), Name: name}, Spec: avsysv1.MinecraftServerSpec{
+			EULA: true, Loader: avsysv1.LoaderFabric, Version: "1.21.1", State: avsysv1.StateStopped,
+			Env: []corev1.EnvVar{{Name: "MODRINTH_DOWNLOAD_DEPENDENCIES", Value: "none"}},
+			Mods: []avsysv1.ContentRef{
+				{Source: avsysv1.SourceModrinth, Kind: avsysv1.KindMod, Project: "PKINS", Version: "vKINS", Title: "Kinswathe", Java: 21},
+				{Source: avsysv1.SourceModrinth, Kind: avsysv1.KindMod, Project: "PSHOOT", Version: "vSHOOT", Title: "Shooter Punishments", Java: 21},
+				{Source: avsysv1.SourceUpload, Kind: avsysv1.KindMod, Project: forkName, Title: forkName, Java: 21},
+			}}}
+		p.srv.applyDefaults("alpha", name, &mc.Spec)
+		if err := p.srv.Client.Create(ctx, mc); err != nil {
+			t.Fatal(err)
+		}
+		p.setPhase("alpha", name, avsysv1.PhaseStopped)
+	}
+	org, err := p.srv.Store.OrgBySlug(ctx, "alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	noted := func(name string) int {
+		t.Helper()
+		list, err := p.srv.Store.ServerActivity(ctx, org.ID, name, time.Time{}, []string{"content.dependencies"}, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(list)
+	}
+	far := p.serverOf("far").ResourceVersion
+	now := time.Now()
+	p.srv.listOlderRound(ctx, now)
+
+	mc := p.serverOf("harpy")
+	if !mc.Spec.DependenciesListed || len(mc.Spec.Env) != 0 {
+		t.Fatalf("harpy not moved: %v %v", mc.Spec.DependenciesListed, mc.Spec.Env)
+	}
+	wantListing(t, "harpy", &mc.Spec, "PKINS@vKINS", "PSHOOT@vSHOOT", forkName+" <= PKINS")
+	if got := mc.Spec.Mods[2].Provides; !slices.Equal(got, []string{"wathe", "cardinal-components-base"}) {
+		t.Errorf("the fork's IDs kept: %q", got)
+	}
+	if noted("harpy") != 1 {
+		t.Error("harpy's move not noted")
+	}
+
+	// Its files not reachable: nothing changed, nothing noted, and no wait
+	// of hours for the next try.
+	if mc := p.serverOf("far"); mc.ResourceVersion != far || noted("far") != 0 {
+		t.Fatalf("far changed: %v %q", mc.Spec.DependenciesListed, listing(&mc.Spec))
+	}
+	if _, waits := p.srv.olderTries.Load(p.srv.Namespace("alpha") + "/far"); waits {
+		t.Error("far waits hours for its next try")
+	}
+	reachable["far"] = true
+	p.srv.listOlderRound(ctx, now)
+	mc = p.serverOf("far")
+	wantListing(t, "far, reachable", &mc.Spec, "PKINS@vKINS", "PSHOOT@vSHOOT", forkName+" <= PKINS")
+	if !mc.Spec.DependenciesListed || noted("far") != 1 {
+		t.Errorf("far not moved once reachable: %v", mc.Spec.DependenciesListed)
+	}
 }

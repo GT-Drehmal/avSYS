@@ -1138,7 +1138,10 @@ takes what the panel added for it alone; an entry other content needs
 (400). A change that has the image stop downloading dependencies (taking
 off a `MODRINTH_DOWNLOAD_DEPENDENCIES` override, or a modpack while its
 extra mods stay) works out what every Modrinth entry needs. When Modrinth
-does not answer, nothing is changed: `upstream` (502). The same holds for a
+does not answer, nothing is changed: `upstream` (502). A file on the
+server whose mod IDs are not noted yet (an upload from before the panel
+noted them) is read first; when the server's files cannot be reached,
+nothing is changed: `workspace` (502). The same holds for a
 new server made with content, and an upload (`PUT .../content`) that is the
 same mod as one the panel added takes its place.
 

@@ -424,7 +424,7 @@ func (s *Server) createFromSnapshot(w http.ResponseWriter, r *http.Request, u *s
 	// again for another, as when a server's own version is changed. Any the
 	// request added are pinned, as for any new server.
 	if _, said := given["mods"]; said || targetOf(&spec) != targetOf(&record.Spec) {
-		if err := s.resolveContent(ctx, &spec, &record.Spec, nil); err != nil {
+		if err := s.resolveContent(ctx, &spec, &record.Spec, nil, nil); err != nil {
 			return err
 		}
 	}
@@ -575,7 +575,7 @@ func (s *Server) createFromServer(w http.ResponseWriter, r *http.Request, u *sto
 		return err
 	}
 	if _, said := given["mods"]; said || targetOf(&spec) != targetOf(&mc.Spec) {
-		if err := s.resolveContent(ctx, &spec, &mc.Spec, foundOf(mc)); err != nil {
+		if err := s.resolveContent(ctx, &spec, &mc.Spec, foundOf(mc), mc); err != nil {
 			return err
 		}
 	}

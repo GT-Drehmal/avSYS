@@ -403,6 +403,15 @@ otherwise or it runs a modpack:
   is added (`modmeta.go`): `fabric.mod.json` and `quilt.mod.json` (`id`,
   `provides`), `mods.toml` (`modId`), `plugin.yml` (`name`), and the jars
   nested in it, kept as the entry's `provides`.
+- Nothing is worked out while the IDs of a jar of the server's own are
+  unknown. An upload with none kept (one noted before the panel kept them,
+  as on a server imported then) or a found file not read whole is read
+  first, from the server's files through its workspace, and what an upload
+  gives is kept on its entry. A file that is not there gives nothing. Where the server's files cannot be reached,
+  a person's change is refused ("Can't check this server's files right
+  now"), and the move of an older server (below) waits for the next round,
+  with nothing changed. Otherwise a fork kept as an upload would look
+  missing and the original be added beside it.
 - Otherwise it is added as an entry with `dependency` and `neededBy`, at
   the version Modrinth names if that is for the server's game version and
   loader, else the newest that is, and its own needs are worked out the

@@ -447,8 +447,9 @@ func (s *Server) pinModpack(ctx context.Context, pack *avsysv1.ModpackSpec) erro
 // resolveContent pins whatever in spec is not pinned yet, and lists what
 // Modrinth content added needs (listDependencies). previous is the spec
 // being replaced, or nil for a new server; found is what was found in the
-// server's folders.
-func (s *Server) resolveContent(ctx context.Context, spec, previous *avsysv1.MinecraftServerSpec, found []FoundFile) error {
+// server's folders, and of that server, whose files are read for what is
+// not known of them (nil for none).
+func (s *Server) resolveContent(ctx context.Context, spec, previous *avsysv1.MinecraftServerSpec, found []FoundFile, of *avsysv1.MinecraftServer) error {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	noteAsked(ctx, spec)
@@ -583,7 +584,7 @@ func (s *Server) resolveContent(ctx context.Context, spec, previous *avsysv1.Min
 	if first != nil {
 		return first
 	}
-	return s.listDependencies(ctx, spec, previous, found)
+	return s.listDependencies(ctx, spec, previous, found, of)
 }
 
 // savedName is the name the image's downloader saves a file from fileURL
