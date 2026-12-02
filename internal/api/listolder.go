@@ -3,6 +3,7 @@ package api
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -107,6 +108,12 @@ func (s *Server) listOlderRound(ctx context.Context, now time.Time) {
 		cancel()
 		if err == nil {
 			s.olderTries.Delete(key)
+			continue
+		}
+		// Its files not reachable for now (its workspace not up, say): the
+		// next round tries again.
+		if errors.Is(err, errFilesUnknown) {
+			s.Log.Info("what a server's content needs is not listed yet: its files could not be read; nothing was changed", "server", key)
 			continue
 		}
 		s.olderTries.Store(key, now.Add(listOlderRetry))

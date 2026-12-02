@@ -303,7 +303,7 @@ func TestDependencyProvidedByID(t *testing.T) {
 			}
 			spec := &avsysv1.MinecraftServerSpec{Loader: avsysv1.LoaderFabric, Version: "1.21.1", DependenciesListed: true,
 				Mods: []avsysv1.ContentRef{{Source: avsysv1.SourceModrinth, Kind: avsysv1.KindMod, Project: "kinswathe", Version: "vKINS"}}}
-			if err := p.srv.resolveContent(context.Background(), spec, &avsysv1.MinecraftServerSpec{}, found); err != nil {
+			if err := p.srv.resolveContent(context.Background(), spec, &avsysv1.MinecraftServerSpec{}, found, nil); err != nil {
 				t.Fatal(err)
 			}
 			wantListing(t, "found in the folders", spec, "kinswathe@vKINS")
@@ -522,5 +522,53 @@ func TestModIDs(t *testing.T) {
 		if got := modIDs(zr); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
 		}
+	}
+}
+
+// A server moved before the panel read what its older uploads give: adding
+// what needs its fork reads the fork from the server's files first, keeps
+// its mod IDs, and adds no second Wathe. While its files cannot be read,
+// the change is refused and nothing is changed.
+func TestAddingToAServerWithAnUnreadFork(t *testing.T) {
+	p := newPanel(t)
+	harpyModrinth(t, p)
+	ctx := context.Background()
+	root := t.TempDir()
+	lay(t, root, map[string][]byte{".avsys/content/wathe-fork.jar": jarOf(t, map[string]string{"fabric.mod.json": `{"id":"wathe"}`})})
+	reachable := map[string]bool{"harpy": true}
+	p.srv.ContentFiles = func(_ context.Context, namespace, name string) (ServerFiles, error) {
+		if namespace == p.srv.Namespace("alpha") && reachable[name] {
+			return DirFiles(root), nil
+		}
+		return nil, errors.New("not reachable")
+	}
+	for _, name := range []string{"harpy", "far"} {
+		mc := &avsysv1.MinecraftServer{ObjectMeta: metav1.ObjectMeta{Namespace: p.srv.Namespace("alpha"), Name: name}, Spec: avsysv1.MinecraftServerSpec{
+			EULA: true, Loader: avsysv1.LoaderFabric, Version: "1.21.1", State: avsysv1.StateStopped, DependenciesListed: true,
+			Mods: []avsysv1.ContentRef{{Source: avsysv1.SourceUpload, Kind: avsysv1.KindMod, Project: "wathe-fork.jar", Title: "wathe-fork.jar", Java: 21}}}}
+		p.srv.applyDefaults("alpha", name, &mc.Spec)
+		if err := p.srv.Client.Create(ctx, mc); err != nil {
+			t.Fatal(err)
+		}
+		p.setPhase("alpha", name, avsysv1.PhaseStopped)
+	}
+	kins := `{"source":"modrinth","kind":"mod","project":"kinswathe"}`
+
+	if code, msg := p.do("owner", "PATCH", "/orgs/alpha/servers/harpy", `{"spec":{"mods":`+modsJSON(p, "harpy", kins)+`}}`); code != 200 {
+		t.Fatalf("Kinswathe added: %d %s", code, msg)
+	}
+	mc := p.serverOf("harpy")
+	wantListing(t, "harpy", &mc.Spec, "wathe-fork.jar <= kinswathe", "kinswathe@vKINS")
+	if got := mc.Spec.Mods[0].Provides; !slices.Equal(got, []string{"wathe"}) {
+		t.Errorf("the fork's IDs kept: %q", got)
+	}
+
+	before := p.serverOf("far").ResourceVersion
+	code, body := p.call("owner", "PATCH", "/orgs/alpha/servers/far", `{"spec":{"mods":`+modsJSON(p, "far", kins)+`}}`)
+	if code != http.StatusBadGateway || body["message"] != "Can't check this server's files right now. Try again in a moment." {
+		t.Fatalf("far: %d %v", code, body)
+	}
+	if mc := p.serverOf("far"); mc.ResourceVersion != before {
+		t.Errorf("far changed: %q", listing(&mc.Spec))
 	}
 }

@@ -190,13 +190,13 @@ func TestDryRunOfACopy(t *testing.T) {
 func TestDryRunSaysWhatIsFound(t *testing.T) {
 	p := newPanel(t)
 	harpyModrinth(t, p)
-	found := []FoundFile{{Path: "mods/w.jar", Kind: avsysv1.KindMod, Title: "Wathe (fork)", Provides: []string{"wathe"}}, {Path: "mods/rata.jar", Kind: avsysv1.KindMod, Project: "PRATA"}}
+	found := []FoundFile{{Path: "mods/w.jar", Kind: avsysv1.KindMod, Title: "Wathe (fork)", SHA1: "1", Provides: []string{"wathe"}}, {Path: "mods/rata.jar", Kind: avsysv1.KindMod, SHA1: "2", Project: "PRATA"}}
 	for project, want := range map[string]string{"kinswathe": "Wathe (fork) (needed by Kinswathe)", "wathe": "rata.jar (needed by Wathe)"} {
 		spec := &avsysv1.MinecraftServerSpec{Loader: avsysv1.LoaderFabric, Version: "1.21.1", DependenciesListed: true,
 			Mods: []avsysv1.ContentRef{{Source: avsysv1.SourceModrinth, Kind: avsysv1.KindMod, Project: project}}}
 		previous := &avsysv1.MinecraftServerSpec{DependenciesListed: true}
 		r, _ := planning(httptest.NewRequest("PATCH", "/?dryRun=true", nil))
-		if err := p.srv.resolveContent(r.Context(), spec, previous, found); err != nil {
+		if err := p.srv.resolveContent(r.Context(), spec, previous, found, nil); err != nil {
 			t.Fatal(err)
 		}
 		plan := planOf(spec, previous, notesOf(r.Context()))

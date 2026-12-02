@@ -1,13 +1,16 @@
 package api
 
 import (
+	"archive/zip"
 	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/url"
+	"path"
 	"slices"
 	"sync"
 	"time"
@@ -36,6 +39,11 @@ import (
 func errNeedsUnknown(name string) error {
 	return &Error{Status: http.StatusBadGateway, Code: "upstream", Message: fmt.Sprintf("Modrinth is not answering, so what %s needs cannot be worked out. Nothing was changed. Try again in a moment.", name)}
 }
+
+// errFilesUnknown is what a change is refused with when a file on the
+// server whose mod IDs are not known cannot be read: what content needs is
+// never worked out on a guess.
+var errFilesUnknown = &Error{Status: http.StatusBadGateway, Code: "workspace", Message: "Can't check this server's files right now. Try again in a moment."}
 
 // modrinthBackoff is how long the panel waits before asking Modrinth again.
 var modrinthBackoff = 500 * time.Millisecond
@@ -105,8 +113,9 @@ func givesKey(m *avsysv1.ContentRef) string {
 
 // listDependencies lists what the Modrinth entries added to spec need, and
 // takes off the dependencies nothing on it needs now. previous is the spec
-// being replaced, or nil for a new server.
-func (s *Server) listDependencies(ctx context.Context, spec, previous *avsysv1.MinecraftServerSpec, found []FoundFile) error {
+// being replaced, or nil for a new server; of is the server whose files
+// spec's uploads and found are, or nil for none.
+func (s *Server) listDependencies(ctx context.Context, spec, previous *avsysv1.MinecraftServerSpec, found []FoundFile, of *avsysv1.MinecraftServer) error {
 	if !controller.ListsDependencies(spec) {
 		// Switched off, what the panel added stays, as if added by hand.
 		if previous != nil && previous.DependenciesListed && !spec.DependenciesListed {
@@ -136,6 +145,11 @@ func (s *Server) listDependencies(ctx context.Context, spec, previous *avsysv1.M
 			added = append(added, i)
 		}
 	}
+	if len(added) > 0 {
+		if err := s.readWhatEachGives(ctx, spec, found, of); err != nil {
+			return err
+		}
+	}
 	// What each of those needs is worked out anew: another version of one
 	// may need less than it did.
 	for _, i := range added {
@@ -152,6 +166,84 @@ func (s *Server) listDependencies(ctx context.Context, spec, previous *avsysv1.M
 	}
 	pruneDependencies(spec)
 	return nil
+}
+
+// readWhatEachGives reads the mod IDs of each jar of the server's own not
+// known yet, from its files: an upload noted before the panel kept them (a
+// server imported before then), kept as its entry's provides, or a file
+// found in its folders that was not read whole. Where they cannot be read,
+// nothing is worked out: with one unknown, a fork would look missing and
+// the original be added beside it. (A Modrinth entry is known by its
+// project.)
+func (s *Server) readWhatEachGives(ctx context.Context, spec *avsysv1.MinecraftServerSpec, found []FoundFile, of *avsysv1.MinecraftServer) error {
+	var paths []string
+	var gives []*[]string
+	for i := range spec.Mods {
+		m := &spec.Mods[i]
+		if m.Source != avsysv1.SourceUpload || len(m.Provides) > 0 || m.Kind == avsysv1.KindDatapack || (keptInPlace(*m) && !inPlaceFile(*m)) {
+			continue
+		}
+		p := path.Join(controller.ContentDir, path.Base(m.Project))
+		if keptInPlace(*m) {
+			p = path.Join(dataRoot, m.File)
+		}
+		paths, gives = append(paths, p), append(gives, &m.Provides)
+	}
+	for j := range found {
+		if f := &found[j]; f.Kind != avsysv1.KindDatapack && !f.read() {
+			paths, gives = append(paths, path.Join(dataRoot, f.Path)), append(gives, &f.Provides)
+		}
+	}
+	if len(paths) == 0 {
+		return nil
+	}
+	if of == nil {
+		return errFilesUnknown
+	}
+	files, err := s.contentFiles(ctx, of.Namespace, of.Name)
+	if err != nil {
+		s.Log.Warn("could not reach a server's files to read its mods' IDs", "server", of.Name, "error", err)
+		return errFilesUnknown
+	}
+	for k, p := range paths {
+		ids, err := idsOfFile(files, p)
+		if err != nil {
+			s.Log.Warn("could not read a mod's IDs from a server's files", "server", of.Name, "file", p, "error", err)
+			return errFilesUnknown
+		}
+		*gives[k] = ids
+	}
+	return nil
+}
+
+// idsOfFile reads the mod IDs of a jar in a server's files: none for one
+// that is not there, which the game does not load, or is not a jar.
+func idsOfFile(files ServerFiles, p string) ([]string, error) {
+	info, err := files.Stat(p)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	in, err := files.Open(p)
+	if err != nil {
+		return nil, err
+	}
+	defer in.Close()
+	tmp, size, err := spool(in, maxJar)
+	if err != nil {
+		return nil, err
+	}
+	defer tmp.Close()
+	// Read whole, or not at all, as a found file is.
+	if size != info.Size() {
+		return nil, fmt.Errorf("read %d of %d bytes", size, info.Size())
+	}
+	zr, err := zip.NewReader(tmp, size)
+	if err != nil {
+		return nil, nil
+	}
+	return modIDs(zr), nil
 }
 
 // stillNeeded refuses taking off an entry other content on the list needs,
