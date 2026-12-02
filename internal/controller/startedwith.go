@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"reflect"
+	"slices"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
@@ -94,10 +95,19 @@ func startedAs(pod *corev1.Pod, mc *avsysv1.MinecraftServer) (*avsysv1.Minecraft
 		return nil, false
 	}
 	was := mc.DeepCopy()
-	state := was.Spec.State
 	was.Spec = *spec
-	was.Spec.State = state
+	appliedLive(&was.Spec, &mc.Spec)
 	return was, true
+}
+
+// appliedLive takes into settings a server's game started with what of its
+// settings now the game has already: whether it is to run, and its
+// operators and whitelist, which the panel gives a running game as they
+// change. None of them waits for a restart.
+func appliedLive(was, now *avsysv1.MinecraftServerSpec) {
+	was.State = now.State
+	was.Ops = slices.Clone(now.Ops)
+	was.Whitelist = slices.Clone(now.Whitelist)
 }
 
 // podHash is the hash of the pod this panel makes for a server.

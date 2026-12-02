@@ -93,6 +93,11 @@ func TestPanelUpgradeIsNotPending(t *testing.T) {
 	}
 	property := func(mc *avsysv1.MinecraftServer) { mc.Spec.Properties = map[string]string{"motd": "changed"} }
 	name := func(mc *avsysv1.MinecraftServer) { mc.Spec.DisplayName = "Survival!" }
+	// Given to the running game as they change.
+	lists := func(mc *avsysv1.MinecraftServer) {
+		mc.Spec.Ops = []string{"Steve"}
+		mc.Spec.Whitelist = []string{"Steve", "Alex"}
+	}
 	for _, c := range []struct {
 		name     string
 		cfg      Config
@@ -111,6 +116,7 @@ func TestPanelUpgradeIsNotPending(t *testing.T) {
 		{"panel upgraded and content added", after, nil, mods, true, true},
 		{"only its name changed", before, nil, name, false, false},
 		{"panel upgraded and only its name changed", after, nil, name, false, true},
+		{"operators and whitelist changed", before, nil, lists, false, true},
 		// Made before pods noted their settings, by the panel before the
 		// one that does: as when the panel that does is installed.
 		{"made before settings were noted", after, notNoted, nil, false, true},

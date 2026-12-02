@@ -275,10 +275,12 @@ stateDiagram-v2
   pod is `status.outdated`, runs on as the earlier panel made it, and is
   made again at its next restart. A stopped or sleeping server's pod,
   with no game in it, is made again at once. Pods made before the note
-  are taken as made with the settings they have. The same note is what
-  a discard puts settings back to: `status.discardable` names what waits
-  and can be put back (`controller.Discard`), which leaves out content and
-  what is tied to its files.
+  are taken as made with the settings they have. Operators and the
+  whitelist, which the panel gives a running game as they change, wait
+  for nothing. The same note is what a discard puts settings back to:
+  `status.discardable` names what waits and can be put back
+  (`controller.Discard`), which leaves out content and what is tied to
+  its files.
 - **Restart.** A running server whose settings have not changed, in a
   pod that is not outdated, is told to stop over RCON, and its container
   starts again in place. Otherwise its pod is made again.
