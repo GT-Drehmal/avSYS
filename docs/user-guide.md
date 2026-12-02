@@ -235,8 +235,10 @@ takes you there.
 The panel goes to the new server's page. If there are files to send from
 your computer (an archive, a world, uploaded mods, a picture), a card in
 the corner shows how far along they are. Keep the tab open until it is
-done: closing it stops them, and the browser asks first. The card says
-what went wrong if something did, with a link to where to put it right.
+done: closing it stops them, and the browser asks first. A large file is
+sent in parts; a part that stops or is lost is sent again by itself. The
+card says what went wrong if something did, with a link to where to put it
+right.
 Once everything is in, the server starts.
 
 Copies of a server, a template or a snapshot are made by the panel itself:

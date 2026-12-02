@@ -328,6 +328,39 @@ test("an archive is sent in parts, and a part lost on the way is sent again from
   expect(imported!.get("upload")).toBe(sent.names[0]);
 });
 
+test("a part the panel gave up on for stopping partway is sent again, and the import goes through", async ({ page, as, org }) => {
+  test.setTimeout(60_000);
+  const slug = await org([]);
+  await as("owner");
+  const sent = await parts(page);
+  const archive = zip({ "server.properties": "motd=Stalled\n", "world/level.dat": levelDat("1.21.4"), "world/region/r.0.0.mca": Buffer.alloc(40 << 20, 3), "server.jar": "jar" });
+  // The second part stops arriving twice, and the panel says so each time.
+  let stalled = 0;
+  await page.route(/\/servers\/stalled\/import\/upload\?.*offset=[1-9]/, (route) => {
+    if (route.request().method() !== "PUT" || stalled >= 2) return route.fallback();
+    stalled++;
+    return route.fulfill({ status: 408, json: { code: "stalled", message: "The upload stopped. Try again." } });
+  });
+  let imported: URLSearchParams | null = null;
+  await page.route(`**/api/v1/orgs/${slug}/servers/stalled/import?*`, async (route) => {
+    imported = new URL(route.request().url()).searchParams;
+    await route.fulfill({ json: await (await page.request.get(`/api/v1/orgs/${slug}/servers/stalled`)).json() });
+  });
+  await page.goto(`/o/${slug}/new`);
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByLabel("Server archive").setInputFiles({ name: "stalled.zip", mimeType: "application/zip", buffer: archive });
+  await expect(page.getByLabel("Game version")).toHaveValue("1.21.4");
+  await page.getByRole("checkbox", { name: /End User License Agreement/ }).check();
+  await page.getByRole("button", { name: "Create server" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create without a whitelist" }).click();
+  await expect.poll(() => imported?.get("from") ?? null, { timeout: 30_000 }).toBe("upload");
+  expect(stalled).toBe(2);
+  expect(sent.got("stalled")?.length).toBe(archive.length);
+  // Sent again from where the first part ended, each time.
+  expect(sent.offsets).toEqual([0, 32 << 20]);
+  await expect(page.getByText("The upload stopped. Try again.")).toHaveCount(0);
+});
+
 test("cancelled while the panel is asked how far it got, nothing is imported", async ({ page, as }) => {
   await as("owner");
   // The part arrives, but its answer is lost; the question after it is

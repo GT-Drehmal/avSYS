@@ -262,6 +262,8 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var e *Error
 	switch {
 	case errors.As(err, &e):
+	case errors.Is(err, errBodyStalled):
+		e = errStalled
 	case errors.Is(err, store.ErrNotFound), apierrors.IsNotFound(err):
 		e = errNotFound
 	case errors.Is(err, store.ErrConflict), apierrors.IsAlreadyExists(err):
@@ -637,7 +639,7 @@ func (s *Server) Handler() http.Handler {
 	if s.Static != nil {
 		mux.Handle("/", s.staticHandler())
 	}
-	return timed(mux)
+	return timed(stallLimits(mux))
 }
 
 // staticHandler serves the web UI, falling back to index.html so that
