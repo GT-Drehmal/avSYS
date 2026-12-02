@@ -554,9 +554,14 @@ interface ModalProps {
   description?: ReactNode;
   children: ReactNode;
   size?: "md" | "lg";
+  /**
+   * What is in it fills the window and gives way to fit a short screen, as a
+   * list that scrolls inside it does, under a search box that stays put.
+   */
+  fill?: boolean;
 }
 
-export function Modal({ open, onOpenChange, title, description, children, size = "md" }: ModalProps) {
+export function Modal({ open, onOpenChange, title, description, children, size = "md", fill }: ModalProps) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -574,7 +579,7 @@ export function Modal({ open, onOpenChange, title, description, children, size =
             }
           }}
           className={cx(
-            "fixed top-[10vh] left-1/2 z-50 flex max-h-[80vh] w-[calc(100vw-2rem)] -translate-x-1/2 animate-rise flex-col rounded-lg border border-line-strong bg-surface shadow-2xl shadow-shade/60 outline-none",
+            "fixed top-[10dvh] left-1/2 z-50 flex max-h-[80dvh] w-[calc(100vw-2rem)] -translate-x-1/2 animate-rise flex-col rounded-lg border border-line-strong bg-surface shadow-2xl shadow-shade/60 outline-none",
             size === "lg" ? "max-w-2xl" : "max-w-md",
           )}
         >
@@ -587,7 +592,7 @@ export function Modal({ open, onOpenChange, title, description, children, size =
               <Button variant="ghost" size="sm" icon={<X className="size-4" />} aria-label="Close" />
             </Dialog.Close>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5">{children}</div>
+          <div className={cx("min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5", fill && "flex flex-col")}>{children}</div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
