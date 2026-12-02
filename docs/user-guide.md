@@ -489,6 +489,8 @@ someone linking an account, joining, leaving, or changing role.
 - **Kick players taken off the whitelist**: ticked, someone taken off is
   put out at once; unticked, they stay until they leave. Ticked for a new
   server.
+- While the whitelist is off in game, nobody is taken off it: those who
+  should be come off once the server runs with it on again.
 - A member taken off in game with `/whitelist remove` or `/deop` is put
   back within a minute. To keep a member off, untick them under
   **Members**.
