@@ -36,6 +36,8 @@ export function didWhat(a: Activity): string {
       return d === "removed" ? "removed the resource pack" : "changed the resource pack";
     case "content.upload":
       return `uploaded ${d}`;
+    case "content.dependencies":
+      return d ? `added what its content needs: ${d}` : "checked what its content needs: nothing was missing";
     case "snapshot.create":
       return "took a snapshot";
     case "snapshot.restore":
@@ -66,4 +68,4 @@ export function didWhat(a: Activity): string {
 }
 
 /** Who did it; what nobody did, the panel did itself. */
-export const whoDid = (a: Activity) => a.user?.name ?? (a.action === "snapshot.expire" ? "avSYS" : "Someone");
+export const whoDid = (a: Activity) => a.user?.name ?? (a.action === "snapshot.expire" || a.action === "content.dependencies" ? "avSYS" : "Someone");

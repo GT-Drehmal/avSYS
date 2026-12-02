@@ -110,6 +110,9 @@ type Server struct {
 	// did not add, by namespace/name; lookNow asks for a look round at once.
 	found   sync.Map
 	lookNow chan struct{}
+	// olderTries holds when an older server whose move to listed
+	// dependencies failed is tried again, by namespace/name: see listOlderRound.
+	olderTries sync.Map
 	// recognitions are Modrinth's answers about found files, by SHA-1, and
 	// foundIcons the pictures found files have of their own.
 	recognitions sync.Map

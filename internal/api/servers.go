@@ -922,10 +922,16 @@ func (s *Server) mergeSpec(ctx context.Context, a *access, mc *avsysv1.Minecraft
 	}
 	// Where its world came from changes only with its world.
 	spec.WorldOrigin = mc.Spec.WorldOrigin.DeepCopy()
-	// Whether the panel lists what its content needs is the panel's to say.
-	spec.DependenciesListed = mc.Spec.DependenciesListed
 	var named map[string]json.RawMessage
 	_ = json.Unmarshal(patch, &named)
+	// Whether the panel lists what its content needs changes only when a
+	// request says so by name: the switch on the Content page. Switched on,
+	// an env that says how the image downloads it goes: the panel does now.
+	if _, said := named["dependenciesListed"]; !said {
+		spec.DependenciesListed = mc.Spec.DependenciesListed
+	} else if spec.DependenciesListed {
+		spec.Env = slices.DeleteFunc(spec.Env, func(e corev1.EnvVar) bool { return e.Name == controller.DependencyEnv })
+	}
 	// A loader build goes with the type and game version it is for.
 	if _, given := named["loaderVersion"]; !given && (spec.Loader != mc.Spec.Loader || spec.Version != mc.Spec.Version) {
 		spec.LoaderVersion = ""

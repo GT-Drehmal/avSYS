@@ -444,8 +444,14 @@ needs to run, and what that needs, unless the server has it already:
   resource pack.
 - If Modrinth doesn't answer, nothing is added and the page says so. Try
   again in a moment.
-- Servers made before this version don't do this: the server downloads
-  what its mods need as it starts.
+- Servers made before this version are moved to this by the panel, while
+  they are stopped: what their Modrinth content needs is added to the list
+  once, and the server's activity says what was added. A running server
+  is moved after it stops. If Modrinth doesn't answer, nothing changes and
+  it is tried again a few hours later. A `MODRINTH_DOWNLOAD_DEPENDENCIES`
+  of `none` or `required` under **Settings → Advanced → Environment** is
+  taken off with it; a server with another value there, or a modpack, is
+  left as it is.
 
 **Content already on the server.** Mods, plugins and datapacks that are in
 the server's folders but were not added here join the list by themselves,
@@ -465,14 +471,6 @@ minutes, and at once when the page is opened or an import finishes.
 - A mod that needs another that Modrinth does not have is listed as an
   upload, so that a second copy of what it needs is never downloaded.
 - A long list has a search box above it.
-
-**Two copies of a mod.** A mod from Modrinth brings the mods it needs,
-even when the server already has one of them as an upload, a renamed file
-or a build of its own. Then the server has two copies. Until the panel
-checks for this ([#337](https://github.com/GT-Drehmal/avSYS/issues/337)),
-add `MODRINTH_DOWNLOAD_DEPENDENCIES=none` under **Settings → Advanced →
-Environment**. From then on, nothing is added by itself: add each mod
-the others need yourself.
 
 **Modpacks.** A modpack server shows its pack, with its version button, and
 the mods in it (**Mods in this pack**). Files only players need are marked

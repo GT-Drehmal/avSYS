@@ -110,3 +110,33 @@ test("a server made in the form with a mod gets what that needs, without asking"
   ]);
   expect(asked).toEqual([]);
 });
+
+test("an older server asks nothing, and shows what its mods need once the panel has moved it", async ({ page, as, org, api }) => {
+  const slug = await org([]);
+  const server = `/orgs/${slug}/servers/harpy`;
+  // As one made before: the server downloads what mods need, and has its own env for it.
+  const made = harpy([{ source: "modrinth", kind: "mod", project: "kinswathe", version: "vKINS001" }]);
+  await api("owner").post(`/orgs/${slug}/servers`, { ...made, spec: { ...made.spec, env: [{ name: "MODRINTH_DOWNLOAD_DEPENDENCIES", value: "none" }] } });
+  await api("owner").patch(server, { spec: { dependenciesListed: false } });
+  await as("owner");
+  await page.goto(`/o/${slug}/s/harpy/content`);
+  const mods = page.getByRole("region", { name: "Mods" });
+  await expect(mods.getByText("Kinswathe", { exact: true })).toBeVisible();
+  await expect(mods.getByText("Wathe", { exact: true })).toHaveCount(0);
+  // Nothing to click: no switch, notice or window.
+  await expect(page.getByRole("switch", { name: /needed mods/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "List them here" })).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // The panel's move, by the same change its pass makes.
+  await api("owner").patch(server, { spec: { dependenciesListed: true } });
+  await page.reload();
+  await expect(mods.getByRole("listitem").filter({ has: page.getByText("Wathe", { exact: true }) }).getByText("Needed by Kinswathe")).toBeVisible();
+  await expect(mods.getByRole("button", { name: "Remove Wathe", exact: true })).toHaveCount(0);
+  const { spec } = await api("owner").get(server);
+  expect(spec.env ?? []).toEqual([]);
+  expect(listed(spec.mods)).toEqual([
+    ["kinswathe", "vKINS001", false, []],
+    ["PWATHE01", "vWATHE01", true, ["kinswathe"]],
+  ]);
+});
