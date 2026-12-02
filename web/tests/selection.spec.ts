@@ -4,7 +4,8 @@ test("several servers are selected and acted on together", async ({ page, as, or
   const slug = await org(["alpha", "bravo", "charlie"]);
   const states = async () => Object.fromEntries((await api("owner").get(`/orgs/${slug}/servers`)).map((s: any) => [s.name, s.spec.state]));
   await as("owner");
-  await page.goto(`/o/${slug}`);
+  // By name, for a range from alpha to charlie to take in bravo.
+  await page.goto(`/o/${slug}?sort=name`);
   const bar = page.getByRole("region", { name: "Selection" });
   await expect(bar).toHaveCount(0);
 
@@ -156,7 +157,8 @@ test("the selection bar never covers the end of the list, however many rows it w
   await as("owner");
   for (const width of [820, 1280, 390]) {
     await page.setViewportSize({ width, height: 600 });
-    await page.goto(`/o/${slug}`);
+    // By name, so that lima is the last row.
+    await page.goto(`/o/${slug}?sort=name`);
     // One at a time: on a phone there is no box for all of them.
     for (const name of ["alpha", "lima"]) await page.getByLabel(`Select ${name}`, { exact: true }).click();
     const bar = page.getByRole("region", { name: "Selection" });

@@ -18,9 +18,11 @@ test("servers are put in order, and what is chosen stays in the address", async 
   await page.goto("/o/friends");
   const rows = page.getByRole("main").getByRole("listitem");
   await expect(rows).toHaveCount(4);
-  const names = () => rows.locator("a").evaluateAll((links) => links.map((a) => (a.textContent ?? "").split(/Paper|Fabric|Vanilla|Purpur/)[0].trim()));
-  await expect(rows.first()).toContainText("Broken");
-  await sortBy(page, "Name", "Players");
+  const names = () => rows.getByRole("checkbox").evaluateAll((boxes) => boxes.map((b) => (b.getAttribute("aria-label") ?? "").replace(/^Select /, "")));
+  // Newest activity first: the one with players on, then the one asleep a
+  // while, then the one last up a day ago, then the one never up.
+  await expect.poll(names).toEqual(["survival", "lobby", "creative", "broken"]);
+  await sortBy(page, "Last activity", "Players");
   await expect(rows.first()).toContainText("Survival");
   await expect(page).toHaveURL(/\?sort=players$/);
   await sortBy(page, "Players", "Status");
@@ -32,8 +34,33 @@ test("servers are put in order, and what is chosen stays in the address", async 
   await expect(page.getByRole("button", { name: "Sort: Status" })).toBeVisible();
   await expect.poll(names).toEqual(inOrder);
   // The first is what there is without asking.
-  await sortBy(page, "Status", "Name");
+  await sortBy(page, "Status", "Last activity");
   await expect(page).toHaveURL(/\/o\/friends$/);
+});
+
+test("servers are in order of their last activity unless asked otherwise, a new one among the first", async ({ page, as, api, org }) => {
+  await as("owner");
+  const slug = await org(["fresh"]);
+  const [made] = await api("owner").get<Record<string, any>[]>(`/orgs/${slug}/servers`);
+  const ago = (hours: number) => new Date(Date.now() - hours * 3600_000).toISOString();
+  // Two made long ago: one played an hour ago, one not for days.
+  const other = (name: string, active: string) => ({ ...made, name, createdAt: ago(240), revision: "1", spec: { ...made.spec, displayName: name[0].toUpperCase() + name.slice(1) }, status: { ...made.status, phase: "Stopped", lastActive: active } });
+  await page.route(`**/api/v1/orgs/${slug}/servers`, async (route) =>
+    route.fulfill({ json: [...(await (await route.fetch()).json()), other("played", ago(1)), other("old", ago(72))] }),
+  );
+  await page.goto(`/o/${slug}`);
+  const rows = page.getByRole("main").getByRole("listitem");
+  await expect(rows).toHaveCount(3);
+  const names = () => rows.getByRole("checkbox").evaluateAll((boxes) => boxes.map((b) => (b.getAttribute("aria-label") ?? "").replace(/^Select /, "")));
+  await expect(page.getByRole("button", { name: "Sort: Last activity" })).toBeVisible();
+  // Never started, it is first for being just made.
+  await expect.poll(names).toEqual(["fresh", "played", "old"]);
+  await sortBy(page, "Last activity", "Name");
+  await expect.poll(names).toEqual(["fresh", "old", "played"]);
+  await expect(page).toHaveURL(/\?sort=name$/);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Sort: Name" })).toBeVisible();
+  await expect.poll(names).toEqual(["fresh", "old", "played"]);
 });
 
 test("servers are narrowed, by several things at once, and each can be taken off", async ({ page, as }) => {
@@ -89,7 +116,7 @@ test("what is ticked follows the list as it is shown", async ({ page, as }) => {
 test("an address that asks for what is not there still works, and can be cleared", async ({ page, as }) => {
   await as("owner");
   await page.goto("/o/friends?sort=nothing&software=Forge");
-  await expect(page.getByRole("button", { name: "Sort: Name" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sort: Last activity" })).toBeVisible();
   await expect(page.getByText("No servers match.")).toBeVisible();
   await page.getByRole("button", { name: "Stop filtering by Forge" }).click();
   await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(4);

@@ -113,6 +113,10 @@ player lists. You can be in several; switch between them at the top left.
 Only the panel's administrator can make organizations (**New
 organization**).
 
+The **Servers** page lists them newest activity first: the last time each
+was up, or when it was made if that is later. **Sort** puts them by name,
+status or players instead.
+
 ### Roles
 
 | Role | Can |
