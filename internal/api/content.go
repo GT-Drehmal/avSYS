@@ -451,6 +451,7 @@ func (s *Server) pinModpack(ctx context.Context, pack *avsysv1.ModpackSpec) erro
 func (s *Server) resolveContent(ctx context.Context, spec, previous *avsysv1.MinecraftServerSpec, found []FoundFile) error {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
+	noteAsked(ctx, spec)
 	keepPanelNotes(spec, previous)
 
 	if pack := spec.Modpack; pack != nil && (pack.Source == avsysv1.SourceModrinth || pack.Source == avsysv1.SourceCurseForge) {
@@ -707,17 +708,7 @@ func (s *Server) uploadContent(w http.ResponseWriter, r *http.Request, u *store.
 	// The file is in place; now list it. Someone may be editing the server at
 	// the same moment, so a conflicting write is retried on fresh state.
 	for attempt := 0; ; attempt++ {
-		mods := mc.Spec.Mods[:0:0]
-		for _, m := range mc.Spec.Mods {
-			if m.Source != avsysv1.SourceUpload || m.Project != name {
-				mods = append(mods, m)
-			}
-		}
-		mc.Spec.Mods = append(mods, entry)
-		// It takes the place of a dependency the panel added that it is.
-		if controller.ListsDependencies(&mc.Spec) {
-			replaceProvided(&mc.Spec, func(m *avsysv1.ContentRef) bool { return m.Source == avsysv1.SourceUpload && m.Project == name })
-		}
+		listUpload(&mc.Spec, entry)
 		err := s.Client.Update(r.Context(), mc)
 		if err == nil {
 			break

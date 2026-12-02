@@ -35,6 +35,11 @@
   "file": "version-kinswathe.json"
  },
  {
+  "url": "https://api.modrinth.com/v2/version/vKINS000",
+  "has": "",
+  "file": "version-kinswathe-old.json"
+ },
+ {
   "url": "https://api.modrinth.com/v2/version/vWATHE01",
   "has": "",
   "file": "version-wathe.json"

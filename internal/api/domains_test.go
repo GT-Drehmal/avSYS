@@ -59,6 +59,13 @@ func TestDomainsAreTheirOrganizations(t *testing.T) {
 	if code, name := p.do("outsider", "PATCH", "/orgs/beta/servers/early", `{"spec":{"expose":{"type":"Router","hostname":"later.alpha.example.org"}}}`); code != 409 || name != "domain_claimed" {
 		t.Errorf("moving to another name under it: %d %s, want 409 domain_claimed", code, name)
 	}
+	// A dry run of either says the same.
+	if code, name := p.do("outsider", "PATCH", "/orgs/beta/servers/early?dryRun=true", `{"spec":{"expose":{"type":"Router","hostname":"later.alpha.example.org"}}}`); code != 409 || name != "domain_claimed" {
+		t.Errorf("a dry run of moving to another name under it: %d %s, want 409 domain_claimed", code, name)
+	}
+	if code, msg := p.do("outsider", "PATCH", "/orgs/beta/servers/manual?dryRun=true", `{"spec":{"displayName":"Manual"}}`); code != 200 {
+		t.Errorf("a dry run of changing something else: %d %s", code, msg)
+	}
 
 	// Members see their organization's domains, and that they cannot change them.
 	if code, got := p.get("viewer", "GET", "/orgs/alpha/domains", ""); code != 200 || got["editable"] != false || len(got["domains"].([]any)) != 1 {

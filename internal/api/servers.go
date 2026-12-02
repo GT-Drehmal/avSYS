@@ -458,6 +458,7 @@ func (s *Server) getServer(w http.ResponseWriter, r *http.Request, u *store.User
 }
 
 func (s *Server) createServer(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	r, dry := planning(r)
 	a, err := s.org(r, u, store.RoleAdmin)
 	if err != nil {
 		return err
@@ -490,9 +491,15 @@ func (s *Server) createServer(w http.ResponseWriter, r *http.Request, u *store.U
 		// another has its original's, and one made from a template the
 		// template's description.
 		Notes *string `json:"notes"`
+		// Uploads are, for a dry run, the files to be uploaded once it is
+		// made.
+		Uploads []plannedUpload `json:"uploads"`
 	}
 	if err := decode(r, &raw); err != nil {
 		return err
+	}
+	if dry {
+		notesOf(r.Context()).uploads = raw.Uploads
 	}
 	if raw.Notes != nil {
 		notes, err := checkNotes(*raw.Notes)
@@ -638,6 +645,9 @@ func (s *Server) createServer(w http.ResponseWriter, r *http.Request, u *store.U
 	if err := s.checkHostnameOwner(r.Context(), a.Org, in.Spec.Expose.Hostname); err != nil {
 		return err
 	}
+	if dry {
+		return s.answerPlan(w, r, &in.Spec, nil)
+	}
 	if err := s.ensureNamespace(r.Context(), a.Org.Slug); err != nil {
 		return err
 	}
@@ -744,6 +754,7 @@ func errNameHasHistory(name string) error {
 // version it was pinned with: a patch that changes either and does not name
 // a build drops the old one, and the server gets the newest build instead.
 func (s *Server) updateServer(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	r, dry := planning(r)
 	a, mc, err := s.server(r, u, store.RoleAdmin)
 	if err != nil {
 		return err
@@ -759,6 +770,9 @@ func (s *Server) updateServer(w http.ResponseWriter, r *http.Request, u *store.U
 	}
 	if len(in.Spec) == 0 && in.Notes == nil {
 		return errBadRequest("Nothing to change: send {\"spec\": {...}} or {\"notes\": \"...\"}.")
+	}
+	if dry && len(in.Spec) == 0 {
+		return errBadRequest("A dry run is of a change to the spec.")
 	}
 	if in.Notes != nil {
 		notes, err := checkNotes(*in.Notes)
@@ -809,6 +823,15 @@ func (s *Server) updateServer(w http.ResponseWriter, r *http.Request, u *store.U
 			if err := s.checkWorldVersion(r, s.ranOn(r.Context(), mc, previous), &mc.Spec); err != nil {
 				return err
 			}
+		}
+		if dry {
+			// A new hostname is held to who claims what, as the change is.
+			if mc.Spec.Expose.Hostname != router.NormalizeHostname(previous.Expose.Hostname) {
+				if err := s.checkHostnameOwner(r.Context(), a.Org, mc.Spec.Expose.Hostname); err != nil {
+					return err
+				}
+			}
+			return s.answerPlan(w, r, &mc.Spec, previous)
 		}
 		// A pack uploaded before, given another address now, has its file
 		// removed, which a snapshot under way may be copying: not while one is.

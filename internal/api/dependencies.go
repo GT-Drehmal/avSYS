@@ -130,6 +130,17 @@ func (s *Server) listDependencies(ctx context.Context, spec, previous *avsysv1.M
 			added = append(added, i)
 		}
 	}
+	// What each of those needs is worked out anew: another version of one
+	// may need less than it did.
+	for _, i := range added {
+		by := spec.Mods[i].Project
+		for j := range spec.Mods {
+			m := &spec.Mods[j]
+			if m.NeededBy = slices.DeleteFunc(m.NeededBy, func(b string) bool { return b == by }); len(m.NeededBy) == 0 {
+				m.NeededBy = nil
+			}
+		}
+	}
 	if err := s.addNeeded(ctx, spec, added, found); err != nil {
 		return err
 	}
@@ -231,8 +242,8 @@ var skipped sync.Map
 // addNeeded adds what the entries at added need, and what that needs.
 func (s *Server) addNeeded(ctx context.Context, spec *avsysv1.MinecraftServerSpec, added []int, found []FoundFile) error {
 	t := targetOf(spec)
-	// The mod IDs the server has, and the entry that gives each (-1 for a
-	// file in its folders).
+	// The mod IDs the server has, and the entry that gives each (-1-j for
+	// found[j], a file in its folders).
 	has := map[string]int{}
 	for i, m := range spec.Mods {
 		for _, id := range m.Provides {
@@ -241,10 +252,10 @@ func (s *Server) addNeeded(ctx context.Context, spec *avsysv1.MinecraftServerSpe
 			}
 		}
 	}
-	for _, f := range found {
+	for j, f := range found {
 		for _, id := range f.Provides {
 			if _, ok := has[id]; !ok {
-				has[id] = -1
+				has[id] = -1 - j
 			}
 		}
 	}
@@ -300,7 +311,8 @@ func (s *Server) addNeeded(ctx context.Context, spec *avsysv1.MinecraftServerSpe
 				need(at, by.Project)
 				continue
 			}
-			if slices.ContainsFunc(found, func(f FoundFile) bool { return f.Project == p.ID }) {
+			if j := slices.IndexFunc(found, func(f FoundFile) bool { return f.Project == p.ID }); j >= 0 {
+				noteFound(ctx, &found[j], by.Project)
 				continue
 			}
 			switch p.ProjectType {
@@ -327,6 +339,8 @@ func (s *Server) addNeeded(ctx context.Context, spec *avsysv1.MinecraftServerSpe
 					if at, ok := has[info.ids[0]]; ok {
 						if at >= 0 {
 							need(at, by.Project)
+						} else {
+							noteFound(ctx, &found[-1-at], by.Project)
 						}
 						continue
 					}
