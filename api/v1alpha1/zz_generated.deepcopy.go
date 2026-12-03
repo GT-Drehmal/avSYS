@@ -340,6 +340,11 @@ func (in *MinecraftServerStatus) DeepCopyInto(out *MinecraftServerStatus) {
 		in, out := &in.LastActive, &out.LastActive
 		*out = (*in).DeepCopy()
 	}
+	if in.Discardable != nil {
+		in, out := &in.Discardable, &out.Discardable
+		*out = make([]string, len(*in))
+		copy(*out, *in)
+	}
 	if in.Snapshots != nil {
 		in, out := &in.Snapshots, &out.Snapshots
 		*out = new(SnapshotStatus)

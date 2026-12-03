@@ -355,6 +355,12 @@ the game only has to start again, so **Restart now** keeps open terminals
 and editors. Upgrading the panel does not show it: a running server takes
 the new version at its next restart.
 
+Admins can press **Discard** beside it instead: the settings that wait go
+back to how the server started, and nothing waits any more. Content and
+a new picture can't be put back this way, as their files changed already:
+they still wait for the restart, and with only those waiting there is no
+**Discard**. The activity log shows who discarded.
+
 Admins can change the **address** and **memory** right there: press the
 pencil beside one (it shows when you point at it or tab to it, and always
 on a touch screen), change it, then **Save** or Enter; **Cancel** or Esc

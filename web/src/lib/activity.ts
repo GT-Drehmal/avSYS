@@ -12,6 +12,8 @@ export function didWhat(a: Activity): string {
       return "restarted the server";
     case "server.update":
       return "changed the settings";
+    case "server.discard":
+      return "discarded pending changes";
     case "server.notes":
       return "changed the notes";
     case "server.create":

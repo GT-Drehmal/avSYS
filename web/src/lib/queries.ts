@@ -307,6 +307,16 @@ export function useServerAction(org: string, name: string) {
   });
 }
 
+/** Puts the settings that wait for a restart back as the running server started with them. */
+export function useDiscardPending(org: string, name: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<Server>(`${serverPath(org, name)}/discard`),
+    onSuccess: (server) => applyServer(qc, server),
+    onError,
+  });
+}
+
 /** A change that puts a server on an older version than its world, said to be meant once that was asked. */
 export interface NewerWorldMeant {
   spec: SpecPatch;

@@ -149,7 +149,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	if waiting && (wait == 0 || wait > time.Minute) {
 		result.RequeueAfter = time.Minute
 	}
-	return result, r.updateStatus(ctx, mc, pod, svc, ports, pending, outdated)
+	return result, r.updateStatus(ctx, mc, pod, svc, ports, pending, outdated, discardable(pod, reached, pending, r.Config))
 }
 
 // leftOf reports whether an object belongs to another server than this one,
@@ -683,7 +683,7 @@ func pictureWaits(mc *avsysv1.MinecraftServer, pod *corev1.Pod) bool {
 	return changed != "" && WantsMinecraft(mc) && changed == GameUp(pod)
 }
 
-func (r *Reconciler) updateStatus(ctx context.Context, mc *avsysv1.MinecraftServer, pod *corev1.Pod, svc *corev1.Service, ports []avsysv1.PortStatus, pending, outdated bool) error {
+func (r *Reconciler) updateStatus(ctx context.Context, mc *avsysv1.MinecraftServer, pod *corev1.Pod, svc *corev1.Service, ports []avsysv1.PortStatus, pending, outdated bool, discardable []string) error {
 	orig := mc.DeepCopy()
 	st := &mc.Status
 
@@ -701,6 +701,7 @@ func (r *Reconciler) updateStatus(ctx context.Context, mc *avsysv1.MinecraftServ
 	st.Ports = ports
 	st.PendingRestart = pending
 	st.Outdated = outdated
+	st.Discardable = discardable
 	st.PendingPicture = pictureWaits(mc, pod)
 	st.ObservedGeneration = mc.Generation
 	st.Restarts = 0

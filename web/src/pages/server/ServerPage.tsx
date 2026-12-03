@@ -10,10 +10,10 @@ import { Heads } from "../../components/PlayerLists";
 import { ServerActions } from "../../components/ServerActions";
 import { holdsTheServer, OperationRow } from "../../components/Snapshots";
 import { useOrg } from "../../components/Shell";
-import { Button, CopyText, cx, Empty, Modal, Notice, Status, Loading } from "../../components/ui";
+import { Button, Confirm, CopyText, cx, Empty, Modal, Notice, Status, Loading } from "../../components/ui";
 import { api, atLeast, serverIcon, serverPath, type Operation, type Role, type Server } from "../../lib/api";
 import { describeSoftware, displayName } from "../../lib/format";
-import { keys, useAction, useMe, useMeta, useRunning, useServer, useServerAction, useServerSnapshots } from "../../lib/queries";
+import { keys, useAction, useDiscardPending, useMe, useMeta, useRunning, useServer, useServerAction, useServerSnapshots } from "../../lib/queries";
 import { others, useHere, usePresence } from "../../lib/presence";
 import { sshCommand, vscodeURL } from "../../lib/ssh";
 import { toast } from "../../lib/toast";
@@ -110,6 +110,29 @@ function Fact({ label, children, wide, editable }: { label: string; children: Re
   );
 }
 
+/** Settings as the Settings tab names them, by their names in the spec. */
+const settingWords: Record<string, string> = {
+  resources: "memory",
+  properties: "properties",
+  jvm: "JVM flags",
+  version: "version",
+  loader: "software",
+  loaderVersion: "loader build",
+  gameJava: "Java",
+  resourcePack: "resource pack",
+  ops: "operators",
+  whitelist: "whitelist",
+  ports: "extra ports",
+  image: "image",
+  env: "environment",
+  eula: "EULA",
+};
+
+/** "memory, properties and JVM flags". */
+function listed(words: string[]) {
+  return words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}` : (words[0] ?? "");
+}
+
 export function ServerPage() {
   const { pathname } = useLocation();
   const { org = "", server: name = "" } = useParams();
@@ -128,6 +151,11 @@ export function ServerPage() {
   // generation of its settings that change made. Said at once, until the
   // status is of that change, when the status says whether a restart is due.
   const [restartDue, setRestartDue] = useState<number | null>(null);
+  const discard = useDiscardPending(org, name);
+  const [discarding, setDiscarding] = useState(false);
+  // The generation of its settings a discard made: until the status is of
+  // it, what it says waits is from before.
+  const [discarded, setDiscarded] = useState<number | null>(null);
   const navigate = useNavigate();
   const meta = useMeta().data;
   // A server being made from a snapshot, or restored, is held stopped until
@@ -165,6 +193,8 @@ export function ServerPage() {
   const on = players?.sample?.map((p) => ({ name: p.name, uuid: p.id })) ?? players?.names?.map((name) => ({ name })) ?? [];
   // A web map's page, served on the port opened for it.
   const map = modReached(spec.ports, status.ports, (k) => !!k.map);
+  // What a discard puts back, in the words the settings use.
+  const goesBack = [...new Set((status.discardable ?? []).map((n) => settingWords[n] ?? n))];
 
   return (
     <div className="flex flex-col">
@@ -280,9 +310,16 @@ export function ServerPage() {
           <Notice
             action={
               canOperate && (
-                <Button size="sm" loading={action.isPending && action.variables === "restart"} onClick={() => action.mutate("restart", { onSuccess: () => setRestartDue(null) })}>
-                  Restart now
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  {canEdit && goesBack.length > 0 && (discarded === null || (status.observedGeneration ?? 0) >= discarded) && (
+                    <Button size="sm" variant="ghost" onClick={() => setDiscarding(true)}>
+                      Discard
+                    </Button>
+                  )}
+                  <Button size="sm" loading={action.isPending && action.variables === "restart"} onClick={() => action.mutate("restart", { onSuccess: () => setRestartDue(null) })}>
+                    Restart now
+                  </Button>
+                </div>
               )
             }
           >
@@ -314,6 +351,28 @@ export function ServerPage() {
         </ErrorBoundary>
       </div>
       <ConnectDialog server={server} open={connecting} onOpenChange={setConnecting} />
+      <Confirm
+        open={discarding}
+        onOpenChange={setDiscarding}
+        title="Discard all pending changes?"
+        description={
+          <>
+            Back to how the server started: {listed(goesBack)}.
+            {status.pendingPicture && " The picture still waits for a restart."}
+          </>
+        }
+        action="Discard"
+        loading={discard.isPending}
+        onConfirm={() =>
+          discard.mutate(undefined, {
+            onSuccess: (s) => {
+              setDiscarding(false);
+              setRestartDue(null);
+              setDiscarded(s.generation ?? null);
+            },
+          })
+        }
+      />
     </div>
   );
 }
