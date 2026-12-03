@@ -954,7 +954,10 @@ members' Minecraft accounts, the players on its saved lists, who is on its
 servers, and everyone who has joined them (each server's `usercache.json`,
 read again every 2 minutes). **Viewer.** Returns
 `[{name, uuid, bedrock?}]`, each player once, sorted by name. A Bedrock
-player's `name` is their gamertag.
+player's `name` is their gamertag. With `?server=<name>` (**Operator**), as
+the console asks, each player also says which of that server's lists they
+are on, as its files have them: `lists: ["whitelist", "ops", "banned"]`,
+and players on one who are not known otherwise are added.
 
 ### `GET /orgs/{org}/known-players/{name}`
 

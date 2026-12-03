@@ -191,3 +191,43 @@ func TestCheckPlayerName(t *testing.T) {
 		t.Errorf("Mojang not answering: %d", code)
 	}
 }
+
+// For the console, the players on a server's whitelist, operators and ban
+// list are marked as such, those not known otherwise added; only for
+// operators, and only of the organization's own servers.
+func TestKnownPlayersOnAServersLists(t *testing.T) {
+	p := newPanel(t)
+	ctx := context.Background()
+	if err := p.srv.Store.AddMinecraftAccount(ctx, p.users["operator"].ID, &store.MinecraftAccount{UUID: strings.Repeat("a", 32), Name: "Ada"}, true); err != nil {
+		t.Fatal(err)
+	}
+	sc := filesFrom(t, p, sftp.InMemHandler())
+	writeFile(t, sc, userCache, `[{"name":"Eve","uuid":"eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"}]`)
+	writeFile(t, sc, "whitelist.json", `[{"name":"Eve","uuid":"eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"},{"name":"Ada","uuid":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}]`)
+	writeFile(t, sc, "ops.json", `[{"name":"Ada","uuid":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","level":4}]`)
+	writeFile(t, sc, "banned-players.json", `[{"name":"Mallory","uuid":"99999999-9999-9999-9999-999999999999","reason":"griefing"}]`)
+	p.addServer("beta", "hidden", "play.beta.example")
+
+	code, body := call(p, "operator", "GET", "/orgs/alpha/known-players?server=world", "")
+	var players []knownPlayer
+	if err := json.Unmarshal([]byte(body), &players); code != http.StatusOK || err != nil {
+		t.Fatalf("%d %s", code, body)
+	}
+	var got []string
+	for _, pl := range players {
+		got = append(got, pl.Name+":"+strings.Join(pl.Lists, ","))
+	}
+	if want := "Ada:whitelist,ops Eve:whitelist Mallory:banned"; strings.Join(got, " ") != want {
+		t.Errorf("got %s, want %s", strings.Join(got, " "), want)
+	}
+	// Without a server, no lists.
+	if _, got := knownNames(t, p, "viewer", "alpha"); got != "Ada Eve" {
+		t.Errorf("without a server: %s", got)
+	}
+	if code, _ := call(p, "viewer", "GET", "/orgs/alpha/known-players?server=world", ""); code != http.StatusForbidden {
+		t.Errorf("a viewer asking for a server's lists: %d", code)
+	}
+	if code, _ := call(p, "operator", "GET", "/orgs/alpha/known-players?server=hidden", ""); code != http.StatusNotFound {
+		t.Errorf("another organization's server: %d", code)
+	}
+}

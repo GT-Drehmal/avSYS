@@ -4,7 +4,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { McText } from "../../components/McText";
 import { cx, Input, Select } from "../../components/ui";
 import { toast } from "../../lib/toast";
-import { api, ApiError, atLeast, serverPath } from "../../lib/api";
+import { api, ApiError, atLeast, type KnownPlayer, serverPath } from "../../lib/api";
+import type { Players } from "../../lib/completion";
 import { bytes, plain } from "../../lib/format";
 import { CommandInput, useCommandTree } from "./CommandInput";
 import { useServerContext } from "./ServerPage";
@@ -278,7 +279,20 @@ function LiveConsole() {
   const canRun = atLeast(role, "operator");
   const tree = useCommandTree(server, canRun && running);
   const online = server.status.players?.names;
-  const players = useMemo(() => online ?? [], [online]);
+  // Everyone the organization knows, and who is on this server's lists, for
+  // commands that take any player: asked again after each command.
+  const known = useQuery({
+    queryKey: ["known-players", server.org, server.name],
+    queryFn: () => api.get<KnownPlayer[]>(`/orgs/${server.org}/known-players?server=${encodeURIComponent(server.name)}`),
+    enabled: canRun && running,
+    staleTime: 30_000,
+  });
+  const players = useMemo((): Players => {
+    // Bedrock players go by a name of Floodgate's in game, which only the lists have.
+    const java = (known.data ?? []).filter((p) => !p.bedrock);
+    const on = (list: "whitelist" | "ops" | "banned") => known.data && java.filter((p) => p.lists?.includes(list)).map((p) => p.name);
+    return { online: online ?? [], known: java.map((p) => p.name), whitelist: on("whitelist"), ops: on("ops"), banned: on("banned") };
+  }, [online, known.data]);
 
   const append = useCallback((more: Line[]) => setLines((prev) => [...prev, ...more].slice(-maxLines)), []);
 
@@ -359,6 +373,8 @@ function LiveConsole() {
       // panel learned to do this still answers here.
       const { output } = await api.post<{ output: string }>(`${path}/console`, { command: text, as: "server" });
       if (output.trim()) append(toLines(output.replace(/\n$/, "").split("\n"), "output"));
+      // It may have put a player on a list, or taken one off.
+      known.refetch();
     } catch (err) {
       append(toLines([err instanceof ApiError ? err.message : "The command failed."], "error"));
     } finally {
@@ -410,6 +426,7 @@ function LiveConsole() {
             onChange={setCommand}
             onHistory={onHistory}
             tree={tree}
+            org={server.org}
             players={players}
             disabled={!running}
             placeholder={running ? "Run a server command, e.g. list" : "Start the server to run commands"}

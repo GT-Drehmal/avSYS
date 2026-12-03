@@ -19,6 +19,32 @@ async function checkName(org: string, name: string): Promise<KnownPlayer | null>
   }
 }
 
+/**
+ * Who has a Java name nobody known has, asked once typing pauses on it
+ * (wanted): the account, if any, and what to say of it meanwhile, or of
+ * none, or of Mojang not answering. Never holds typing up.
+ */
+export function useNameCheck(org: string, word: string, wanted: boolean) {
+  const [settled, setSettled] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(word), pause);
+    return () => clearTimeout(t);
+  }, [word]);
+  const ready = wanted && settled === word;
+  const check = useQuery({
+    queryKey: ["player-name", org, word.toLowerCase()],
+    queryFn: () => checkName(org, word),
+    enabled: ready,
+    retry: false,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+  const note = !ready ? null : check.isFetching ? "Checking…" : check.data === null ? "No such player" : check.isError ? "Mojang didn't answer" : null;
+  // Only the name asked: Mojang answers for that one or none.
+  const found = ready && check.data && check.data.name.toLowerCase() === word.toLowerCase() ? check.data : null;
+  return { found, note };
+}
+
 interface Props {
   org: string;
   id: string;
@@ -57,22 +83,10 @@ export function PlayerNamesBox({ org, id, value, onChange, kind, rows = 4, place
 
   // A Java name no known player's starts with, once typing pauses on it.
   const unknown = kind !== "bedrock" && javaName.test(word) && matches.length === 0 && !(known.data ?? []).some((p) => p.name.toLowerCase().startsWith(word.toLowerCase())) && !known.isPending;
-  const [settled, setSettled] = useState("");
-  useEffect(() => {
-    const t = setTimeout(() => setSettled(word), pause);
-    return () => clearTimeout(t);
-  }, [word]);
-  const check = useQuery({
-    queryKey: ["player-name", org, word.toLowerCase()],
-    queryFn: () => checkName(org, word),
-    enabled: unknown && settled === word,
-    retry: false,
-    staleTime: 5 * 60_000,
-    refetchOnWindowFocus: false,
-  });
-  const found = unknown && settled === word && check.data && !typed.has(bare(check.data.name)) ? check.data : null;
+  const check = useNameCheck(org, word, unknown);
+  const found = check.found && !typed.has(bare(check.found.name)) ? check.found : null;
   const options = found ? [...offered, found] : offered;
-  const note = !unknown || settled !== word ? null : check.isFetching ? "Checking…" : check.data === null ? "No such player" : check.isError ? "Mojang didn't answer" : null;
+  const note = check.note;
 
   const open = !!at && !hidden && word !== "" && (options.length > 0 || note !== null);
   const chosen = active.word === word ? Math.min(active.at, options.length - 1) : 0;

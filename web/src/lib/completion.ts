@@ -43,6 +43,21 @@ export interface Hint {
   optional: boolean;
 }
 
+/**
+ * The players to offer. Online ones go wherever a player does; known ones,
+ * who need not be on, only where any player goes (a game profile, as
+ * `whitelist add` takes). The names on a server's lists, where known, come
+ * first for a command that takes players off one, and are left out for one
+ * that puts them on it.
+ */
+export interface Players {
+  online: string[];
+  known?: string[];
+  whitelist?: string[];
+  ops?: string[];
+  banned?: string[];
+}
+
 export interface Completion {
   /** Where the word being completed starts. */
   start: number;
@@ -52,9 +67,45 @@ export interface Completion {
   suggestions: string[];
   /** The arguments that can go here. */
   hints: Hint[];
+  /** Whether any player, by name, can go here: one nobody knows is worth checking. */
+  profile?: boolean;
 }
 
 const none = (start: number, word = ""): Completion => ({ start, word, suggestions: [], hints: [] });
+
+/** The commands that take a game profile, and the list each puts players on (+) or takes them off (-). */
+const listCommand = /(?:^\/?|\srun\s+)(whitelist add|whitelist remove|op|deop|ban|pardon) +\S*$/i;
+const listOf: Record<string, [keyof Players, "+" | "-"]> = {
+  "whitelist add": ["whitelist", "+"],
+  "whitelist remove": ["whitelist", "-"],
+  op: ["ops", "+"],
+  deop: ["ops", "-"],
+  ban: ["banned", "+"],
+  pardon: ["banned", "-"],
+};
+
+/** Each name once, in any case, the first kept. */
+function once(names: string[]): string[] {
+  const seen = new Set<string>();
+  return names.filter((n) => {
+    const key = n.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** The players to offer for a game profile, for the line so far. */
+function profilesFor(before: string, p: Players): string[] {
+  const all = [...p.online, ...(p.known ?? [])];
+  const command = listCommand.exec(before)?.[1].toLowerCase();
+  const [list, way] = command ? listOf[command] : [];
+  const on = list ? (p[list] as string[] | undefined) : undefined;
+  if (!on) return once(all);
+  if (way === "-") return once([...on, ...all]);
+  const listed = new Set(on.map((n) => n.toLowerCase()));
+  return once(all).filter((n) => !listed.has(n.toLowerCase()));
+}
 
 /** What a redirect, or a node with nowhere to go, leads to. */
 function follow(root: CommandNode, node: CommandNode): CommandNode {
@@ -227,14 +278,15 @@ export function typeOf(node: CommandNode): string {
 const colors = ["aqua", "black", "blue", "dark_aqua", "dark_blue", "dark_gray", "dark_green", "dark_purple", "dark_red", "gold", "gray", "green", "light_purple", "red", "reset", "white", "yellow"];
 
 /** Values an argument can be given, where they are few or known: before the word typed filters them. */
-function valuesOf(node: CommandNode, players: string[]): string[] {
+function valuesOf(node: CommandNode, players: string[], profiles: string[]): string[] {
   switch (node.parser) {
     case "brigadier:bool":
       return ["true", "false"];
     case "minecraft:gamemode":
       return ["adventure", "creative", "spectator", "survival"];
-    case "minecraft:entity":
     case "minecraft:game_profile":
+      return [...profiles, "@a", "@p", "@r", "@s"];
+    case "minecraft:entity":
     case "minecraft:score_holder": {
       const players_ = node.properties?.type === "players";
       const selectors = players_ ? ["@a", "@p", "@r", "@s"] : ["@a", "@e", "@p", "@r", "@s"];
@@ -269,10 +321,12 @@ const startsWith = (s: string, prefix: string) => s.toLowerCase().startsWith(pre
 /**
  * What can be typed at the cursor: the commands, subcommands and values
  * that start with the word being typed, and the arguments expected there.
- * players are names to offer where a player or entity goes.
+ * players are names to offer where a player or entity goes: those online,
+ * or more (see Players).
  */
-export function complete(root: CommandNode, text: string, cursor = text.length, players: string[] = []): Completion {
+export function complete(root: CommandNode, text: string, cursor = text.length, players: string[] | Players = []): Completion {
   const before = text.slice(0, cursor);
+  const p: Players = Array.isArray(players) ? { online: players } : players;
   const first = before.startsWith("/") ? 1 : 0;
   // Nothing typed yet: nothing to offer, as the game does.
   if (before.length === first) return none(first);
@@ -312,8 +366,10 @@ export function complete(root: CommandNode, text: string, cursor = text.length, 
   const word = before.slice(pos);
   const out: Completion = none(pos, word);
   const named = new Set<string>();
+  const profiles = profilesFor(before, p);
   for (const { node } of ends.filter((e) => e.pos === pos)) {
-    const c = offer(node, word, players);
+    const c = offer(node, word, p.online, profiles);
+    if (!word.includes(" ") && Object.values(node.children ?? {}).some((n) => n.parser === "minecraft:game_profile")) out.profile = true;
     for (const s of c.suggestions) if (!out.suggestions.includes(s)) out.suggestions.push(s);
     for (const h of c.hints) {
       const key = `${h.name}:${h.type}`;
@@ -339,7 +395,7 @@ function idOf(node: CommandNode): number {
 }
 
 /** What can come at a node, for the word typed so far there. */
-function offer(node: CommandNode, word: string, players: string[]): { suggestions: string[]; hints: Hint[] } {
+function offer(node: CommandNode, word: string, players: string[], profiles: string[]): { suggestions: string[]; hints: Hint[] } {
   const children = Object.entries(node.children ?? {});
   const args = children.filter(([, c]) => c.type === "argument");
   const optional = !!node.executable;
@@ -358,7 +414,7 @@ function offer(node: CommandNode, word: string, players: string[]): { suggestion
     .map(([n]) => n)
     .sort();
   for (const n of literals) add(n);
-  for (const [, c] of args) for (const v of valuesOf(c, players)) add(v);
+  for (const [, c] of args) for (const v of valuesOf(c, players, profiles)) add(v);
   // A word that is nothing here, with no argument it could be, is past
   // what is known.
   if (args.length === 0 && suggestions.length === 0) return { suggestions: [], hints: [] };
