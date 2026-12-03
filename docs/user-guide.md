@@ -204,7 +204,8 @@ Other ways in, which open the same form:
 
 ### Software
 
-**Game version**: choose a **Server type**:
+**Game version**: choose a **Server type**. Each shows its project's logo,
+as the server list, a server's page and the templates do:
 
 | Type | |
 | --- | --- |
