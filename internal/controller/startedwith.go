@@ -140,7 +140,7 @@ func Discard(was *avsysv1.MinecraftServerSpec, mc *avsysv1.MinecraftServer, cfg 
 	contentSame := equality.Semantic.DeepEqual(was.Mods, mc.Spec.Mods) && equality.Semantic.DeepEqual(was.Modpack, mc.Spec.Modpack) && was.DependenciesListed == mc.Spec.DependenciesListed
 	from, to := reflect.ValueOf(was).Elem(), reflect.ValueOf(&back).Elem()
 	var names []string
-	software := false
+	pendingGroups := map[string]bool{}
 	for i := range to.NumField() {
 		name := specName(to.Type().Field(i))
 		if equality.Semantic.DeepEqual(from.Field(i).Interface(), to.Field(i).Interface()) {
@@ -166,28 +166,37 @@ func Discard(was *avsysv1.MinecraftServerSpec, mc *avsysv1.MinecraftServer, cfg 
 		if podHash(alone, cfg) == now {
 			continue
 		}
-		if softwareField[name] {
+		if group := fieldGroup[name]; group != "" {
 			// Put back together, below: one goes with the others.
-			software = true
+			pendingGroups[group] = true
 			continue
 		}
 		to.Field(i).Set(from.Field(i))
 		names = append(names, name)
 	}
-	if software && contentSame {
-		for i := range to.NumField() {
-			if name := specName(to.Type().Field(i)); softwareField[name] && !equality.Semantic.DeepEqual(from.Field(i).Interface(), to.Field(i).Interface()) {
-				to.Field(i).Set(from.Field(i))
-				names = append(names, name)
-			}
+	// Software goes with content, which stays where it changed.
+	if !contentSame {
+		delete(pendingGroups, "software")
+	}
+	for i := range to.NumField() {
+		if name := specName(to.Type().Field(i)); pendingGroups[fieldGroup[name]] && !equality.Semantic.DeepEqual(from.Field(i).Interface(), to.Field(i).Interface()) {
+			to.Field(i).Set(from.Field(i))
+			names = append(names, name)
 		}
 	}
 	return back, names
 }
 
-// softwareField names the settings that say what software a server runs:
-// the game version, its loader, and the Java for them.
-var softwareField = map[string]bool{"version": true, "loader": true, "loaderVersion": true, "gameJava": true}
+// fieldGroup names the settings put back only together, as one: what
+// software a server runs (the game version, its loader, and the Java for
+// them); and how its game is launched, its JVM flags and its environment,
+// where a server made before the flags were settings has them
+// (USE_AIKAR_FLAGS, JVM_OPTS), which are not read once the flags are set,
+// and which Settings moves into them.
+var fieldGroup = map[string]string{
+	"version": "software", "loader": "software", "loaderVersion": "software", "gameJava": "software",
+	"jvm": "launch", "env": "launch",
+}
 
 // specName is a spec field's name in JSON.
 func specName(f reflect.StructField) string {

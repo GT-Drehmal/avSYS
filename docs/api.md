@@ -1214,7 +1214,10 @@ Only what waits is put back: a change that needs no restart stays, as do
 content (`mods`, `modpack`, `dependenciesListed`), whose files changed
 already, and with content changed, the software it is pinned to
 (`version`, `loader`, `loaderVersion`, `gameJava`) and `ports`, opened
-for it; a resource pack uploaded or replaced since; and a new picture. Those still wait for the
+for it; a resource pack uploaded or replaced since; and a new picture.
+`jvm` and `env` go back together, since launch flags an older server has
+in `env` (`USE_AIKAR_FLAGS`, `JVM_OPTS`) move into `jvm` when its
+settings are saved. Those still wait for the
 restart. `status.discardable` names what it would put back. Returns the
 server. `nothing_pending` (409) when nothing can be put back: the server
 is not running, nothing waits, or only what cannot be put back does.

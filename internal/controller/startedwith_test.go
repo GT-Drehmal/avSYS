@@ -2,11 +2,13 @@ package controller
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -354,4 +356,63 @@ func TestDiscard(t *testing.T) {
 			t.Errorf("%s: discardable %v with nothing waiting", c.name, got)
 		}
 	}
+}
+
+// A server made before launch flags were settings has them in its
+// environment. Saving its Settings moves them into its JVM flags, which
+// Discard puts back with the environment, as one: the flags back, and
+// not one without the other, which would leave a change waiting and lose
+// the flags at the next start.
+func TestDiscardPutsLegacyLaunchFlagsBack(t *testing.T) {
+	scheme := runtime.NewScheme()
+	if err := clientgoscheme.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	if err := avsysv1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	on := true
+	// Started with its flags in its environment, as made before.
+	legacy := server(func(mc *avsysv1.MinecraftServer) {
+		mc.Spec.Env = []corev1.EnvVar{{Name: "USE_AIKAR_FLAGS", Value: "true"}, {Name: "JVM_OPTS", Value: "-XX:+UseZGC"}, {Name: "TZ", Value: "UTC"}}
+	})
+	pod := buildPod(legacy, Config{})
+	pod.Status.ContainerStatuses = []corev1.ContainerStatus{{Name: MinecraftContainer, Ready: true, State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{StartedAt: metav1.NewTime(time.Now().Add(-time.Hour))}}}}
+	// Settings saved while it runs, with more memory: the flags moved into
+	// their own fields, out of its environment.
+	mc := legacy.DeepCopy()
+	mc.Spec.JVM = avsysv1.JVMSpec{AikarFlags: &on, ExtraFlags: "-XX:+UseZGC"}
+	mc.Spec.Env = []corev1.EnvVar{{Name: "TZ", Value: "UTC"}}
+	mc.Spec.Resources.Memory = resource.MustParse("6Gi")
+
+	cl := fake.NewClientBuilder().WithScheme(scheme).WithObjects(mc.DeepCopy(), pod).Build()
+	r := &Reconciler{Client: cl, Reader: cl, Scheme: scheme}
+	if _, pending, _, _, err := r.ensurePod(context.Background(), mc); err != nil || !pending {
+		t.Fatalf("saved Settings: pending %v (%v), want pending", pending, err)
+	}
+	started, ok := StartedWith(pod)
+	if !ok {
+		t.Fatal("no settings noted")
+	}
+	back, names := Discard(started, mc, Config{})
+	if want := "env,jvm,resources"; strings.Join(sorted(names), ",") != want {
+		t.Errorf("put back %v, want %s", names, want)
+	}
+	if !equality.Semantic.DeepEqual(back, legacy.Spec) {
+		t.Errorf("put back as\n%+v\nwant as it started\n%+v", back, legacy.Spec)
+	}
+	// Saved so, nothing waits.
+	after := mc.DeepCopy()
+	after.Spec = back
+	cl = fake.NewClientBuilder().WithScheme(scheme).WithObjects(after.DeepCopy(), pod).Build()
+	r = &Reconciler{Client: cl, Reader: cl, Scheme: scheme}
+	if _, pending, _, _, err := r.ensurePod(context.Background(), after); err != nil || pending {
+		t.Errorf("after the discard: pending %v (%v), want nothing pending", pending, err)
+	}
+}
+
+func sorted(s []string) []string {
+	s = slices.Clone(s)
+	slices.Sort(s)
+	return s
 }
