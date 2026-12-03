@@ -325,6 +325,8 @@ func TestOrganizationRoutes(t *testing.T) {
 		{"POST " + server + "/{action}", "/orgs/alpha/servers/world/start", "", store.RoleOperator, 200},
 		{"POST " + server + "/{action}", "/orgs/alpha/servers/world/restart", "", store.RoleOperator, 200},
 		{"POST " + server + "/{action}", "/orgs/alpha/servers/world/explode", "", store.RoleOperator, 404},
+		// 409: allowed, and then nothing waits for a restart to put back.
+		{"POST " + server + "/discard", "/orgs/alpha/servers/world/discard", "", store.RoleAdmin, 409},
 		// 409: allowed, and then refused because the server is not running.
 		{"POST " + server + "/console", "", `{"command":"list"}`, store.RoleOperator, 409},
 		{"GET " + server + "/console", "", "", store.RoleViewer, 0},

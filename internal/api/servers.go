@@ -793,6 +793,13 @@ func (s *Server) updateServer(w http.ResponseWriter, r *http.Request, u *store.U
 		}
 		in.Notes = &notes
 	}
+	return s.changeSpec(w, r, u, a, mc, func(*avsysv1.MinecraftServer) (json.RawMessage, error) { return in.Spec, nil }, in.Notes, dry, "server.update")
+}
+
+// changeSpec changes a server's settings by the merge patch patchFor makes
+// of it as it is now, and its notes too where they are given: the one way
+// its settings are changed, checked and followed up, whoever asks for it.
+func (s *Server) changeSpec(w http.ResponseWriter, r *http.Request, u *store.User, a *access, mc *avsysv1.MinecraftServer, patchFor func(*avsysv1.MinecraftServer) (json.RawMessage, error), notes *string, dry bool, action string) error {
 	release, err := s.changing(mc, false)
 	if err != nil {
 		return err
@@ -814,7 +821,11 @@ func (s *Server) updateServer(w http.ResponseWriter, r *http.Request, u *store.U
 		if mc, err = s.live(r.Context(), mc); err != nil {
 			return err
 		}
-		if previous, err = s.mergeSpec(r.Context(), a, mc, in.Spec); err != nil {
+		var patch json.RawMessage
+		if patch, err = patchFor(mc); err != nil {
+			return err
+		}
+		if previous, err = s.mergeSpec(r.Context(), a, mc, patch); err != nil {
 			return err
 		}
 		// Made older than its world, which it then cannot open, a modpack by
@@ -882,9 +893,9 @@ func (s *Server) updateServer(w http.ResponseWriter, r *http.Request, u *store.U
 	if rp := mc.Spec.ResourcePack; controller.GameVersionOf(previous) != controller.GameVersionOf(&mc.Spec) && rp != nil && len(rp.Stack) > 0 {
 		go s.restackFor(context.WithoutCancel(r.Context()), client.ObjectKeyFromObject(mc))
 	}
-	s.audit(r.Context(), u, a.Org, "server.update", mc.Name, "")
-	if in.Notes != nil {
-		if err := s.Store.SetServerNotes(r.Context(), a.Org.ID, mc.Name, *in.Notes); err != nil {
+	s.audit(r.Context(), u, a.Org, action, mc.Name, "")
+	if notes != nil {
+		if err := s.Store.SetServerNotes(r.Context(), a.Org.ID, mc.Name, *notes); err != nil {
 			return err
 		}
 		// Its pages elsewhere may have heard of the change before the notes.

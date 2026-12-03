@@ -549,6 +549,7 @@ func (s *Server) Handler() http.Handler {
 	api("PATCH /orgs/{org}/servers/{server}", s.authed(s.updateServer))
 	api("DELETE /orgs/{org}/servers/{server}", s.authed(s.deleteServer))
 	api("POST /orgs/{org}/servers/{server}/{action}", s.authed(s.serverAction))
+	api("POST /orgs/{org}/servers/{server}/discard", s.authed(s.discardPending))
 	api("PUT /orgs/{org}/servers/{server}/content", s.authed(s.uploadContent))
 	api("POST /orgs/{org}/content/ids", s.authed(s.contentIDs))
 	api("PUT /orgs/{org}/servers/{server}/modpack", s.authed(s.putModpack))

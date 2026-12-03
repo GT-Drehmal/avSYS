@@ -564,6 +564,10 @@ export interface ServerStatus {
   pendingRestart?: boolean;
   /** Its picture changed while the game was up; pendingRestart is then true too. */
   pendingPicture?: boolean;
+  /** Its pod is not as the panel would make it now, as after an upgrade: the next restart makes it again. */
+  outdated?: boolean;
+  /** Settings that wait for a restart and can be put back as the game started with them, by their names in the spec. */
+  discardable?: string[];
   /** The generation of its settings the status is of. */
   observedGeneration?: number;
   /** The cluster node the server runs on. */
