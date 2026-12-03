@@ -674,8 +674,16 @@ the file only brings what was in the bin back into the lists, and the
 offsite copy keeps a snapshot in the bin until it is removed for good here.
 
 **Restore** takes a snapshot first, stops the server, restores the files
-with `restic restore --delete` inside the workspace, and puts the
-server's software settings back from the record.
+with `restic restore --delete --overwrite if-changed` inside the
+workspace, and puts the server's software settings back from the record.
+A file whose size and modification time are the snapshot's is not read,
+only its permissions and times set, so putting a server back to the same
+snapshot again, as between rounds of an event, reads and writes only what
+changed. Snapshots are taken with `--ignore-ctime`: a restore sets the
+times of every file it puts back, which changes their change time, and the
+snapshot taken before the next restore would otherwise read every file
+again. A file is still read when its size, modification time or inode
+changed.
 
 **Templates and the world library** live in the same repository, as
 snapshots the organization's snapshot list does not show (tag

@@ -727,7 +727,9 @@ a name away, clear it and choose **None**.
 the server back to it: its world, settings, game version and mods. The
 server stops while its files are put back, then starts again. A snapshot
 is taken first, so you can undo it. Memory, storage, address and sleep are
-left as they are.
+left as they are. Only what changed since is written back, so putting a
+server back to the same snapshot again, as between rounds of an event, is
+quick even for a large world.
 
 **A new server from a snapshot.** **New server** on any snapshot. Under the
 name of a server that was deleted, it brings that server back. Otherwise it
