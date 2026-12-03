@@ -58,13 +58,48 @@ type usage struct {
 	Memory string `json:"memory"`
 }
 
+// podUse is what a running server's pod uses at a moment, game and
+// workspace: most of what its game may use, rising and falling over the
+// hours as a game's memory does, and CPU busier while the memory grows.
+type podUse struct {
+	mc          *avsysv1.MinecraftServer
+	cpu, memory float64
+}
+
+func (m *metricsStandIn) podsUse(ctx context.Context, at time.Time) ([]podUse, error) {
+	var servers avsysv1.MinecraftServerList
+	if err := m.cluster.List(ctx, &servers); err != nil {
+		return nil, err
+	}
+	var out []podUse
+	for i := range servers.Items {
+		mc := &servers.Items[i]
+		if mc.Status.Phase != avsysv1.PhaseRunning {
+			continue
+		}
+		limit := float64(mc.Spec.Resources.Memory.Value())
+		out = append(out, podUse{
+			mc:     mc,
+			memory: limit * (0.55 + 0.25*wave(at, 50*time.Minute, float64(i)/5)),
+			cpu:    400 + 900*wave(at, 13*time.Minute, float64(i)/3),
+		})
+	}
+	return out, nil
+}
+
+// The workspace beside each game.
+const (
+	workspaceCPU    = 2
+	workspaceMemory = 18 << 20
+)
+
 func (m *metricsStandIn) Pods(ctx context.Context) ([]byte, error) {
 	if !m.on {
 		return nil, apierrors.NewNotFound(schema.GroupResource{Group: "metrics.k8s.io", Resource: "pods"}, "")
 	}
 	at := m.now()
-	var servers avsysv1.MinecraftServerList
-	if err := m.cluster.List(ctx, &servers); err != nil {
+	pods, err := m.podsUse(ctx, at)
+	if err != nil {
 		return nil, err
 	}
 	type container struct {
@@ -79,41 +114,44 @@ func (m *metricsStandIn) Pods(ctx context.Context) ([]byte, error) {
 	list := struct {
 		Items []pod `json:"items"`
 	}{Items: []pod{}}
-	for i, mc := range servers.Items {
-		if mc.Status.Phase != avsysv1.PhaseRunning {
-			continue
-		}
-		limit := float64(mc.Spec.Resources.Memory.Value())
-		// Most of what it may use, rising and falling over the hours as a
-		// game's memory does, and CPU busier while the memory grows.
-		memory := limit * (0.55 + 0.25*wave(at, 50*time.Minute, float64(i)/5))
-		cpu := 400 + 900*wave(at, 13*time.Minute, float64(i)/3)
+	for _, p := range pods {
 		list.Items = append(list.Items, pod{
-			Metadata:  metav1.ObjectMeta{Name: mc.Name, Namespace: mc.Namespace},
+			Metadata:  metav1.ObjectMeta{Name: p.mc.Name, Namespace: p.mc.Namespace},
 			Timestamp: at,
 			Containers: []container{
-				{Name: "minecraft", Usage: usage{CPU: resource.NewMilliQuantity(int64(cpu), resource.DecimalSI).String(), Memory: resource.NewQuantity(int64(memory), resource.BinarySI).String()}},
-				{Name: "workspace", Usage: usage{CPU: "2m", Memory: "18Mi"}},
+				{Name: "minecraft", Usage: usage{CPU: resource.NewMilliQuantity(int64(p.cpu), resource.DecimalSI).String(), Memory: resource.NewQuantity(int64(p.memory), resource.BinarySI).String()}},
+				{Name: "workspace", Usage: usage{CPU: resource.NewMilliQuantity(workspaceCPU, resource.DecimalSI).String(), Memory: resource.NewQuantity(workspaceMemory, resource.BinarySI).String()}},
 			},
 		})
 	}
 	return json.Marshal(list)
 }
 
-func (m *metricsStandIn) Nodes(context.Context) ([]byte, error) {
+// Nodes answers what each node uses: pc runs every server, so it uses what
+// their pods do and some more of its own; pi5 runs none.
+func (m *metricsStandIn) Nodes(ctx context.Context) ([]byte, error) {
 	if !m.on {
 		return nil, apierrors.NewNotFound(schema.GroupResource{Group: "metrics.k8s.io", Resource: "nodes"}, "")
 	}
 	at := m.now()
+	pods, err := m.podsUse(ctx, at)
+	if err != nil {
+		return nil, err
+	}
+	gib := float64(1 << 30)
+	cpu, memory := 600+600*wave(at, 13*time.Minute, 0), (3+1.5*wave(at, 50*time.Minute, 0))*gib
+	for _, p := range pods {
+		cpu += p.cpu + workspaceCPU
+		memory += p.memory + workspaceMemory
+	}
 	type node struct {
 		Metadata metav1.ObjectMeta `json:"metadata"`
 		Usage    usage             `json:"usage"`
 	}
-	gib := float64(1 << 30)
 	nodes := []node{
 		{Metadata: metav1.ObjectMeta{Name: "pc"}, Usage: usage{
-			CPU:    resource.NewMilliQuantity(int64(1800+2400*wave(at, 13*time.Minute, 0)), resource.DecimalSI).String(),
-			Memory: resource.NewQuantity(int64((9+3*wave(at, 50*time.Minute, 0))*gib), resource.BinarySI).String(),
+			CPU:    resource.NewMilliQuantity(int64(cpu), resource.DecimalSI).String(),
+			Memory: resource.NewQuantity(int64(memory), resource.BinarySI).String(),
 		}},
 		{Metadata: metav1.ObjectMeta{Name: "pi5"}, Usage: usage{
 			CPU:    resource.NewMilliQuantity(int64(150+100*wave(at, 7*time.Minute, 0.5)), resource.DecimalSI).String(),
@@ -123,6 +161,47 @@ func (m *metricsStandIn) Nodes(context.Context) ([]byte, error) {
 	return json.Marshal(struct {
 		Items []node `json:"items"`
 	}{nodes})
+}
+
+// NodeStats answers as a node's kubelet would: how full its disk is, the
+// images on the same disk. pc's 1 TiB holds about 400 GiB, and pi5's 128 GiB
+// about 30, growing a little and shrinking as a disk does.
+func (m *metricsStandIn) NodeStats(_ context.Context, node string) ([]byte, error) {
+	if !m.on {
+		return nil, apierrors.NewNotFound(schema.GroupResource{Resource: "nodes"}, node)
+	}
+	at := m.now()
+	gib := float64(1 << 30)
+	var capacity, used float64
+	switch node {
+	case "pc":
+		capacity, used = 1024*gib, (400+8*wave(at, 90*time.Minute, 0))*gib
+	case "pi5":
+		capacity, used = 128*gib, (30+2*wave(at, 70*time.Minute, 0.3))*gib
+	default:
+		return nil, apierrors.NewNotFound(schema.GroupResource{Resource: "nodes"}, node)
+	}
+	type fs struct {
+		Available int64 `json:"availableBytes"`
+		Capacity  int64 `json:"capacityBytes"`
+		Used      int64 `json:"usedBytes"`
+	}
+	disk := fs{Available: int64(capacity - used), Capacity: int64(capacity), Used: int64(used)}
+	images := disk
+	images.Used = int64(6 * gib)
+	var sum struct {
+		Node struct {
+			NodeName string `json:"nodeName"`
+			Fs       fs     `json:"fs"`
+			Runtime  struct {
+				ImageFs fs `json:"imageFs"`
+			} `json:"runtime"`
+		} `json:"node"`
+		Pods []struct{} `json:"pods"`
+	}
+	sum.Node.NodeName, sum.Node.Fs, sum.Node.Runtime.ImageFs = node, disk, images
+	sum.Pods = []struct{}{}
+	return json.Marshal(sum)
 }
 
 // seedNodes makes the nodes the stand-in answers for, and puts the first

@@ -26,12 +26,20 @@ interface BarProps {
   text: string;
   /** Where nothing is known to measure it against, no bar is drawn. */
   share?: number;
+  /** avSYS's servers' part of it, drawn bright over the rest, where known. */
+  part?: number;
   title: string;
   to?: string;
 }
 
-function Bar({ label, text, share, title, to }: BarProps) {
+const percent = (n: number) => `${Math.min(100, Math.max(0, n * 100))}%`;
+
+function Bar({ label, text, share, part, title, to }: BarProps) {
   const tone = share === undefined ? undefined : level(share);
+  // The bright colour: the accent, or amber or red as it fills. The rest of
+  // what is in use is the same, dimmed towards the track (app.css).
+  const colour = tone === "full" ? "var(--color-danger)" : tone === "high" ? "var(--color-warn)" : "var(--color-accent)";
+  const twoTone = share !== undefined && part !== undefined;
   const body = (
     <>
       <span className="flex items-baseline justify-between gap-2 text-[11px] leading-tight">
@@ -47,12 +55,24 @@ function Bar({ label, text, share, title, to }: BarProps) {
           aria-valuenow={Math.round(share * 100)}
           aria-valuetext={text}
           data-level={tone}
-          className="mt-1 block h-1 overflow-hidden rounded-full bg-raised"
+          className="relative mt-1 block h-1.5 overflow-hidden rounded-full bg-raised"
         >
           <span
-            className={cx("block h-full rounded-full", tone === "full" ? "bg-danger" : tone === "high" ? "bg-warn" : "bg-accent")}
-            style={{ width: `${Math.min(100, share * 100)}%` }}
+            data-segment="used"
+            className="absolute inset-y-0 left-0 rounded-full"
+            style={{
+              width: percent(share),
+              background: twoTone ? `color-mix(in srgb, ${colour} var(--usage-dim), var(--color-raised))` : colour,
+            }}
           />
+          {twoTone && (
+            <span
+              data-segment="servers"
+              className="absolute inset-y-0 left-0 rounded-full"
+              // A line of the track's colour between the two parts.
+              style={{ width: percent(Math.min(part, share)), background: colour, boxShadow: "1px 0 0 var(--color-raised)" }}
+            />
+          )}
         </span>
       )}
     </>
@@ -70,9 +90,12 @@ function Bar({ label, text, share, title, to }: BarProps) {
 }
 
 /**
- * How much of the cluster is taken, at the foot of the sidebar: memory given
- * to servers that run, CPU in use, and storage. Not shown where the cluster
- * does not say, nor on a phone, where the sidebar is a bar along the top.
+ * How much of the cluster is taken, at the foot of the sidebar: what the
+ * nodes use of memory, CPU and disk, with avSYS's servers' part of it bright
+ * where it is known, and in each title.
+ * Not shown where the cluster does not say, nor on a phone, where the
+ * sidebar is a bar along the top. Storage alone is left out where the nodes'
+ * disks are not known.
  */
 export function UsageBars({ admin }: { admin: boolean }) {
   const summary = useQuery({
@@ -83,7 +106,7 @@ export function UsageBars({ admin }: { admin: boolean }) {
     retry: false,
   });
   const u = summary.data;
-  if (!u?.available || !u.memory || !u.cpu || !u.storage) return null;
+  if (!u?.available || !u.memory || !u.cpu) return null;
   const { memory, cpu, storage } = u;
   const to = admin ? "/nodes" : undefined;
   const share = (used: number, total?: number) => (total ? used / total : undefined);
@@ -92,25 +115,37 @@ export function UsageBars({ admin }: { admin: boolean }) {
     <section aria-label="Cluster usage" className="hidden flex-col gap-0.5 md:order-first md:mb-1 md:flex">
       <Bar
         label="Memory"
-        text={sizes(memory.given, memory.total)}
-        share={share(memory.given, memory.total)}
-        title={`Given to servers: ${size(memory.given)}. In use: ${size(memory.used)}. In all: ${size(memory.total)}.`}
+        text={sizes(memory.used, memory.total)}
+        share={share(memory.used, memory.total)}
+        part={memory.servers === undefined ? undefined : share(memory.servers, memory.total)}
+        title={`In use: ${size(memory.used)} of ${size(memory.total)}. ${
+          memory.servers === undefined
+            ? `Given to servers: ${size(memory.given)}.`
+            : `avSYS servers: ${size(memory.servers)} (given ${size(memory.given)}).`
+        }`}
         to={to}
       />
       <Bar
         label="CPU"
         text={`${figure(cpu.used / 1000)} / ${cores(cpu.total)} cores`}
         share={share(cpu.used, cpu.total)}
-        title={`In use: ${figure(cpu.used / 1000)} of ${cores(cpu.total)} cores.`}
+        part={cpu.servers === undefined ? undefined : share(cpu.servers, cpu.total)}
+        title={`In use: ${figure(cpu.used / 1000)} of ${cores(cpu.total)} cores.${
+          cpu.servers === undefined ? "" : ` avSYS servers: ${figure(cpu.servers / 1000)} cores.`
+        }`}
         to={to}
       />
-      <Bar
-        label="Storage"
-        text={storage.total ? sizes(storage.used, storage.total) : size(storage.used)}
-        share={share(storage.used, storage.total)}
-        title={`Servers: ${size(storage.servers)}. Snapshots: ${size(storage.snapshots)}.${storage.total ? ` In all: ${size(storage.total)}.` : ""}`}
-        to={to}
-      />
+      {storage?.disk !== undefined && storage.total ? (
+        <Bar
+          label="Storage"
+          text={sizes(storage.disk, storage.total)}
+          share={share(storage.disk, storage.total)}
+          // Sizes given, which may be more than the disks hold of them.
+          part={share(Math.min(storage.used, storage.disk), storage.total)}
+          title={`In use: ${size(storage.disk)} of ${size(storage.total)}. Given to avSYS servers: ${size(storage.servers)}. Snapshots: ${size(storage.snapshots)}.`}
+          to={to}
+        />
+      ) : null}
     </section>
   );
 }

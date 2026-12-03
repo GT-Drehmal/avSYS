@@ -69,6 +69,9 @@
   /* Saturation and lightness of a picture drawn from a name: behind, and the letters. */
   --placeholder-bg: 30% 16%;
   --placeholder-fg: 55% 68%;
+  /* The dim part of a usage bar: enough of its colour to stand 3:1 from the
+     track, for every accent and status colour (tests/usagebars.spec.ts). */
+  --usage-dim: 62%;
   /* The game's 16 colours (§0 to §f), moved to read on this theme's
      backgrounds: lib/mctext.ts has them too, and says how. */
   --mc-0: #898989;
@@ -96,6 +99,9 @@
  */
 [data-theme="light"] {
   color-scheme: light;
+  /* The dim part of a usage bar: enough of its colour to stand 3:1 from the
+     track, for every accent and status colour (tests/usagebars.spec.ts). */
+  --usage-dim: 74%;
   --color-bg: #f5f6f8;
   --color-surface: #ffffff;
   --color-raised: #eef0f3;

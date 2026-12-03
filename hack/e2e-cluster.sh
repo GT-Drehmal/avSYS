@@ -222,6 +222,14 @@ k -n avsys patch deployment avsys --as "$panel_sa" --dry-run=server --type strat
 [ "$(k -n avsys auth can-i patch deployments/another --as "$panel_sa")" = no ] || fail "the panel may change another Deployment beside it"
 [ "$(k -n default auth can-i patch deployments --as "$panel_sa")" = no ] || fail "the panel may change Deployments elsewhere"
 echo "ok: the panel may update its own Deployment, and no other"
+# The Storage bar: the panel reads how full each node's disk is from its
+# kubelet's stats, through the API server, as the panel's code asks for it;
+# and may only read there.
+k get --raw "/api/v1/nodes/$AGENT_NODE/proxy/stats/summary" --as "$panel_sa" |
+  python3 -c 'import json,sys; fs=json.load(sys.stdin)["node"]["fs"]; assert fs["capacityBytes"] > 0 and fs["usedBytes"] > 0, fs' ||
+  fail "the panel cannot read how full a node's disk is"
+[ "$(k auth can-i create nodes --subresource=proxy --as "$panel_sa")" = no ] || fail "the panel may do more than read through nodes/proxy"
+echo "ok: the panel may read how full nodes' disks are, and only read"
 for _ in $(seq 1 60); do
   curl -fsS -o /dev/null "$URL/api/v1/meta" 2>/dev/null && break
   sleep 2

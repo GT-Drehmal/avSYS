@@ -15,7 +15,9 @@ import (
 )
 
 // The bars at the foot of every page say how much of the cluster is taken:
-// memory given to servers that run, CPU in use, and storage. They are the
+// what the nodes really use of memory, CPU and disk, whoever uses it. What
+// avSYS takes of it (memory given to servers that run, servers' storage and
+// snapshots) is said beside, for pointing at the bars. They are the
 // same for everyone signed in, and say nothing of whose servers take it.
 // They are worked out once for each sample of what nodes use (every
 // usageEvery), the first time anyone asks after it, and that answer is
@@ -33,27 +35,34 @@ type usageSummary struct {
 
 type summaryMemory struct {
 	// Given is the memory servers that run may use, in bytes; Used what
-	// the nodes are using; Total what the nodes have for pods.
-	Given int64 `json:"given"`
-	Used  int64 `json:"used"`
-	Total int64 `json:"total"`
+	// the nodes are using; Total what the nodes have for pods. Servers is
+	// what servers' pods are using of Used, where every server that runs
+	// was measured.
+	Given   int64  `json:"given"`
+	Used    int64  `json:"used"`
+	Total   int64  `json:"total"`
+	Servers *int64 `json:"servers,omitempty"`
 }
 
 type summaryCPU struct {
 	// In thousandths of a core: in use on the nodes, and what they have
-	// for pods.
-	Used  int64 `json:"used"`
-	Total int64 `json:"total"`
+	// for pods; Servers as for memory.
+	Used    int64  `json:"used"`
+	Total   int64  `json:"total"`
+	Servers *int64 `json:"servers,omitempty"`
 }
 
 type summaryStorage struct {
 	// Used is Servers and Snapshots together, in bytes: the storage given
 	// to every server, running or not, and what the organizations'
-	// snapshots take. Total is the nodes' disks, where every node says.
+	// snapshots take.
 	Used      int64 `json:"used"`
 	Servers   int64 `json:"servers"`
 	Snapshots int64 `json:"snapshots"`
-	Total     int64 `json:"total,omitempty"`
+	// Disk is what the nodes' disks hold, of everything on them, and Total
+	// how large they are: both only where every node that is up says.
+	Disk  *int64 `json:"disk,omitempty"`
+	Total int64  `json:"total,omitempty"`
 }
 
 // summaryCache is the last answer, and the noting of what nodes use it
@@ -122,6 +131,7 @@ func (s *Server) workOutSummary(ctx context.Context) (view usageSummary, ok bool
 	}
 	memory, cpu := &summaryMemory{}, &summaryCPU{}
 	storage := &summaryStorage{}
+	var disk int64
 	disks := true
 	for i := range nodes.Items {
 		n := &nodes.Items[i]
@@ -140,13 +150,18 @@ func (s *Server) workOutSummary(ctx context.Context) (view usageSummary, ok bool
 		cpu.Used += used.CPU
 		memory.Total += n.Status.Allocatable.Memory().Value()
 		cpu.Total += n.Status.Allocatable.Cpu().MilliValue()
-		if disk, has := n.Status.Capacity[corev1.ResourceEphemeralStorage]; has && !disk.IsZero() {
-			storage.Total += disk.Value()
+		// Disks as for what nodes use, but not knowing them hides only
+		// the Storage bar.
+		if d, known := s.usage.disk(n.Name); known {
+			disk += d.Used
+			storage.Total += d.Capacity
 		} else {
 			disks = false
 		}
 	}
-	if !disks {
+	if disks {
+		storage.Disk = &disk
+	} else {
 		storage.Total = 0
 	}
 	for i := range servers.Items {
@@ -155,6 +170,9 @@ func (s *Server) workOutSummary(ctx context.Context) (view usageSummary, ok bool
 			memory.Given += mc.Spec.Resources.Memory.Value()
 		}
 		storage.Servers += mc.Spec.Storage.Size.Value()
+	}
+	if served, known := s.usage.serversInUse(); known {
+		memory.Servers, cpu.Servers = &served.Memory, &served.CPU
 	}
 	storage.Snapshots = s.snapshotBytes(ctx)
 	storage.Used = storage.Servers + storage.Snapshots

@@ -55,6 +55,14 @@ type usage struct {
 	checked   time.Time
 	// nodes is what each node was last using in all, by name.
 	nodes map[string]nodeInUse
+	// disks is what each node's disks last held, by name: of the nodes
+	// that answered. disksFailing names those that did not, for saying so
+	// only when that changes.
+	disks        map[string]nodeDisk
+	disksFailing string
+	// servers is what every server's pod was last using in all, nil where
+	// some server that runs was not measured.
+	servers *nodeInUse
 	// noted counts the times nodes was set, known or not: what is worked
 	// out from it is worked out again when it changes.
 	noted uint64
@@ -118,6 +126,50 @@ func (u *usage) setNodes(nodes map[string]nodeInUse) {
 	defer u.mu.Unlock()
 	u.nodes = nodes
 	u.noted++
+}
+
+// setServers sets what the servers' pods use in all, nil where that is not
+// known. Like disks, it is set before what nodes use.
+func (u *usage) setServers(servers *nodeInUse) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.servers = servers
+}
+
+// serversInUse returns what the servers' pods last used in all, if known.
+func (u *usage) serversInUse() (nodeInUse, bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.servers == nil {
+		return nodeInUse{}, false
+	}
+	return *u.servers, true
+}
+
+// setDisks sets what nodes' disks hold. It is set before what nodes use,
+// which is what has the bars worked out again.
+func (u *usage) setDisks(disks map[string]nodeDisk) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.disks = disks
+}
+
+// disk returns what a node's disks last held, if that is known.
+func (u *usage) disk(name string) (nodeDisk, bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	d, ok := u.disks[name]
+	return d, ok
+}
+
+// noteDisksFailing notes which nodes' disks could not be read, and says
+// whether that changed.
+func (u *usage) noteDisksFailing(names string) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	changed := names != u.disksFailing
+	u.disksFailing = names
+	return changed
 }
 
 // nodesNoted is how many times what nodes use has been set, from 1.
@@ -220,10 +272,12 @@ type podMetrics struct {
 // Metrics is where the panel reads what its pods and the cluster's nodes are
 // using: the metrics API's list of each, as the API answers it. Where the
 // cluster has no metrics API, the error is the API's own: not found, or
-// forbidden.
+// forbidden. NodeStats is one node's kubelet's summary, which says what its
+// disks hold.
 type Metrics interface {
 	Pods(ctx context.Context) ([]byte, error)
 	Nodes(ctx context.Context) ([]byte, error)
+	NodeStats(ctx context.Context, node string) ([]byte, error)
 }
 
 // kubeMetrics asks the cluster's metrics API.
@@ -236,6 +290,10 @@ func (m kubeMetrics) Pods(ctx context.Context) ([]byte, error) {
 
 func (m kubeMetrics) Nodes(ctx context.Context) ([]byte, error) {
 	return m.rest.Get().AbsPath("/apis/metrics.k8s.io/v1beta1/nodes").Do(ctx).Raw()
+}
+
+func (m kubeMetrics) NodeStats(ctx context.Context, node string) ([]byte, error) {
+	return m.rest.Get().AbsPath("/api/v1/nodes", node, "proxy/stats/summary").Do(ctx).Raw()
 }
 
 // metrics is where use is read from: nil where nothing can say.
@@ -299,10 +357,14 @@ func (s *Server) SampleUsage(ctx context.Context, now time.Time) {
 		return
 	}
 	s.usage.setAvailable(true, now)
+	// Nodes' disks are asked about while the metrics API is.
+	disks := make(chan map[string]nodeDisk, 1)
+	go func() { disks <- s.nodeDisks(ctx, s.metrics()) }()
 	nodes, err := s.nodeMetrics(ctx)
 	if err != nil {
 		s.Log.Warn("could not read what nodes are using", "error", err)
 	}
+	s.usage.setDisks(<-disks)
 	s.usage.setNodes(nodes)
 	s.usage.noteNodes(nodes, now)
 }
@@ -371,12 +433,16 @@ func nodesInUse(raw []byte) (map[string]nodeInUse, error) {
 // metrics API's list of pods where there is one, how many players are on
 // each that runs, and how fast its game ticks where ticks says, by
 // namespace/name. It lets go of what was noted of servers that are gone.
+// It also notes what the servers' pods use in all, game and workspace, for
+// the usage bars: only where every server that runs was measured.
 func (s *Server) noteUsage(raw []byte, ticks map[string]tickSample, servers []avsysv1.MinecraftServer, now time.Time) error {
 	type use struct {
 		at          time.Time
 		cpu, memory int64
 	}
 	used := map[string]use{}
+	// Each server's pod, all its containers.
+	whole := map[string]nodeInUse{}
 	if raw != nil {
 		var list podMetrics
 		if err := json.Unmarshal(raw, &list); err != nil {
@@ -386,21 +452,36 @@ func (s *Server) noteUsage(raw []byte, ticks map[string]tickSample, servers []av
 			if !strings.HasPrefix(pod.Metadata.Namespace, s.Config.NamespacePrefix) {
 				continue
 			}
+			key := pod.Metadata.Namespace + "/" + pod.Metadata.Name
+			all := whole[key]
 			for _, c := range pod.Containers {
-				// The game's own: the workspace beside it is the panel's.
+				cpu, memory := quantityOf(c.Usage["cpu"]), quantityOf(c.Usage["memory"])
+				all.CPU += cpu.MilliValue()
+				all.Memory += memory.Value()
+				// The game's own, for its graphs: the workspace beside it is
+				// the panel's.
 				if c.Name != controller.MinecraftContainer {
 					continue
 				}
-				cpu, memory := quantityOf(c.Usage["cpu"]), quantityOf(c.Usage["memory"])
-				used[pod.Metadata.Namespace+"/"+pod.Metadata.Name] = use{at: pod.Timestamp, cpu: cpu.MilliValue(), memory: memory.Value()}
+				used[key] = use{at: pod.Timestamp, cpu: cpu.MilliValue(), memory: memory.Value()}
 			}
+			whole[key] = all
 		}
 	}
+	var servedAll nodeInUse
+	servedKnown := raw != nil
 	keep := map[string]types.UID{}
 	for i := range servers {
 		mc := &servers[i]
 		key := mc.Namespace + "/" + mc.Name
 		keep[key] = mc.UID
+		if all, ok := whole[key]; ok {
+			servedAll.CPU += all.CPU
+			servedAll.Memory += all.Memory
+		} else if mc.Status.Phase == avsysv1.PhaseRunning {
+			// A part would read as the whole.
+			servedKnown = false
+		}
 		u, measured := used[key]
 		if !measured && mc.Status.Phase != avsysv1.PhaseRunning {
 			continue
@@ -421,6 +502,11 @@ func (s *Server) noteUsage(raw []byte, ticks map[string]tickSample, servers []av
 		s.usage.add(key, mc.UID, sample)
 	}
 	s.usage.keep(keep, now)
+	if servedKnown {
+		s.usage.setServers(&servedAll)
+	} else {
+		s.usage.setServers(nil)
+	}
 	return nil
 }
 
