@@ -1245,11 +1245,16 @@ server made before the panel kept this, or outside it, has none.
 `Sleeping` or `Error`), `message`, `address` (what players type),
 `ports` (where each extra port is reached), `version` (as the running game
 says), `players: {online, max, names}`, `maxPlayers`, `node`,
-`lastActive`, `restarts`, `pendingRestart`, `pendingPicture`, `snapshots`
-(the last one, and the last error) and `observedGeneration`.
-`pendingPicture` is true when the picture was set or removed while the game
-was up, which shows it only once it starts again; `pendingRestart` is then
-true too, and a restart is made in place.
+`lastActive`, `restarts`, `pendingRestart`, `pendingPicture`, `outdated`,
+`snapshots` (the last one, and the last error) and `observedGeneration`.
+`pendingRestart` is true when its settings changed while the game was up
+in a way the game takes only when it starts again. `pendingPicture` is true
+when the picture was set or removed while the game was up, which shows it
+only once it starts again; `pendingRestart` is then true too, and a
+restart is made in place. `outdated` is true when its pod is not the one
+the panel would make now, as after the panel was upgraded: nothing waits
+for a restart then, but the next one makes the pod again rather than
+starting the game again in place.
 
 ## A server's content
 

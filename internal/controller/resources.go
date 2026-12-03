@@ -1172,6 +1172,9 @@ func buildPod(mc *avsysv1.MinecraftServer, cfg Config) *corev1.Pod {
 	// Hashed before the node is filled in: where a server runs is not a
 	// setting whose change should ask for a restart.
 	annotations := map[string]string{annotationSpecHash: hashOf(spec)}
+	if was := encodeStartedWith(&mc.Spec); was != "" {
+		annotations[annotationStartedWith] = was
+	}
 	// Also after the hash, so that servers already running are not asked to
 	// restart for it: the end of the game's log is kept when it fails, and
 	// that is how the status can say why it stopped (see startFailure).
