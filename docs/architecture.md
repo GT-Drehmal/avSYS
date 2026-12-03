@@ -141,7 +141,27 @@ The pod has two containers and no init containers:
   `CURSEFORGE_FILES`, `MODS`, `PLUGINS` and `DATAPACKS` for content;
   `MODPACK_PLATFORM` and its fellows for a modpack; `RESOURCE_PACK` and
   `RESOURCE_PACK_SHA1`; `CUSTOM_SERVER_PROPERTIES`; `OPS` and `WHITELIST`;
-  and `spec.env` last.
+  and `spec.env` last. Launch flags go in `USE_AIKAR_FLAGS` and
+  `JVM_OPTS`, which the image puts last on the `java` command line.
+  On Java 17 and newer (by the image's tag; an unknown version runs on
+  `latest`), the panel also sets `JDK_JAVA_OPTIONS=-XX:-UseBASE64Intrinsics`.
+  It turns off Java's AVX-512 Base64 decoding, which some x86-64 CPUs
+  can be made to run out of bounds with
+  ([CVE-2026-114938](https://www.wiz.io/blog/cve-2026-114938-rce-java4shell-openjdk),
+  fixed in 17.0.21.1, 21.0.13.1 and 25.0.5.1); decoding takes the plain
+  path instead. The `java` launcher, which every way the image starts the
+  game goes through, puts `JDK_JAVA_OPTIONS` ahead of the command line, so
+  the server's own flags and environment stay as they are. A server that
+  adds `-XX:+UseBASE64Intrinsics` itself turns it back on. Where
+  `spec.env` sets `JDK_JAVA_OPTIONS`, the panel's entry comes after it as
+  `$(JDK_JAVA_OPTIONS) -XX:-UseBASE64Intrinsics`. Java 8 would not start
+  with the flag, and 8 and 11 are not affected, so they get none. It is in
+  the pod, not in the server's settings, so it goes into no copy or
+  template, and the settings show only the server's own flags. A running
+  server takes it at its next start.
+  The image is pulled as Kubernetes does by default for a tag other than
+  `latest`: once per node, then kept (see
+  [Server images](install.md#server-images)).
 - **`workspace`**: the image `avsys-workspace` of the panel's own version,
   with sshd, restic and rcon-cli, running as the same user as the game. It
   is what SSH, the web terminal, the file browser and snapshots reach. It
