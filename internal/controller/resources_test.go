@@ -654,7 +654,7 @@ func TestLoadingGameIsLetFinish(t *testing.T) {
 		mc := server(c.change)
 		cl := fake.NewClientBuilder().WithScheme(scheme).WithObjects(mc, pod).Build()
 		r := &Reconciler{Client: cl, Reader: cl, Scheme: scheme}
-		got, pending, wait, err := r.ensurePod(context.Background(), mc)
+		got, pending, _, wait, err := r.ensurePod(context.Background(), mc)
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
@@ -768,7 +768,7 @@ func TestSettledVersionIsNotPending(t *testing.T) {
 		})
 		cl := fake.NewClientBuilder().WithScheme(scheme).WithObjects(mc, pod).Build()
 		r := &Reconciler{Client: cl, Reader: cl, Scheme: scheme}
-		got, pending, _, err := r.ensurePod(context.Background(), mc)
+		got, pending, _, _, err := r.ensurePod(context.Background(), mc)
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
@@ -824,7 +824,7 @@ func TestSettledPodIsNotPending(t *testing.T) {
 		})
 		cl := fake.NewClientBuilder().WithScheme(scheme).WithObjects(mc, pod).Build()
 		r := &Reconciler{Client: cl, Reader: cl, Scheme: scheme}
-		got, pending, _, err := r.ensurePod(context.Background(), mc)
+		got, pending, _, _, err := r.ensurePod(context.Background(), mc)
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}

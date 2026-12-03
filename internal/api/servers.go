@@ -1187,9 +1187,11 @@ func (s *Server) serverAction(w http.ResponseWriter, r *http.Request, u *store.U
 // nothing new in them: a change made a moment ago, such as content taken
 // off, would otherwise be started without, and the old settings put back
 // what was removed. A picture changed since the game started is no such
-// change: the file is in place already.
+// change: the file is in place already. Nor when its pod is outdated, as
+// after the panel was upgraded: the restart is when the pod is made as
+// the panel makes them now.
 func restartsInPlace(mc *avsysv1.MinecraftServer) bool {
-	return mc.Status.Phase == avsysv1.PhaseRunning && !mc.Status.PendingRestart && mc.Status.ObservedGeneration == mc.Generation
+	return mc.Status.Phase == avsysv1.PhaseRunning && !mc.Status.PendingRestart && !mc.Status.Outdated && mc.Status.ObservedGeneration == mc.Generation
 }
 
 // live reads a server as it is now, where the cache may lag a change just

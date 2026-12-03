@@ -661,8 +661,14 @@ type MinecraftServerStatus struct {
 	LastActive *metav1.Time `json:"lastActive,omitempty"`
 	Restarts   int32        `json:"restarts,omitempty"`
 	// PendingRestart is true when the running server was started from an older
-	// spec; the changes apply on the next restart.
+	// spec; the changes apply on the next restart. A change in how the panel
+	// makes servers, as when it is upgraded, is none: see Outdated.
 	PendingRestart bool `json:"pendingRestart,omitempty"`
+	// Outdated is true when the running server's pod is not the one the
+	// panel would make now: made by an earlier version of the panel, or
+	// with earlier settings. Its next restart makes the pod again, rather
+	// than starting the game again in the same pod.
+	Outdated bool `json:"outdated,omitempty"`
 	// PendingPicture is true when the server's picture changed while its
 	// game was up: players see the new one once the game starts again,
 	// which restarting it in place is enough for.

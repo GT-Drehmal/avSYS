@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -128,10 +129,14 @@ func GameJava(version string) int {
 	}
 }
 
+// javaTags are the Java releases itzg/minecraft-server has a tag for, as
+// javaNN; its latest carries the newest.
+var javaTags = []int{8, 11, 17, 21, 25}
+
 // javaTag is the itzg/minecraft-server tag that carries at least the given
 // Java release.
 func javaTag(java int) string {
-	for _, have := range []int{8, 11, 17, 21, 25} {
+	for _, have := range javaTags {
 		if java <= have {
 			return "java" + strconv.Itoa(have)
 		}
@@ -193,6 +198,48 @@ func imageFor(mc *avsysv1.MinecraftServer) string {
 	return defaultImageRepo + ":" + javaTag(java)
 }
 
+// javaInTag finds the Java release in an image tag: java21, java17-alpine,
+// 2025.10.0-java21.
+var javaInTag = regexp.MustCompile(`(?:^|-)java(\d+)(?:-|$)`)
+
+// imageJava is the Java release in a server image, as far as its name says:
+// 0 when it does not.
+func imageJava(image string) int {
+	name, digest, _ := strings.Cut(image, "@")
+	repo, tag := name, ""
+	if i := strings.LastIndex(name, ":"); i > strings.LastIndex(name, "/") {
+		repo, tag = name[:i], name[i+1:]
+	}
+	if m := javaInTag.FindStringSubmatch(tag); m != nil {
+		n, _ := strconv.Atoi(m[1])
+		return n
+	}
+	itzg := repo == defaultImageRepo || strings.HasSuffix(repo, "/"+defaultImageRepo)
+	if itzg && (tag == "latest" || tag == "stable" || (tag == "" && digest == "")) {
+		return javaTags[len(javaTags)-1]
+	}
+	return 0
+}
+
+// base64Off turns off the JVM's fast Base64 decoding, whose AVX-512 form
+// can be made to write out of bounds on some x86-64 CPUs (CVE-2026-114938,
+// "Java4Shell"). Decoding takes the plain Java path instead. Java 17 and
+// newer are affected and know the flag; Java 8 would not start with it.
+const base64Off = "-XX:-UseBASE64Intrinsics"
+
+// closesBase64 says whether a server's game is started with base64Off: it
+// runs on Java 17 or newer, as far as its image says.
+func closesBase64(mc *avsysv1.MinecraftServer) bool {
+	return imageJava(imageFor(mc)) >= 17
+}
+
+// jdkJavaOptions is read by the java launcher of Java 9 and newer, which
+// puts it ahead of the command line's own options: every way the image
+// starts the game goes through that launcher. So the server's own flags,
+// in JVM_OPTS, come after and are left as they are; one that turns
+// base64Off on again is the server's own choice.
+const jdkJavaOptions = "JDK_JAVA_OPTIONS"
+
 // heapSize is the Java heap for a container memory limit, in the form the
 // image's MEMORY variable takes. A JVM running Minecraft needs memory beyond
 // its heap (code, threads, network buffers, the collector itself) that is
@@ -244,6 +291,17 @@ func minecraftEnv(mc *avsysv1.MinecraftServer, cfg Config) []corev1.EnvVar {
 	// wins over theirs: the image puts JVM_OPTS last.
 	if extra := strings.Join(strings.Fields(mc.Spec.JVM.ExtraFlags), " "); extra != "" {
 		env["JVM_OPTS"] = extra
+	}
+	// The panel's own flags reach Java apart from the server's, which stay
+	// as they are (see jdkJavaOptions). Where the server sets
+	// JDK_JAVA_OPTIONS itself, the panel's are added to it below.
+	ownJDKOptions := false
+	for _, e := range mc.Spec.Env {
+		ownJDKOptions = ownJDKOptions || e.Name == jdkJavaOptions
+	}
+	closes := closesBase64(mc)
+	if closes && !ownJDKOptions {
+		env[jdkJavaOptions] = base64Off
 	}
 
 	switch {
@@ -408,6 +466,11 @@ func minecraftEnv(mc *avsysv1.MinecraftServer, cfg Config) []corev1.EnvVar {
 			continue
 		}
 		out = append(out, e)
+	}
+	// After the server's own, which Kubernetes puts in its place: the
+	// server's options, then the panel's.
+	if closes && ownJDKOptions {
+		out = append(out, corev1.EnvVar{Name: jdkJavaOptions, Value: "$(" + jdkJavaOptions + ") " + base64Off})
 	}
 	return out
 }
@@ -1172,6 +1235,9 @@ func buildPod(mc *avsysv1.MinecraftServer, cfg Config) *corev1.Pod {
 	// Hashed before the node is filled in: where a server runs is not a
 	// setting whose change should ask for a restart.
 	annotations := map[string]string{annotationSpecHash: hashOf(spec)}
+	if was := encodeStartedWith(&mc.Spec); was != "" {
+		annotations[annotationStartedWith] = was
+	}
 	// Also after the hash, so that servers already running are not asked to
 	// restart for it: the end of the game's log is kept when it fails, and
 	// that is how the status can say why it stopped (see startFailure).

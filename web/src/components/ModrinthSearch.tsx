@@ -162,8 +162,8 @@ interface Props {
 /**
  * Modrinth, narrowed to what fits the server: a search box, categories and
  * an order to browse by, and a closer look at any result before adding it.
- * It fills its parent and scrolls its results inside it, so the parent must
- * have a height.
+ * It fills its parent and scrolls the filters and results inside it, under
+ * a search box that stays put, so the parent must have a height.
  */
 export function ModrinthSearch({ source = "modrinth", type, loader, gameVersion, fits, picked, onPick, busy, placeholder, pickLabels }: Props) {
   const [query, setQuery] = useState("");
@@ -203,24 +203,28 @@ export function ModrinthSearch({ source = "modrinth", type, loader, gameVersion,
   const hits = results.data?.pages.flatMap((p) => p.hits) ?? [];
   const total = results.data?.pages[0]?.total_hits;
 
-  // More are fetched as the end of the list comes into view.
-  const list = useRef<HTMLUListElement>(null);
+  // More are fetched as the end of the list comes into view. The filters
+  // scroll with the results, so that however much room they take the
+  // results can still be reached.
+  const scroller = useRef<HTMLDivElement>(null);
+  const shown = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLLIElement>(null);
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = results;
   useEffect(() => {
     // After a failure the next try is asked for by hand: the end of the list
     // is still in view, and would otherwise ask again without pause.
     if (!end.current || !hasNextPage || isFetchingNextPage || isFetchNextPageError) return;
-    const seen = new IntersectionObserver((entries) => entries[0].isIntersecting && fetchNextPage(), { root: list.current, rootMargin: "200px" });
+    const seen = new IntersectionObserver((entries) => entries[0].isIntersecting && fetchNextPage(), { root: scroller.current, rootMargin: "200px" });
     seen.observe(end.current);
     return () => seen.disconnect();
   }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage, hits.length]);
-  // A different search starts from the top.
+  // A different search starts from the top of its results, leaving the
+  // filters where they are while the results are not scrolled to yet.
   const filterKey = JSON.stringify(filters);
-  // In braces: Chromium's scrollTo returns a promise, and whatever an effect
-  // returns is called when it is cleaned up.
   useEffect(() => {
-    list.current?.scrollTo({ top: 0 });
+    const box = scroller.current;
+    const top = shown.current?.offsetTop ?? 0;
+    if (box && box.scrollTop > top) box.scrollTop = top;
   }, [filterKey]);
 
   const isPicked = (hit: ModrinthHit) => !!(picked?.has(hit.project_id) || picked?.has(hit.slug));
@@ -261,122 +265,126 @@ export function ModrinthSearch({ source = "modrinth", type, loader, gameVersion,
           ))}
         </Select>
         <Button icon={<SlidersHorizontal className="size-3.5" />} aria-expanded={filtering} onClick={() => setFiltering(!filtering)} className="shrink-0">
-          <span className="max-sm:hidden">Filters</span>
+          <span className="max-sm:sr-only">Filters</span>
           {narrowed > 0 && <span className="text-accent">{narrowed}</span>}
         </Button>
       </div>
-      {filtering && (
-        <div className="flex flex-col gap-2 rounded-md border border-line p-2.5">
-          <div role="group" aria-label="Categories" className="flex flex-wrap gap-1.5">
-            {categories.data?.map((c) => {
-              const on = chosen.includes(c);
-              return (
-                <button
-                  key={c}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setChosen(on ? chosen.filter((x) => x !== c) : [...chosen, c])}
-                  className={cx("h-6 rounded-full border px-2.5 text-xs", on ? "border-accent bg-accent-wash text-fg" : "border-line-strong text-muted hover:bg-raised hover:text-fg")}
-                >
-                  {tagName(c)}
-                </button>
-              );
-            })}
-            {categories.isError && <span className="text-xs text-muted">The categories could not be loaded.</span>}
-          </div>
-          {type === "mod" && sides && (
-            <fieldset className="flex flex-col gap-1 text-xs">
-              <legend className="mb-1 font-medium">Runs on</legend>
-              <div className="flex gap-4">
-                <label className="flex items-center gap-2">
-                  <input type="checkbox" checked={onServer} onChange={(e) => setOnServer(e.target.checked)} className="size-3.5 accent-(--color-accent)" />
-                  Server
-                </label>
-                <label className="flex items-center gap-2">
-                  <input type="checkbox" checked={onClient} onChange={(e) => setOnClient(e.target.checked)} className="size-3.5 accent-(--color-accent)" />
-                  Client
-                </label>
-              </div>
-              <span className="text-muted">Client mods run in each player's game, such as Sodium, and usually do nothing on a server.</span>
-            </fieldset>
-          )}
-          {narrowed > 0 && (
-            <button
-              type="button"
-              className="w-fit text-xs text-accent hover:underline"
-              onClick={() => {
-                setChosen([]);
-                setOnServer(true);
-                setOnClient(false);
-              }}
-            >
-              Clear filters
-            </button>
-          )}
-        </div>
-      )}
-      {total !== undefined && (
-        <p className="text-xs text-faint" aria-live="polite">
-          {total.toLocaleString()} {total === 1 ? "result" : "results"}
-          {fits && ` for ${fits}`}
-        </p>
-      )}
-      <ul ref={list} className="-mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto">
-        {hits.map((hit) => {
-          const chosen = isPicked(hit);
-          // One the panel cannot fetch is looked at, which says what to do instead.
-          const byHand = handOnly(hit);
-          return (
-            <li key={hit.project_id} className="flex items-center gap-1">
+      <div ref={scroller} className="relative -mx-2 flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain px-2">
+        {filtering && (
+          <div className="flex shrink-0 flex-col gap-2 rounded-md border border-line p-2.5">
+            <div role="group" aria-label="Categories" className="flex flex-wrap gap-1.5">
+              {categories.data?.map((c) => {
+                const on = chosen.includes(c);
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setChosen(on ? chosen.filter((x) => x !== c) : [...chosen, c])}
+                    className={cx("h-6 rounded-full border px-2.5 text-xs", on ? "border-accent bg-accent-wash text-fg" : "border-line-strong text-muted hover:bg-raised hover:text-fg")}
+                  >
+                    {tagName(c)}
+                  </button>
+                );
+              })}
+              {categories.isError && <span className="text-xs text-muted">The categories could not be loaded.</span>}
+            </div>
+            {type === "mod" && sides && (
+              <fieldset className="flex flex-col gap-1 text-xs">
+                <legend className="mb-1 font-medium">Runs on</legend>
+                <div className="flex gap-4">
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={onServer} onChange={(e) => setOnServer(e.target.checked)} className="size-3.5 accent-(--color-accent)" />
+                    Server
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={onClient} onChange={(e) => setOnClient(e.target.checked)} className="size-3.5 accent-(--color-accent)" />
+                    Client
+                  </label>
+                </div>
+                <span className="text-muted">Client mods run in each player's game, such as Sodium, and usually do nothing on a server.</span>
+              </fieldset>
+            )}
+            {narrowed > 0 && (
               <button
                 type="button"
-                disabled={chosen || busy}
-                onClick={() => (byHand ? setLooking(hit) : onPick(hit))}
-                className={cx("flex min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-2 text-left", chosen ? "opacity-60" : "hover:bg-raised")}
+                className="w-fit text-xs text-accent hover:underline"
+                onClick={() => {
+                  setChosen([]);
+                  setOnServer(true);
+                  setOnClient(false);
+                }}
               >
-                <ProjectIcon url={hit.icon_url} kind={hit.project_type} name={hit.title} />
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-baseline gap-2">
-                    <span className="truncate text-[13px] font-medium">{hit.title}</span>
-                    <span className="shrink-0 text-xs text-faint">by {hit.author}</span>
-                    {sideOf(hit) && <Chip>{sideOf(hit)}</Chip>}
-                    {byHand && <Chip className="border-warn/40 text-warn">upload by hand</Chip>}
-                  </span>
-                  <span className="block truncate text-xs text-muted">{hit.description}</span>
-                </span>
-                {chosen ? (
-                  <Check className="size-4 shrink-0 text-accent" />
-                ) : (
-                  <span className="flex shrink-0 items-center gap-1 font-mono text-[11px] text-faint">
-                    <Download className="size-3" />
-                    {compact.format(hit.downloads)}
-                  </span>
-                )}
+                Clear filters
               </button>
-              <Button size="sm" variant="ghost" icon={<Info className="size-4" />} aria-label={`About ${hit.title}`} title="About this" onClick={() => setLooking(hit)} className="mr-1 shrink-0" />
-            </li>
-          );
-        })}
-        {results.data && hits.length === 0 && (
-          <li className="px-2 py-8 text-center text-[13px] text-muted">
-            Nothing on {sourceNames[source]} matches that{fits ? ` for ${fits}` : " for this server"}.
-          </li>
+            )}
+          </div>
         )}
-        {results.isError && !isFetchNextPageError && <li className="px-2 py-8 text-center text-[13px] text-danger">{results.error.message}</li>}
-        {hasNextPage &&
-          (isFetchNextPageError ? (
-            <li className="flex items-center justify-center gap-3 py-3 text-xs text-muted">
-              Could not load more.
-              <Button size="sm" onClick={() => fetchNextPage()}>
-                Try again
-              </Button>
-            </li>
-          ) : (
-            <li ref={end} className="flex justify-center py-3">
-              <Spinner />
-            </li>
-          ))}
-      </ul>
+        <div ref={shown} className="flex flex-col gap-2.5">
+          {total !== undefined && (
+            <p className="text-xs text-faint" aria-live="polite">
+              {total.toLocaleString()} {total === 1 ? "result" : "results"}
+              {fits && ` for ${fits}`}
+            </p>
+          )}
+          <ul className="-mx-2 flex flex-col">
+            {hits.map((hit) => {
+              const chosen = isPicked(hit);
+              // One the panel cannot fetch is looked at, which says what to do instead.
+              const byHand = handOnly(hit);
+              return (
+                <li key={hit.project_id} className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={chosen || busy}
+                    onClick={() => (byHand ? setLooking(hit) : onPick(hit))}
+                    className={cx("flex min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-2 text-left", chosen ? "opacity-60" : "hover:bg-raised")}
+                  >
+                    <ProjectIcon url={hit.icon_url} kind={hit.project_type} name={hit.title} />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-baseline gap-2">
+                        <span className="truncate text-[13px] font-medium">{hit.title}</span>
+                        <span className="shrink-0 text-xs text-faint">by {hit.author}</span>
+                        {sideOf(hit) && <Chip>{sideOf(hit)}</Chip>}
+                        {byHand && <Chip className="border-warn/40 text-warn">upload by hand</Chip>}
+                      </span>
+                      <span className="block truncate text-xs text-muted">{hit.description}</span>
+                    </span>
+                    {chosen ? (
+                      <Check className="size-4 shrink-0 text-accent" />
+                    ) : (
+                      <span className="flex shrink-0 items-center gap-1 font-mono text-[11px] text-faint">
+                        <Download className="size-3" />
+                        {compact.format(hit.downloads)}
+                      </span>
+                    )}
+                  </button>
+                  <Button size="sm" variant="ghost" icon={<Info className="size-4" />} aria-label={`About ${hit.title}`} title="About this" onClick={() => setLooking(hit)} className="mr-1 shrink-0" />
+                </li>
+              );
+            })}
+            {results.data && hits.length === 0 && (
+              <li className="px-2 py-8 text-center text-[13px] text-muted">
+                Nothing on {sourceNames[source]} matches that{fits ? ` for ${fits}` : " for this server"}.
+              </li>
+            )}
+            {results.isError && !isFetchNextPageError && <li className="px-2 py-8 text-center text-[13px] text-danger">{results.error.message}</li>}
+            {hasNextPage &&
+              (isFetchNextPageError ? (
+                <li className="flex items-center justify-center gap-3 py-3 text-xs text-muted">
+                  Could not load more.
+                  <Button size="sm" onClick={() => fetchNextPage()}>
+                    Try again
+                  </Button>
+                </li>
+              ) : (
+                <li ref={end} className="flex justify-center py-3">
+                  <Spinner />
+                </li>
+              ))}
+          </ul>
+        </div>
+      </div>
     </div>
   );
 }
@@ -426,7 +434,7 @@ function ProjectDetail({ source, hit, loader, gameVersion, fits, tags, picked, h
         <ChevronLeft className="size-3.5" />
         Results
       </button>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain pr-1">
         <div className="flex items-start gap-3">
           <ProjectIcon url={hit.icon_url} size={56} kind={hit.project_type} name={hit.title} />
           <div className="min-w-0 flex-1">

@@ -185,6 +185,8 @@ type Server struct {
 	offsite    offsite
 	autoOps    autoOps
 	heads      heads
+	// joined is who has joined each server, read from its files now and then.
+	joined joinedPlayers
 	// listNameChecks is when each player on a saved list was last looked
 	// up for a new name, by UUID.
 	listNameChecks sync.Map
@@ -575,6 +577,8 @@ func (s *Server) Handler() http.Handler {
 	api("DELETE /orgs/{org}/player-lists/{list}", s.authed(s.deletePlayerList))
 	api("POST /orgs/{org}/player-lists/{list}/players", s.authed(s.addListPlayers))
 	api("DELETE /orgs/{org}/player-lists/{list}/players/{uuid}", s.authed(s.removeListPlayer))
+	api("GET /orgs/{org}/known-players", s.authed(s.listKnownPlayers))
+	api("GET /orgs/{org}/known-players/{name}", s.authed(s.checkPlayerName))
 	api("GET /players/{uuid}/head", s.authed(s.getPlayerHead))
 	api("GET /orgs/{org}/worlds", s.authed(s.listWorlds))
 	api("POST /orgs/{org}/worlds", s.authed(s.saveWorld))

@@ -2,7 +2,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, MoreHorizontal, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { BedrockMark, type Edition, Heads, NotAddedNotices, namesOf, notAddedOf, PlayerHead, PlayerNamesField, playerCount } from "../components/PlayerLists";
+import { BedrockMark, type Edition, Heads, NotAddedNotices, namesOf, notAddedOf, PlayerHead, playerCount } from "../components/PlayerLists";
+import { PlayerNamesField } from "../components/PlayerNames";
 import { ListBar } from "../components/ListBar";
 import { useOrg } from "../components/Shell";
 import { Button, Confirm, Empty, Field, Input, Loading, Menu, MenuContent, MenuItem, MenuTrigger, Modal, Notice, PageHeader, SearchBox } from "../components/ui";
@@ -124,7 +125,7 @@ function NewList({ org, onClose }: { org: string; onClose: () => void }) {
         }}
       >
         <Field label="Name">{(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} placeholder="Club members" maxLength={60} />}</Field>
-        <PlayerNamesField label="Players" edition={edition} onEdition={setEdition} value={names} onChange={setNames} optional rows={5} />
+        <PlayerNamesField org={org} label="Players" edition={edition} onEdition={setEdition} value={names} onChange={setNames} optional rows={5} />
         {error && <Notice tone="danger">{error}</Notice>}
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>
@@ -264,7 +265,7 @@ export function PlayerListPage() {
               add();
             }}
           >
-            <PlayerNamesField label="Add players" edition={edition} onEdition={setEdition} value={adding} onChange={setAdding} />
+            <PlayerNamesField org={org} label="Add players" already={list.players.map((p) => p.uuid)} edition={edition} onEdition={setEdition} value={adding} onChange={setAdding} />
             <div className="flex items-center gap-3">
               <Button type="submit" variant="primary" disabled={Object.values(namesOf(edition, adding)).every((n) => n.length === 0)} loading={busy === "add"}>
                 Add

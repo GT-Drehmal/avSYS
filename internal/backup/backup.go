@@ -1728,7 +1728,13 @@ func (m *Manager) snapshot(ctx context.Context, org string, ws *ssh.Client, meta
 	}
 	defer stop()
 
-	args := []string{"backup", dataDir, "--json", "--host", meta.Server}
+	// A file is read again when its size, modification time or inode
+	// differ from the last snapshot's. Its change time is not looked at: a
+	// restore sets the time and owner of every file it puts back, which
+	// changes that of all of them, and the first snapshot after each restore
+	// would read every file again. That is the snapshot taken before every
+	// restore, when a server is put back between rounds of an event.
+	args := []string{"backup", dataDir, "--json", "--host", meta.Server, "--ignore-ctime"}
 	for _, tag := range tags {
 		args = append(args, "--tag", tag)
 	}
@@ -1870,7 +1876,11 @@ func (m *Manager) restore(ctx context.Context, org string, ws *ssh.Client, id st
 	// The snapshot is addressed from its server directory and restored onto
 	// that directory. Restoring the whole snapshot onto / with --delete would
 	// remove everything outside the server directory as "not in the snapshot".
-	args := []string{"restore", snap.ID + ":" + dataDir, "--target", dataDir, "--json"}
+	// A file whose size and modification time are the snapshot's is taken to
+	// have its contents, as a snapshot takes it to be unchanged, and is not
+	// read: only what changed since is read and written. Its permissions and
+	// times are set all the same.
+	args := []string{"restore", snap.ID + ":" + dataDir, "--target", dataDir, "--json", "--overwrite", "if-changed"}
 	if len(only) > 0 {
 		// restic takes includes or excludes, not both: what is included is
 		// never among what is excluded anyway.

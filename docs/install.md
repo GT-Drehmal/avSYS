@@ -14,6 +14,7 @@ something is wrong. For what the panel does once it runs, see the
 - [CurseForge](#curseforge)
 - [Snapshots and the offsite copy](#snapshots-and-the-offsite-copy)
 - [Which node a server runs on](#which-node-a-server-runs-on)
+- [Server images](#server-images)
 - [Updating](#updating)
 - [Every setting](#every-setting)
 - [Where data lives, and backing up the panel](#where-data-lives-and-backing-up-the-panel)
@@ -539,6 +540,29 @@ may do; a cluster that would rather not grant it can remove the rule, and
 then the Storage bar is not shown and nothing else changes. The disk counted is the
 kubelet's own (`/var/lib/kubelet`), and the images' where that is a disk of
 another size; volumes a storage class keeps on yet another disk are not.
+
+## Server images
+
+Game servers run [itzg/minecraft-server](https://github.com/itzg/docker-minecraft-server),
+by the tag of the Java they need (`java8`, `java11`, `java17`, `java21`,
+`java25`, or `latest` for an unknown version). These tags move as the
+image is rebuilt, with Java fixes among other things, but a node downloads
+a tag once and keeps it. The panel does not check for a newer build at
+each start: a server would then not start while Docker Hub is unreachable.
+To take the newer build of a tag, pull it on each node and restart the
+servers on it:
+
+```sh
+sudo k3s crictl pull docker.io/itzg/minecraft-server:java21   # k3s
+sudo crictl pull docker.io/itzg/minecraft-server:java21       # other clusters
+```
+
+On Java 17 and newer, servers start with `-XX:-UseBASE64Intrinsics`
+(in `JDK_JAVA_OPTIONS`) whatever their image's build: it closes
+[CVE-2026-114938](https://www.wiz.io/blog/cve-2026-114938-rce-java4shell-openjdk)
+("Java4Shell") on Java builds from before the fix. A running server takes
+it at its next start. A server whose own launch flags say
+`-XX:+UseBASE64Intrinsics` turns it back on.
 
 ## Updating
 

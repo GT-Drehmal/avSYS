@@ -144,8 +144,8 @@ export function AddContentDialog({ software, mods, onAdd, busy, onUpload, upload
   const sourceTab = tab === "upload" && !canUpload ? "modrinth" : tab;
   const searchable = useSearchable()(isCatalog(sourceTab) ? sourceTab : "modrinth");
   return (
-    <Modal open onOpenChange={onClose} size="lg" title={kinds.length === 1 ? `Add ${kindNames[kinds[0]].toLowerCase()}` : "Add content"} description={kind === "resourcepack" ? "Offered to players when they join." : description}>
-      <div className="flex flex-col gap-4">
+    <Modal open onOpenChange={onClose} size="lg" title={kinds.length === 1 ? `Add ${kindNames[kinds[0]].toLowerCase()}` : "Add content"} description={kind === "resourcepack" ? "Offered to players when they join." : description} fill>
+      <div className="flex min-h-0 flex-1 flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           {kinds.length > 1 ? (
             <div className="flex gap-1 rounded-md border border-line bg-bg p-0.5">
@@ -179,7 +179,8 @@ export function AddContentDialog({ software, mods, onAdd, busy, onUpload, upload
         ) : isCatalog(sourceTab) && !searchable ? (
           searchable === false && <CurseForgeOff />
         ) : isCatalog(sourceTab) ? (
-          <div className="h-[min(60vh,560px)]">
+          // As tall as fits, down to a few results on a short screen.
+          <div className="h-[min(60vh,560px)] min-h-56">
             <ModrinthSearch
               key={`${kind}-${sourceTab}`}
               source={sourceTab}
@@ -343,12 +344,12 @@ function PackPane({
     }
   };
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex min-h-0 flex-col gap-3">
       {current && !pack.onTop && <Notice tone="info">This replaces {packTitle(current)}.</Notice>}
       {isCatalog(tab) && !searchable ? (
         searchable === false && <CurseForgeOff />
       ) : isCatalog(tab) ? (
-        <div className="h-[min(56vh,520px)]">
+        <div className="h-[min(56vh,520px)] min-h-56">
           <ModrinthSearch
             key={tab}
             source={tab}

@@ -352,7 +352,8 @@ Below: the address, software and Java, players, and memory and node.
 Press the address to copy it. **Restart to apply pending changes** shows
 when settings or its picture were changed while it ran. For a new picture
 the game only has to start again, so **Restart now** keeps open terminals
-and editors.
+and editors. Upgrading the panel does not show it: a running server takes
+the new version at its next restart.
 
 Admins can change the **address** and **memory** right there: press the
 pencil beside one (it shows when you point at it or tab to it, and always
@@ -520,7 +521,9 @@ someone linking an account, joining, leaving, or changing role.
   (following their role), **picked** by you, or **left out**. Untick a
   member to keep them off. Point at a tick to see what it means.
 - **Whitelisted players** and **Operators**: players who are not members,
-  one name or UUID per line. These stay.
+  one name or UUID per line. These stay. As you type a name, players the
+  organization knows are offered with their heads. See
+  [Typing a player's name](#typing-a-players-name).
 - **Saved lists**: tick lists from the **Players** page to use them on this
   server. See below.
 - **Added in game**: players someone added with `/whitelist add` or `/op`.
@@ -552,6 +555,21 @@ If Mojang didn't answer for some names, the rest are still added, and
 
 ![A saved player list with Java and Bedrock players](images/players.png)
 
+### Typing a player's name
+
+Wherever you type player names (the whitelist and operators, saved lists,
+the new server and template forms), players the organization already
+knows are offered as you type, with their heads: members' Minecraft
+accounts, players on saved lists, and anyone who has joined one of its
+servers. Choose one with the arrows and press **Enter** or **Tab**, or
+click it. **Esc** hides them.
+
+A name nobody knows is checked with Mojang when you stop typing: the
+player is shown if the name exists, or **No such player** for a typo.
+Mojang sometimes doesn't answer; typing is never held up by it.
+
+![Players offered while typing a name](images/player-names.png)
+
 ### Bedrock players
 
 Bedrock players (phones, consoles, Windows) join a Java server through
@@ -575,6 +593,14 @@ server's own help while it runs: their names and options, with each
 argument by its name only, not what it takes. Until the game's own list is
 ready, or where there is none (versions before 1.13), a running server's
 list is all from its help, the game's commands included.
+
+Where a command takes any player, not only one who is on
+(`whitelist add`/`remove`, `op`, `deop`, `ban`, `pardon`), the players on
+now come first, then everyone the organization knows; `whitelist remove`,
+`deop` and `pardon` start with who is on that list. A name nobody knows is
+checked with Mojang when you stop typing, as in the
+[forms](#typing-a-players-name). Commands for players in the world (`tp`,
+`give` and the like) offer only the players on.
 
 ![Completing a command at the console](images/console-completion.png)
 The **Log** menu opens earlier runs and crash reports, with search,
@@ -701,7 +727,9 @@ a name away, clear it and choose **None**.
 the server back to it: its world, settings, game version and mods. The
 server stops while its files are put back, then starts again. A snapshot
 is taken first, so you can undo it. Memory, storage, address and sleep are
-left as they are.
+left as they are. Only what changed since is written back, so putting a
+server back to the same snapshot again, as between rounds of an event, is
+quick even for a large world.
 
 **A new server from a snapshot.** **New server** on any snapshot. Under the
 name of a server that was deleted, it brings that server back. Otherwise it
