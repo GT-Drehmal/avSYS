@@ -51,4 +51,6 @@ mc-gt-drehmal   drehmal    Sleeping  1.20.1    fabric             mc.example.com
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](LICENSE). The software logos in
+[web/src/assets/software](web/src/assets/software) are their projects' own,
+under their own terms; its README says which.

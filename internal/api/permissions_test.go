@@ -281,6 +281,8 @@ func TestOrganizationRoutes(t *testing.T) {
 		{"DELETE /orgs/{org}/player-lists/{list}", "/orgs/alpha/player-lists/nope", "", store.RoleAdmin, 404},
 		{"POST /orgs/{org}/player-lists/{list}/players", "/orgs/alpha/player-lists/nope/players", `{"names":[]}`, store.RoleAdmin, 404},
 		{"DELETE /orgs/{org}/player-lists/{list}/players/{uuid}", "/orgs/alpha/player-lists/nope/players/abc", "", store.RoleAdmin, 404},
+		{"GET /orgs/{org}/known-players", "", "", store.RoleViewer, 200},
+		{"GET /orgs/{org}/known-players/{name}", "/orgs/alpha/known-players/no!name", "", store.RoleViewer, 400},
 		{"GET /orgs/{org}/worlds", "", "", store.RoleViewer, 200},
 		{"POST /orgs/{org}/worlds", "", `{"name":"Island","server":"world"}`, store.RoleOperator, 503},
 		{"POST /orgs/{org}/worlds/upload", "/orgs/alpha/worlds/upload?name=Island&root=Island", "a world", store.RoleOperator, 503},

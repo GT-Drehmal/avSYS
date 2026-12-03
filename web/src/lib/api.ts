@@ -859,6 +859,15 @@ export interface PlayerListChange extends PlayerList, NotAdded {}
 /** Where a player's head is drawn from. */
 export const playerHead = (uuid: string) => `/api/v1/players/${uuid}/head`;
 
+/** A player the organization knows: a member's account, on a saved list, or seen on one of its servers. A Bedrock player by their gamertag. */
+export interface KnownPlayer {
+  name: string;
+  uuid?: string;
+  bedrock?: boolean;
+  /** Which of one server's lists they are on, where a server was asked about. */
+  lists?: ("whitelist" | "ops" | "banned")[];
+}
+
 /** A player on one of a server's lists in game. */
 export interface ListedPlayer {
   name: string;

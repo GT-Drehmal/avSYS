@@ -5,6 +5,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate, useOutletContext, useP
 import { newFrom } from "../../lib/origin";
 import { ActivityLine } from "../../components/ActivityLine";
 import { Faces } from "../../components/Faces";
+import { SoftwareLogo } from "../../components/SoftwareLogo";
 import { PictureZoom } from "../../components/Picture";
 import { Heads } from "../../components/PlayerLists";
 import { ServerActions } from "../../components/ServerActions";
@@ -265,6 +266,7 @@ export function ServerPage() {
           )}
         </Fact>
         <Fact label="Software">
+          <SoftwareLogo loader={server.spec.modpack ? server.spec.modpack.loader : server.spec.loader} size={16} className="mr-1.5 align-[-3px]" />
           {describeSoftware(server)}
           {server.java.effective > 0 && <span className="ml-2 text-muted">Java {server.java.effective}</span>}
         </Fact>

@@ -1,6 +1,6 @@
 import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { api, ApiError, serverPath, type Activity, type BackupPolicy, type BinList, type Cluster, type LibraryWorld, type Me, type Meta, type Offsite, type Operation, type OperationDone, type PanelState, type PlayerList, type Server, type ServerDefaults, type SnapshotList, type SpecPatch, type Template } from "./api";
+import { api, ApiError, serverPath, type Activity, type BackupPolicy, type BinList, type Cluster, type KnownPlayer, type LibraryWorld, type Me, type Meta, type Offsite, type Operation, type OperationDone, type PanelState, type PlayerList, type Server, type ServerDefaults, type SnapshotList, type SpecPatch, type Template } from "./api";
 import { presenceKey, tab, tellAgain, type Present } from "./presence";
 import { toast } from "./toast";
 
@@ -47,6 +47,7 @@ export const keys = {
   worlds: (org: string) => ["worlds", org] as const,
   /** An organization's saved lists of players. */
   playerLists: (org: string) => ["player-lists", org] as const,
+  knownPlayers: (org: string) => ["known-players", org] as const,
 };
 
 /** What the panel says of itself and of a newer release, for its administrator. */
@@ -277,6 +278,10 @@ export const useWorlds = (org: string, enabled = true) =>
 export const useTemplates = (org: string, enabled = true) => useQuery({ queryKey: keys.templates(org), queryFn: () => api.get<Template[]>(`/orgs/${org}/templates`), enabled });
 /** An organization's saved lists of players, each with its players and the servers that use it. */
 export const usePlayerLists = (org: string, enabled = true) => useQuery({ queryKey: keys.playerLists(org), queryFn: () => api.get<PlayerList[]>(`/orgs/${org}/player-lists`), enabled });
+
+/** The players an organization knows, offered as a player's name is typed. */
+export const useKnownPlayers = (org: string, enabled = true) =>
+  useQuery({ queryKey: keys.knownPlayers(org), queryFn: () => api.get<KnownPlayer[]>(`/orgs/${org}/known-players`), enabled, staleTime: 60_000 });
 
 export const useOrgSnapshots = (org: string) =>
   useQuery({ queryKey: keys.snapshots(org), queryFn: () => api.get<SnapshotList>(`/orgs/${org}/snapshots`) });

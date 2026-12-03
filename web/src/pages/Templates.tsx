@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ListBar } from "../components/ListBar";
 import { PictureZoom } from "../components/Picture";
+import { SoftwareLogo } from "../components/SoftwareLogo";
 import { SaveTemplate } from "../components/SaveTemplate";
 import { useOrg } from "../components/Shell";
 import { software } from "../components/Snapshots";
@@ -23,14 +24,18 @@ const softwareOf = (t: Template) => {
   return loader ? (loaderNames[loader as keyof typeof loaderNames] ?? loader) : null;
 };
 
+/** The kind of server a template's servers run, for its logo. */
+const templateLoader = (t: Template) => (t.settingsOnly ? (t.spec?.modpack ? t.spec.modpack.loader : t.spec?.loader) : t.current?.loader);
+
 const kinds: Record<string, string> = { settings: "Settings only", files: "With files", world: "With its own world" };
 
 const templateList: ListOptions<Template> = {
   said: (t) => [t.name, t.description, templateSummary(t)],
   then: byText((t) => t.name),
+  // Newest first: the one just saved is the one looked for.
   sorts: [
-    { key: "name", label: "Name", compare: byText((t) => t.name) },
     { key: "saved", label: "Last saved", compare: byTime((t) => t.current?.time ?? t.updatedAt) },
+    { key: "name", label: "Name", compare: byText((t) => t.name) },
     { key: "size", label: "Size", compare: byCount((t) => t.current?.size) },
   ],
   filters: [
@@ -110,9 +115,12 @@ export function Templates() {
                   {t.name}
                 </p>
                 {t.description && <p className="line-clamp-2 text-xs text-muted">{t.description}</p>}
-                <p className={cx("mt-0.5 text-xs text-faint", !ready(t) && "flex items-center gap-1.5")}>
+                <p className="mt-0.5 flex items-center gap-1.5 text-xs text-faint">
                   {ready(t) ? (
-                    templateSummary(t)
+                    <>
+                      <SoftwareLogo loader={templateLoader(t)} size={14} />
+                      <span className="min-w-0">{templateSummary(t)}</span>
+                    </>
                   ) : (
                     <>
                       <Spinner className="size-3" />

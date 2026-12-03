@@ -5,7 +5,7 @@ import { api, ApiError, type ContentRef, playerHead, type ListPlayer, type Membe
 import { keys, usePlayerLists } from "../lib/queries";
 import { matches } from "../lib/search";
 import { Picture } from "./Picture";
-import { Button, cx, Field, Input, Modal, Notice, SearchBox, Textarea } from "./ui";
+import { Button, cx, Field, Input, Modal, Notice, SearchBox } from "./ui";
 
 /** Names typed or pasted: one a line, or between commas, spaces or semicolons. */
 export const typedNames = (text: string) => text.split(/[\s,;]+/).filter(Boolean);
@@ -29,32 +29,6 @@ export const playerCount = (n: number) => `${n} ${n === 1 ? "player" : "players"
 /** Says a player plays Bedrock Edition. */
 export function BedrockMark() {
   return <span className="shrink-0 rounded border border-line-strong px-1 py-px text-[10px] font-medium leading-none text-muted">Bedrock</span>;
-}
-
-/**
- * Names to add to a list, typed or pasted, with which edition they are of:
- * Java names, or Bedrock gamertags, which can have spaces.
- */
-export function PlayerNamesField({ label, edition, onEdition, value, onChange, optional, rows = 3 }: { label: string; edition: Edition; onEdition: (edition: Edition) => void; value: string; onChange: (text: string) => void; optional?: boolean; rows?: number }) {
-  const segment = (on: boolean) => cx("h-6 rounded px-2.5 text-xs font-medium", on ? "bg-raised text-fg" : "text-muted hover:text-fg");
-  const hint = edition === "bedrock" ? "Xbox gamertags, one per line or separated by commas." : "Minecraft names, one per line or separated by commas.";
-  return (
-    <Field label={label} hint={optional ? `Optional. ${hint}` : hint}>
-      {(id) => (
-        <div className="flex flex-col gap-1.5">
-          <div className="flex w-fit gap-1 rounded-md border border-line bg-bg p-0.5" role="group" aria-label="Edition">
-            <button type="button" className={segment(edition === "java")} aria-pressed={edition === "java"} onClick={() => onEdition("java")}>
-              Java
-            </button>
-            <button type="button" className={segment(edition === "bedrock")} aria-pressed={edition === "bedrock"} onClick={() => onEdition("bedrock")}>
-              Bedrock
-            </button>
-          </div>
-          <Textarea id={id} rows={rows} value={value} onChange={(e) => onChange(e.target.value)} placeholder={edition === "bedrock" ? "Steve\nAlex Smith" : "Steve\nAlex"} className="font-mono" spellCheck={false} />
-        </div>
-      )}
-    </Field>
-  );
 }
 
 /** A player, by name, and by UUID where it is known. */

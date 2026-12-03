@@ -12,6 +12,8 @@ import { CurseForgeOff, ModrinthSearch } from "../components/ModrinthSearch";
 import { StartPicker, type StartKind, WorldPicker } from "../components/StartPicker";
 import { Picture, PictureChange, pictureForRequest, squarePicture } from "../components/Picture";
 import { SavedListsField } from "../components/PlayerLists";
+import { SoftwareLogo } from "../components/SoftwareLogo";
+import { PlayerNamesBox } from "../components/PlayerNames";
 import { autoOpOptions, enforcesWhitelist, exposeOptions, joinHint, joinOptions, KickOffWhitelist, LaunchFlags, lines, More, NodeChoice, openWarning, playersExample, propertiesDocs, type Join } from "../components/ServerFields";
 import { BottomBar, Button, Checked, Chip, Confirm, cx, Field, Input, Notice, PageHeader, Section, Select, Textarea, Toggle } from "../components/ui";
 import { cancelled } from "../components/Uploading";
@@ -1791,7 +1793,10 @@ export function ServerForm({
                         if (v.loader !== l.id) changeSoftware({ loader: l.id });
                       }}
                     >
-                      <span className="text-[13px] font-medium">{l.name}</span>
+                      <span className="flex items-center gap-2 text-[13px] font-medium">
+                        <SoftwareLogo loader={l.id} />
+                        {l.name}
+                      </span>
                       <span className="text-xs leading-snug text-muted">{l.blurb}</span>
                     </button>
                   ))}
@@ -2248,10 +2253,10 @@ export function ServerForm({
         />
         <div className="grid grid-cols-2 gap-4">
           <Field label="Whitelisted players" hint={v.join === "anyone" ? "Only used with a whitelist." : undefined}>
-            {(id) => <Textarea id={id} rows={4} value={v.whitelist} onChange={(e) => set("whitelist", e.target.value)} placeholder={playersExample} className="font-mono" spellCheck={false} />}
+            {(id) => <PlayerNamesBox org={org} id={id} kind="settings" value={v.whitelist} onChange={(text) => set("whitelist", text)} placeholder={playersExample} />}
           </Field>
           <Field label="Operators">
-            {(id) => <Textarea id={id} rows={4} value={v.ops} onChange={(e) => set("ops", e.target.value)} placeholder={playersExample} className="font-mono" spellCheck={false} />}
+            {(id) => <PlayerNamesBox org={org} id={id} kind="settings" value={v.ops} onChange={(text) => set("ops", text)} placeholder={playersExample} />}
           </Field>
         </div>
         <SavedListsField org={org} title="Operators from saved lists" label="operators" value={v.opLists} onChange={(ids) => set("opLists", ids)} />

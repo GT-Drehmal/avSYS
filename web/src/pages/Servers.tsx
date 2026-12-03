@@ -7,6 +7,7 @@ import { Faces } from "../components/Faces";
 import { Picture } from "../components/Picture";
 import { ListBar } from "../components/ListBar";
 import { ServerActions } from "../components/ServerActions";
+import { SoftwareLogo } from "../components/SoftwareLogo";
 import { useOrg } from "../components/Shell";
 import { Button, Confirm, CopyText, Empty, PageHeader, RowCheckbox, LinkStatusDot, SelectionBar, Loading, Toggle } from "../components/ui";
 import { byCount, byPlace, byText, byTime, type ListOptions, useList } from "../lib/list";
@@ -268,8 +269,9 @@ export function Servers() {
                       )}
                     </span>
                   </span>
-                  <span data-col="software" className="truncate text-muted max-md:hidden" title={describeSoftware(s)}>
-                    {describeSoftware(s)}
+                  <span data-col="software" className="flex min-w-0 items-center gap-2 text-muted max-md:hidden" title={describeSoftware(s)}>
+                    <SoftwareLogo loader={s.spec.modpack ? s.spec.modpack.loader : s.spec.loader} size={16} />
+                    <span className="truncate">{describeSoftware(s)}</span>
                   </span>
                   <span data-col="players" className="whitespace-nowrap max-md:hidden">
                     <Players server={s} />
