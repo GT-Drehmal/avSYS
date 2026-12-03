@@ -521,7 +521,9 @@ someone linking an account, joining, leaving, or changing role.
   (following their role), **picked** by you, or **left out**. Untick a
   member to keep them off. Point at a tick to see what it means.
 - **Whitelisted players** and **Operators**: players who are not members,
-  one name or UUID per line. These stay.
+  one name or UUID per line. These stay. As you type a name, players the
+  organization knows are offered with their heads. See
+  [Typing a player's name](#typing-a-players-name).
 - **Saved lists**: tick lists from the **Players** page to use them on this
   server. See below.
 - **Added in game**: players someone added with `/whitelist add` or `/op`.
@@ -552,6 +554,21 @@ If Mojang didn't answer for some names, the rest are still added, and
 **Try again** adds those.
 
 ![A saved player list with Java and Bedrock players](images/players.png)
+
+### Typing a player's name
+
+Wherever you type player names (the whitelist and operators, saved lists,
+the new server and template forms), players the organization already
+knows are offered as you type, with their heads: members' Minecraft
+accounts, players on saved lists, and anyone who has joined one of its
+servers. Choose one with the arrows and press **Enter** or **Tab**, or
+click it. **Esc** hides them.
+
+A name nobody knows is checked with Mojang when you stop typing: the
+player is shown if the name exists, or **No such player** for a typo.
+Mojang sometimes doesn't answer; typing is never held up by it.
+
+![Players offered while typing a name](images/player-names.png)
 
 ### Bedrock players
 

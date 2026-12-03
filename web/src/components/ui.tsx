@@ -12,6 +12,7 @@ import {
   type HTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
+  type Ref,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from "react";
@@ -95,7 +96,7 @@ export function SearchBox({ value, onChange, label, className }: { value: string
   );
 }
 
-export function Textarea({ className, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function Textarea({ className, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement> & { ref?: Ref<HTMLTextAreaElement> }) {
   return <textarea {...rest} className={cx(controlClass, widthOf(className), "py-1.5 leading-relaxed", className)} />;
 }
 
@@ -565,6 +566,10 @@ export function Modal({ open, onOpenChange, title, description, children, size =
             drawing without a graphics card falls to a few frames a second. */}
         <Dialog.Overlay className="fixed inset-0 z-40 bg-scrim/60" />
         <Dialog.Content
+          // Escape in a box offering suggestions hides them, not the dialog.
+          onEscapeKeyDown={(e) => {
+            if (e.target instanceof HTMLElement && e.target.dataset.suggesting) e.preventDefault();
+          }}
           // Start in the first field rather than on the close button.
           onOpenAutoFocus={(e) => {
             const field = (e.currentTarget as HTMLElement).querySelector<HTMLElement>("input:not([type=hidden]), select, textarea");
