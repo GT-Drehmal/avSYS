@@ -947,6 +947,25 @@ Add players. **Admin.** Body: `{names?, bedrock?}`. Returns the list with
 
 Take one off. **Admin.** Returns the list.
 
+### `GET /orgs/{org}/known-players`
+
+The players the organization knows, offered as a name is typed: its
+members' Minecraft accounts, the players on its saved lists, who is on its
+servers, and everyone who has joined them (each server's `usercache.json`,
+read again every 2 minutes). **Viewer.** Returns
+`[{name, uuid, bedrock?}]`, each player once, sorted by name. A Bedrock
+player's `name` is their gamertag. With `?server=<name>` (**Operator**), as
+the console asks, each player also says which of that server's lists they
+are on, as its files have them: `lists: ["whitelist", "ops", "banned"]`,
+and players on one who are not known otherwise are added.
+
+### `GET /orgs/{org}/known-players/{name}`
+
+Who has a Java name: a known player, or else whoever Mojang says has it,
+asked again as Mojang needs and cached for 5 minutes. **Viewer.** Returns
+`{name, uuid}` as the account has it. `no_such_player` (404) for a name
+nobody has, `upstream` (502) when Mojang didn't answer.
+
 ## World library
 
 Worlds kept to give to servers. A world is
@@ -1245,11 +1264,16 @@ server made before the panel kept this, or outside it, has none.
 `Sleeping` or `Error`), `message`, `address` (what players type),
 `ports` (where each extra port is reached), `version` (as the running game
 says), `players: {online, max, names}`, `maxPlayers`, `node`,
-`lastActive`, `restarts`, `pendingRestart`, `pendingPicture`, `snapshots`
-(the last one, and the last error) and `observedGeneration`.
-`pendingPicture` is true when the picture was set or removed while the game
-was up, which shows it only once it starts again; `pendingRestart` is then
-true too, and a restart is made in place.
+`lastActive`, `restarts`, `pendingRestart`, `pendingPicture`, `outdated`,
+`snapshots` (the last one, and the last error) and `observedGeneration`.
+`pendingRestart` is true when its settings changed while the game was up
+in a way the game takes only when it starts again. `pendingPicture` is true
+when the picture was set or removed while the game was up, which shows it
+only once it starts again; `pendingRestart` is then true too, and a
+restart is made in place. `outdated` is true when its pod is not the one
+the panel would make now, as after the panel was upgraded: nothing waits
+for a restart then, but the next one makes the pod again rather than
+starting the game again in place.
 
 ## A server's content
 

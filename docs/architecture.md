@@ -141,7 +141,27 @@ The pod has two containers and no init containers:
   `CURSEFORGE_FILES`, `MODS`, `PLUGINS` and `DATAPACKS` for content;
   `MODPACK_PLATFORM` and its fellows for a modpack; `RESOURCE_PACK` and
   `RESOURCE_PACK_SHA1`; `CUSTOM_SERVER_PROPERTIES`; `OPS` and `WHITELIST`;
-  and `spec.env` last.
+  and `spec.env` last. Launch flags go in `USE_AIKAR_FLAGS` and
+  `JVM_OPTS`, which the image puts last on the `java` command line.
+  On Java 17 and newer (by the image's tag; an unknown version runs on
+  `latest`), the panel also sets `JDK_JAVA_OPTIONS=-XX:-UseBASE64Intrinsics`.
+  It turns off Java's AVX-512 Base64 decoding, which some x86-64 CPUs
+  can be made to run out of bounds with
+  ([CVE-2026-114938](https://www.wiz.io/blog/cve-2026-114938-rce-java4shell-openjdk),
+  fixed in 17.0.21.1, 21.0.13.1 and 25.0.5.1); decoding takes the plain
+  path instead. The `java` launcher, which every way the image starts the
+  game goes through, puts `JDK_JAVA_OPTIONS` ahead of the command line, so
+  the server's own flags and environment stay as they are. A server that
+  adds `-XX:+UseBASE64Intrinsics` itself turns it back on. Where
+  `spec.env` sets `JDK_JAVA_OPTIONS`, the panel's entry comes after it as
+  `$(JDK_JAVA_OPTIONS) -XX:-UseBASE64Intrinsics`. Java 8 would not start
+  with the flag, and 8 and 11 are not affected, so they get none. It is in
+  the pod, not in the server's settings, so it goes into no copy or
+  template, and the settings show only the server's own flags. A running
+  server takes it at its next start.
+  The image is pulled as Kubernetes does by default for a tag other than
+  `latest`: once per node, then kept (see
+  [Server images](install.md#server-images)).
 - **`workspace`**: the image `avsys-workspace` of the panel's own version,
   with sshd, restic and rcon-cli, running as the same user as the game. It
   is what SSH, the web terminal, the file browser and snapshots reach. It
@@ -266,10 +286,21 @@ stateDiagram-v2
 - A stopped or sleeping server still has its pod, with only the workspace
   in it. Starting it makes the pod again with the game.
 - A change to a running server's settings is not applied under it:
-  `status.pendingRestart` says it waits for the next restart.
-- **Restart.** A running server whose settings have not changed is told
-  to stop over RCON, and its container starts again in place. Otherwise
-  its pod is made again.
+  `status.pendingRestart` says it waits for the next restart. Each pod
+  notes the settings it was made with (the `avsys.dev/started-with`
+  annotation), and only a difference between the pod made from those and
+  the pod made from the settings now counts, both as this panel makes
+  pods. A panel upgrade, which makes pods a little differently (other
+  images, environment, labels), so asks no running server to restart: its
+  pod is `status.outdated`, runs on as the earlier panel made it, and is
+  made again at its next restart. A stopped or sleeping server's pod,
+  with no game in it, is made again at once. Pods made before the note
+  are taken as made with the settings they have. Operators and the
+  whitelist, which the panel gives a running game as they change, wait
+  for nothing.
+- **Restart.** A running server whose settings have not changed, in a
+  pod that is not outdated, is told to stop over RCON, and its container
+  starts again in place. Otherwise its pod is made again.
 - **RCON.** The panel keeps one RCON connection open to each running game,
   to ask how fast it ticks and to read its lists: the game logs each
   connection made to it. A stopping game waits for every RCON connection to
@@ -643,8 +674,16 @@ the file only brings what was in the bin back into the lists, and the
 offsite copy keeps a snapshot in the bin until it is removed for good here.
 
 **Restore** takes a snapshot first, stops the server, restores the files
-with `restic restore --delete` inside the workspace, and puts the
-server's software settings back from the record.
+with `restic restore --delete --overwrite if-changed` inside the
+workspace, and puts the server's software settings back from the record.
+A file whose size and modification time are the snapshot's is not read,
+only its permissions and times set, so putting a server back to the same
+snapshot again, as between rounds of an event, reads and writes only what
+changed. Snapshots are taken with `--ignore-ctime`: a restore sets the
+times of every file it puts back, which changes their change time, and the
+snapshot taken before the next restore would otherwise read every file
+again. A file is still read when its size, modification time or inode
+changed.
 
 **Templates and the world library** live in the same repository, as
 snapshots the organization's snapshot list does not show (tag

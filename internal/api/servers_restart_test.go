@@ -32,6 +32,12 @@ func TestRestartsInPlace(t *testing.T) {
 			mc.Status.PendingPicture = true
 			return mc
 		}(), true},
+		// Made by an earlier panel: the restart makes it as this one does.
+		{"running, its pod outdated", func() *avsysv1.MinecraftServer {
+			mc := server(avsysv1.PhaseRunning, false, 3)
+			mc.Status.Outdated = true
+			return mc
+		}(), false},
 	} {
 		if got := restartsInPlace(c.mc); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)

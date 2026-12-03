@@ -139,7 +139,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	// mods they were opened for tell players (see modConfig).
 	reached := mc.DeepCopy()
 	reached.Status.Ports = ports
-	pod, pending, wait, err := r.ensurePod(ctx, reached)
+	pod, pending, outdated, wait, err := r.ensurePod(ctx, reached)
 	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("pod: %w", err)
 	}
@@ -149,7 +149,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	if waiting && (wait == 0 || wait > time.Minute) {
 		result.RequeueAfter = time.Minute
 	}
-	return result, r.updateStatus(ctx, mc, pod, svc, ports, pending)
+	return result, r.updateStatus(ctx, mc, pod, svc, ports, pending, outdated)
 }
 
 // leftOf reports whether an object belongs to another server than this one,
@@ -353,30 +353,34 @@ func (r *Reconciler) ensureService(ctx context.Context, mc *avsysv1.MinecraftSer
 // what is wanted. A healthy running game is never restarted just because the
 // spec changed: that is reported as pending and applied on the next restart.
 //
+// Only a change of the server's settings is pending: one in how the panel
+// makes pods, as after it is upgraded, is not. Such a pod is outdated, and
+// is made again at the game's next restart, though nothing asks for one.
+//
 // A game that is loading is let finish before it is replaced: told to stop
 // then, it stops only once loaded, and the image's way of telling it fails
 // at that, so it is killed a minute later, unsaved. wait is how long until
 // it is looked at again, if nothing changes before; its pod becoming ready
 // is a change.
-func (r *Reconciler) ensurePod(ctx context.Context, mc *avsysv1.MinecraftServer) (pod *corev1.Pod, pending bool, wait time.Duration, err error) {
+func (r *Reconciler) ensurePod(ctx context.Context, mc *avsysv1.MinecraftServer) (pod *corev1.Pod, pending, outdated bool, wait time.Duration, err error) {
 	desired := buildPod(mc, r.Config)
 	existing := &corev1.Pod{}
 	err = r.Get(ctx, types.NamespacedName{Namespace: mc.Namespace, Name: mc.Name}, existing)
 	if apierrors.IsNotFound(err) {
 		if err := controllerutil.SetControllerReference(mc, desired, r.Scheme); err != nil {
-			return nil, false, 0, err
+			return nil, false, false, 0, err
 		}
 		if err := r.Create(ctx, desired); err != nil {
-			return nil, false, 0, err
+			return nil, false, false, 0, err
 		}
-		return desired, false, 0, nil
+		return desired, false, false, 0, nil
 	}
 	if err != nil {
-		return nil, false, 0, err
+		return nil, false, false, 0, err
 	}
 	if !existing.DeletionTimestamp.IsZero() {
 		// Its removal triggers another reconcile, which creates the replacement.
-		return existing, false, 0, nil
+		return existing, false, false, 0, nil
 	}
 
 	finished := existing.Status.Phase == corev1.PodFailed || existing.Status.Phase == corev1.PodSucceeded
@@ -386,26 +390,41 @@ func (r *Reconciler) ensurePod(ctx context.Context, mc *avsysv1.MinecraftServer)
 	// list from its own files, is no change to it.
 	specChanged := existing.Annotations[annotationSpecHash] != desired.Annotations[annotationSpecHash] && !settledPod(existing, mc)
 	serving := hasContainer(existing, MinecraftContainer) && containerReady(existing, MinecraftContainer)
-	// A change that only says what the game already runs is not one to
-	// restart it for, though the next start is made with it.
-	toApply := specChanged && !settledOn(existing, mc, r.Config)
+	// Its settings changed when the pod made now from the settings it was
+	// made with differs from the one made from those it has: both made by
+	// this panel, whatever made the pod. A change that only says what the
+	// game already runs is not one to restart it for, though the next
+	// start is made with it. The pod is outdated besides when this panel
+	// makes it differently from how it was made.
+	//
+	// A pod made before its settings were noted on it is taken as made
+	// with those it has: whatever made it otherwise is the panel's.
+	toApply := false
+	if was, ok := startedAs(existing, mc); ok {
+		started := podHash(was, r.Config)
+		toApply = specChanged && started != desired.Annotations[annotationSpecHash] && !settledOn(started, mc, r.Config)
+		outdated = toApply || existing.Annotations[annotationSpecHash] != started
+	} else {
+		outdated = specChanged && !settledOn(existing.Annotations[annotationSpecHash], mc, r.Config)
+	}
 
 	if finished || stateChanged || restartAsked || (specChanged && !serving) {
 		if !finished {
 			if wait := letLoad(existing, time.Now()); wait > 0 {
 				// Only new settings for a game that goes on running are
 				// pending: a stop or a restart asked for is not.
-				return existing, toApply && !stateChanged && !restartAsked, wait, nil
+				goesOn := !stateChanged && !restartAsked
+				return existing, toApply && goesOn, outdated && goesOn, wait, nil
 			}
 		}
 		if err := r.Delete(ctx, existing); client.IgnoreNotFound(err) != nil {
-			return nil, false, 0, err
+			return nil, false, false, 0, err
 		}
 		now := metav1.Now()
 		existing.DeletionTimestamp = &now
-		return existing, false, 0, nil
+		return existing, false, false, 0, nil
 	}
-	return existing, toApply, 0, nil
+	return existing, toApply, outdated, 0, nil
 }
 
 // settledPod says whether a server is noted as running what its settings
@@ -416,18 +435,18 @@ func settledPod(pod *corev1.Pod, mc *avsysv1.MinecraftServer) bool {
 }
 
 // settledOn says whether all that changed of a server since its pod was
-// made is that its version, "Latest" then, was set to the one its game
-// runs, which the game said when pinged: as it is when a server is kept on
-// the version it has (see the panel's PinLatest), or someone picks that
-// version. The pod goes on running as it is, without being said to wait
-// for a restart; the next pod is made with the version.
-func settledOn(pod *corev1.Pod, mc *avsysv1.MinecraftServer, cfg Config) bool {
+// made, with the hash started, is that its version, "Latest" then, was set
+// to the one its game runs, which the game said when pinged: as it is when
+// a server is kept on the version it has (see the panel's PinLatest), or
+// someone picks that version. The pod goes on running as it is, without
+// being said to wait for a restart; the next pod is made with the version.
+func settledOn(started string, mc *avsysv1.MinecraftServer, cfg Config) bool {
 	if mc.Spec.Modpack != nil || mc.Spec.Version == "LATEST" || RanVersion(mc.Status.Version) != mc.Spec.Version {
 		return false
 	}
 	was := mc.DeepCopy()
 	was.Spec.Version, was.Spec.GameJava = "LATEST", 0
-	return buildPod(was, cfg).Annotations[annotationSpecHash] == pod.Annotations[annotationSpecHash]
+	return podHash(was, cfg) == started
 }
 
 func containerStatus(pod *corev1.Pod, name string) *corev1.ContainerStatus {
@@ -664,7 +683,7 @@ func pictureWaits(mc *avsysv1.MinecraftServer, pod *corev1.Pod) bool {
 	return changed != "" && WantsMinecraft(mc) && changed == GameUp(pod)
 }
 
-func (r *Reconciler) updateStatus(ctx context.Context, mc *avsysv1.MinecraftServer, pod *corev1.Pod, svc *corev1.Service, ports []avsysv1.PortStatus, pending bool) error {
+func (r *Reconciler) updateStatus(ctx context.Context, mc *avsysv1.MinecraftServer, pod *corev1.Pod, svc *corev1.Service, ports []avsysv1.PortStatus, pending, outdated bool) error {
 	orig := mc.DeepCopy()
 	st := &mc.Status
 
@@ -681,6 +700,7 @@ func (r *Reconciler) updateStatus(ctx context.Context, mc *avsysv1.MinecraftServ
 	st.Address = addressFor(mc, svc, r.Config)
 	st.Ports = ports
 	st.PendingRestart = pending
+	st.Outdated = outdated
 	st.PendingPicture = pictureWaits(mc, pod)
 	st.ObservedGeneration = mc.Generation
 	st.Restarts = 0

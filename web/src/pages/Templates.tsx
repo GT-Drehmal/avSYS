@@ -32,9 +32,10 @@ const kinds: Record<string, string> = { settings: "Settings only", files: "With 
 const templateList: ListOptions<Template> = {
   said: (t) => [t.name, t.description, templateSummary(t)],
   then: byText((t) => t.name),
+  // Newest first: the one just saved is the one looked for.
   sorts: [
-    { key: "name", label: "Name", compare: byText((t) => t.name) },
     { key: "saved", label: "Last saved", compare: byTime((t) => t.current?.time ?? t.updatedAt) },
+    { key: "name", label: "Name", compare: byText((t) => t.name) },
     { key: "size", label: "Size", compare: byCount((t) => t.current?.size) },
   ],
   filters: [

@@ -90,6 +90,29 @@ describe("arguments", () => {
     expect(complete(tree, "give ").suggestions).toEqual(["@a", "@p", "@r", "@s"]);
   });
 
+  test("any player the organization knows is offered where any player goes, online ones first", () => {
+    const players = { online: ["Steve", "Alex"], known: ["alex", "Notch", "Dinnerbone"] };
+    for (const command of ["whitelist add ", "op ", "ban ", "/deop ", "execute run pardon "]) {
+      expect(complete(tree, command, undefined, players).suggestions).toEqual(["Steve", "Alex", "Notch", "Dinnerbone", "@a", "@p", "@r", "@s"]);
+    }
+    expect(complete(tree, "whitelist add n", undefined, players).suggestions).toEqual(["Notch"]);
+    expect(complete(tree, "op N", undefined, players).profile).toBe(true);
+    // Only those on, where only players in the world go.
+    expect(complete(tree, "kill ", undefined, players).suggestions).toEqual(["Steve", "Alex", "@a", "@e", "@p", "@r", "@s"]);
+    expect(complete(tree, "tp N", undefined, players).suggestions).toEqual([]);
+    expect(complete(tree, "tp N", undefined, players).profile).toBeUndefined();
+  });
+
+  test("taking players off a list starts with who is on it; putting them on leaves them out", () => {
+    const players = { online: ["Steve", "Alex"], known: ["Notch", "Grumm"], whitelist: ["Grumm", "Herobrine"], ops: ["Alex"], banned: ["Griefer"] };
+    expect(complete(tree, "whitelist remove ", undefined, players).suggestions.slice(0, 5)).toEqual(["Grumm", "Herobrine", "Steve", "Alex", "Notch"]);
+    expect(complete(tree, "whitelist add ", undefined, players).suggestions.slice(0, 3)).toEqual(["Steve", "Alex", "Notch"]);
+    expect(complete(tree, "deop ", undefined, players).suggestions[0]).toBe("Alex");
+    expect(complete(tree, "op ", undefined, players).suggestions.slice(0, 3)).toEqual(["Steve", "Notch", "Grumm"]);
+    expect(complete(tree, "pardon G", undefined, players).suggestions).toEqual(["Griefer", "Grumm"]);
+    expect(complete(tree, "ban G", undefined, players).suggestions).toEqual(["Grumm"]);
+  });
+
   test("known values are offered", () => {
     expect(complete(tree, "gamemode ").suggestions).toEqual(["adventure", "creative", "spectator", "survival"]);
     expect(complete(tree, "gamemode c").suggestions).toEqual(["creative"]);

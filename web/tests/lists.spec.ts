@@ -158,10 +158,11 @@ test("templates are put in order and narrowed", async ({ page, as }) => {
   await page.goto("/o/friends/templates");
   const rows = page.getByRole("list", { name: "Templates" }).getByRole("listitem");
   await expect(rows).toHaveCount(3);
-  await sortBy(page, "Name", "Size");
+  await sortBy(page, "Last saved", "Size");
   await expect(rows.first()).toContainText("Arena");
   await sortBy(page, "Size", "Last saved");
   await expect(rows.first()).toContainText("Build");
+  await expect(page).toHaveURL(/\/templates$/);
   await filterBy(page, "Settings only");
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("Plain");
@@ -190,16 +191,65 @@ test("worlds are put in order and narrowed, game versions as numbers", async ({ 
   await page.goto("/o/friends/worlds");
   const rows = page.getByRole("list", { name: "Worlds" }).getByRole("listitem");
   await expect(rows).toHaveCount(3);
-  await sortBy(page, "Name", "Game version");
+  await sortBy(page, "Date added", "Game version");
   await expect(rows.first()).toContainText("Build");
   await expect(rows.last()).toContainText("Crater");
   await sortBy(page, "Game version", "Size");
   await expect(rows.first()).toContainText("Arena");
   await sortBy(page, "Size", "Date added");
   await expect(rows.first()).toContainText("Build");
+  await expect(page).toHaveURL(/\/worlds$/);
   await filterBy(page, "From a snapshot");
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("Crater");
+});
+
+test("templates are newest first unless asked otherwise", async ({ page, as }) => {
+  await as("owner");
+  const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  const snapshot = (time: string) => ({ id: time, time, server: "x", trigger: "template", loader: "paper", version: "1.21.4", size: 1, added: 1, files: 1 });
+  const t = (id: string, name: string, saved: string, extra: Record<string, unknown> = {}) => ({ id, name, description: "", createdBy: "owner", createdAt: ago(30), updatedAt: saved, versions: [], current: null, settingsOnly: false, ...extra });
+  const old = snapshot(ago(20));
+  const recent = snapshot(ago(2));
+  await page.route(/\/api\/v1\/orgs\/friends\/templates$/, (route) =>
+    route.fulfill({
+      json: [
+        t("t1", "Arena", ago(1), { current: old, versions: [old] }),
+        t("t2", "Build", ago(2), { current: recent, versions: [recent] }),
+        // Settings only, so saved when last changed.
+        t("t3", "Lobby", ago(0), { settingsOnly: true, spec: { loader: "paper", version: "1.21.4" } }),
+      ],
+    }),
+  );
+  await page.goto("/o/friends/templates");
+  const rows = page.getByRole("list", { name: "Templates" }).getByRole("listitem");
+  const names = () => rows.evaluateAll((items) => items.map((li) => li.getAttribute("aria-label")));
+  await expect(page.getByRole("button", { name: "Sort: Last saved" })).toBeVisible();
+  await expect.poll(names).toEqual(["Lobby", "Build", "Arena"]);
+  await sortBy(page, "Last saved", "Name");
+  await expect.poll(names).toEqual(["Arena", "Build", "Lobby"]);
+  await expect(page).toHaveURL(/\?sort=name$/);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Sort: Name" })).toBeVisible();
+  await expect.poll(names).toEqual(["Arena", "Build", "Lobby"]);
+});
+
+test("worlds are newest first unless asked otherwise", async ({ page, as }) => {
+  await as("owner");
+  const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  const w = (id: string, name: string, added: string) => ({ id, name, description: "", createdBy: "owner", createdAt: added, updatedAt: added, root: "", size: 1, source: "upload", ready: true, version: "1.21.4" });
+  await page.route(/\/api\/v1\/orgs\/friends\/worlds$/, (route) => route.fulfill({ json: [w("w1", "Arena", ago(9)), w("w2", "Build", ago(0)), w("w3", "Crater", ago(3))] }));
+  await page.goto("/o/friends/worlds");
+  const rows = page.getByRole("list", { name: "Worlds" }).getByRole("listitem");
+  const names = () => rows.evaluateAll((items) => items.map((li) => li.getAttribute("aria-label")));
+  await expect(page.getByRole("button", { name: "Sort: Date added" })).toBeVisible();
+  await expect.poll(names).toEqual(["Build", "Crater", "Arena"]);
+  await sortBy(page, "Date added", "Name");
+  await expect.poll(names).toEqual(["Arena", "Build", "Crater"]);
+  await expect(page).toHaveURL(/\?sort=name$/);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Sort: Name" })).toBeVisible();
+  await expect.poll(names).toEqual(["Arena", "Build", "Crater"]);
 });
 
 test("members are put in order and narrowed", async ({ page, as }) => {

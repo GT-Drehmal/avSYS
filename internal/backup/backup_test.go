@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -319,6 +320,89 @@ func TestRestoreIntoAnotherServer(t *testing.T) {
 	}
 	if still := sh(t, first, `cat /data/world/level.dat`); still != "two" {
 		t.Errorf("the server the snapshot was taken of changed: %q", still)
+	}
+}
+
+// state is everything a restore puts back of a server's files: each one's
+// kind, size, modification time, permissions, owner, link target and
+// contents.
+const state = `cd /data && find . \( -path ./.workspace -o -path ./.cache \) -prune -o -printf '%p %y %s %T@ %m %U:%G %l\n' | sort &&
+	find . \( -path ./.workspace -o -path ./.cache \) -prune -o -type f -print0 | sort -z | xargs -0 sha256sum`
+
+// A server is put back to one snapshot again and again, as between rounds
+// of an event, with a snapshot of each round taken first. Restores read and
+// write only what changed, and snapshots after a restore read only what
+// changed since: each restore is exact all the same, and so is each
+// snapshot taken first.
+func TestRestoreAgainAndAgain(t *testing.T) {
+	ws, m := workspace(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+
+	sh(t, ws, `mkdir -p /data/world/region /data/world/data /data/plugins /data/logs &&
+		head -c 300000 /dev/urandom > /data/world/region/r.0.0.mca && head -c 200000 /dev/urandom > /data/world/region/r.1.0.mca &&
+		echo level > /data/world/level.dat && echo map > /data/world/data/map_0.dat &&
+		echo jar > /data/plugins/a.jar && echo other > /data/plugins/b.jar && chmod 600 /data/plugins/b.jar &&
+		chmod 750 /data/plugins && echo kept > /data/keep.txt && echo old > /data/logs/latest.log`)
+	start, err := m.Snapshot(ctx, "alpha", ws, Meta{Server: "probe", Trigger: TriggerManual}, nil)
+	if err != nil {
+		t.Fatalf("snapshot: %v", err)
+	}
+	want := sh(t, ws, state)
+
+	for round := 1; round <= 3; round++ {
+		// A round of play. A region file is written over in place at the
+		// same size, a file only has its permissions changed, one only its
+		// time, and things appear, disappear and change kind.
+		sh(t, ws, fmt.Sprintf(`cd /data &&
+			dd if=/dev/urandom of=world/region/r.0.0.mca bs=1k count=8 seek=%d conv=notrunc status=none &&
+			echo round %d >> world/level.dat && head -c 100000 /dev/urandom > world/region/r.%d.9.mca &&
+			rm plugins/a.jar && chmod 644 plugins/b.jar && touch -d '2001-02-0%d 04:05:06' keep.txt &&
+			rm -r world/data && echo now a file > world/data && mkdir -p world/new && echo x > world/new/f &&
+			ln -sf level.dat world/link && echo round %d > logs/latest.log`, round*10, round, round, round, round))
+		played := sh(t, ws, state)
+		if played == want {
+			t.Fatalf("round %d changed nothing", round)
+		}
+		before, err := m.Snapshot(ctx, "alpha", ws, Meta{Server: "probe", Trigger: TriggerPreRestore}, nil)
+		if err != nil {
+			t.Fatalf("round %d: snapshot first: %v", round, err)
+		}
+		// The region file nobody played in, the plugin whose permissions
+		// alone changed and the record were not read again, although the
+		// restore before set all of their times.
+		out, err := m.restic(ctx, "alpha", "snapshots", "--json", "--no-lock", before.ID)
+		var summary []struct {
+			Summary struct {
+				Unmodified int `json:"files_unmodified"`
+			} `json:"summary"`
+		}
+		if err != nil || json.Unmarshal(out, &summary) != nil || len(summary) != 1 {
+			t.Fatalf("round %d: reading the snapshot: %v: %s", round, err, out)
+		}
+		if summary[0].Summary.Unmodified != 3 {
+			t.Errorf("round %d: %d files were taken as unchanged, want 3", round, summary[0].Summary.Unmodified)
+		}
+		if err := m.Restore(ctx, "alpha", ws, start.ID, nil); err != nil {
+			t.Fatalf("round %d: restore: %v", round, err)
+		}
+		if got := sh(t, ws, state); got != want {
+			t.Fatalf("round %d: after the restore:\n%s\nwant:\n%s", round, got, want)
+		}
+		// The snapshot taken first has the round as it was: putting it
+		// back undoes the restore exactly.
+		if err := m.Restore(ctx, "alpha", ws, before.ID, nil); err != nil {
+			t.Fatalf("round %d: undo: %v", round, err)
+		}
+		if got := sh(t, ws, state); got != played {
+			t.Fatalf("round %d: after undoing the restore:\n%s\nwant:\n%s", round, got, played)
+		}
+		if err := m.Restore(ctx, "alpha", ws, start.ID, nil); err != nil {
+			t.Fatalf("round %d: restore again: %v", round, err)
+		}
+		if got := sh(t, ws, state); got != want {
+			t.Fatalf("round %d: after restoring again:\n%s\nwant:\n%s", round, got, want)
+		}
 	}
 }
 
