@@ -214,7 +214,12 @@ function ClusterNotice() {
 function useScrollToHash() {
   const { pathname, hash } = useLocation();
   useEffect(() => {
-    const id = decodeURIComponent(hash.slice(1));
+    let id = "";
+    try {
+      id = decodeURIComponent(hash.slice(1));
+    } catch {
+      // Not a part of any page.
+    }
     if (!id) return;
     let frame = 0;
     const until = Date.now() + 3000;

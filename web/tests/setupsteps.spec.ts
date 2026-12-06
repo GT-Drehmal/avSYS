@@ -46,6 +46,7 @@ test("an admin's steps come and go with what the organization has", async ({ pag
   await page.reload();
   await step(page, "snapshots").getByRole("link", { name: "Set up" }).click();
   await expect(page).toHaveURL(`/o/${slug}/backups#schedule`);
+  await expect(page.locator("#schedule")).toBeInViewport();
   await page.getByText("Daily snapshots").click();
   await expect.poll(async () => (await owner.get(`/orgs/${slug}/backup-policy`)).enabled).toBe(true);
   await page.goto(`/o/${slug}`);
@@ -111,6 +112,10 @@ test("a member sees only their own steps, and once all are done the list is gone
   await page.reload();
   await expect(page.getByText("No servers yet")).toBeVisible();
   await expect(card(page)).toHaveCount(0);
+
+  // An anchor that is not one leaves the page standing.
+  await page.goto("/account#%");
+  await expect(page.getByRole("heading", { name: "Account", exact: true })).toBeVisible();
   await page.context().close();
 });
 
