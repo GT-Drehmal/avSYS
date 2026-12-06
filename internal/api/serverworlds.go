@@ -72,58 +72,24 @@ func findWorlds(ctx context.Context, files ServerFiles, main string) ([]serverWo
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
-	folders := map[string]bool{}
-	var worlds []string
+	var folders, worlds []string
 	for _, e := range entries {
 		name := e.Name()
-		if !e.IsDir() || !plainName(name) || strings.HasPrefix(name, ".") || slices.Contains(kept, name) {
+		if !e.IsDir() || !worldFolderName(name) {
 			continue
 		}
-		folders[name] = true
+		folders = append(folders, name)
 		if info, err := files.Stat(path.Join(dataRoot, name, "level.dat")); err == nil && info.Mode().IsRegular() {
 			worlds = append(worlds, name)
 		}
 	}
-	if !slices.Contains(worlds, main) {
-		worlds = append(worlds, main)
-	}
-	// The Nether and End beside a world are part of it.
-	isWorld := map[string]bool{}
-	for _, w := range worlds {
-		isWorld[w] = true
-	}
-	with := map[string][]string{}
-	var listed []string
-	for _, w := range worlds {
-		if base, ok := attachedTo(w); ok && isWorld[base] {
-			with[base] = append(with[base], w)
-			continue
-		}
-		listed = append(listed, w)
-	}
-	// Ones beside a world that is only a level.dat away from being one: a
-	// main world not made yet whose Nether is there.
-	for name := range folders {
-		if base, ok := attachedTo(name); ok && isWorld[base] && !slices.Contains(with[base], name) && !slices.Contains(listed, name) {
-			with[base] = append(with[base], name)
-		}
-	}
-	slices.SortFunc(listed, func(a, b string) int {
-		switch {
-		case a == main:
-			return -1
-		case b == main:
-			return 1
-		}
-		return strings.Compare(strings.ToLower(a), strings.ToLower(b))
-	})
+	listed, with := groupWorlds(folders, worlds, main)
 	mv := readMultiverse(files)
 	ctx, cancel := context.WithTimeout(ctx, worldsBudget)
 	defer cancel()
 	out := make([]serverWorld, 0, len(listed))
 	for _, level := range listed {
 		w := serverWorld{worldFacts: worldFacts{Level: level}, Main: level == main, With: with[level]}
-		slices.Sort(w.With)
 		if f, err := files.Open(path.Join(dataRoot, level, "level.dat")); err == nil {
 			w.Exists = true
 			info, rerr := readLevelDat(io.LimitReader(f, 32<<20))
@@ -144,6 +110,46 @@ func findWorlds(ctx context.Context, files ServerFiles, main string) ([]serverWo
 		out = append(out, w)
 	}
 	return out, nil
+}
+
+// groupWorlds puts the folders of a server's that are worlds (those with a
+// level.dat) in order, main first and the rest by name, the main one whether
+// or not it is there yet; and gives each the folders of its Nether and End
+// beside it, which are part of it, those of the main one not made yet too.
+func groupWorlds(folders, worlds []string, main string) (listed []string, with map[string][]string) {
+	if !slices.Contains(worlds, main) {
+		worlds = append(slices.Clip(worlds), main)
+	}
+	isWorld := map[string]bool{}
+	for _, w := range worlds {
+		isWorld[w] = true
+	}
+	with = map[string][]string{}
+	for _, w := range worlds {
+		if base, ok := attachedTo(w); ok && isWorld[base] {
+			with[base] = append(with[base], w)
+			continue
+		}
+		listed = append(listed, w)
+	}
+	for _, name := range folders {
+		if base, ok := attachedTo(name); ok && isWorld[base] && !isWorld[name] {
+			with[base] = append(with[base], name)
+		}
+	}
+	for _, w := range with {
+		slices.Sort(w)
+	}
+	slices.SortFunc(listed, func(a, b string) int {
+		switch {
+		case a == main:
+			return -1
+		case b == main:
+			return 1
+		}
+		return strings.Compare(strings.ToLower(a), strings.ToLower(b))
+	})
+	return listed, with
 }
 
 // attachedTo is the world a folder of a Nether or an End beside it is
@@ -183,6 +189,11 @@ func readMultiverse(files ServerFiles) map[string]multiverseWorld {
 	if err != nil {
 		return nil
 	}
+	return parseMultiverse(raw)
+}
+
+// parseMultiverse reads a worlds.yml (readMultiverse).
+func parseMultiverse(raw []byte) map[string]multiverseWorld {
 	var top map[string]any
 	if yaml.Unmarshal(raw, &top) != nil {
 		return nil
@@ -316,5 +327,92 @@ func checkWorldFolder(files ServerFiles, level string) error {
 	if len(entries) > 0 {
 		return errNotAWorld(level)
 	}
+	return nil
+}
+
+// listSnapshotWorlds lists the worlds in a snapshot's files, as
+// listServerWorlds does a server's: each with its size, and when its
+// level.dat was last written (lastPlayed), from the snapshot's list of its
+// files, none of which is read but Multiverse's worlds.yml. The main one is
+// the one the snapshot's record of the server names.
+func (s *Server) listSnapshotWorlds(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	a, err := s.org(r, u, store.RoleViewer)
+	if err != nil {
+		return err
+	}
+	if !s.Backups.Available() {
+		return errNoBackups
+	}
+	ctx, org := r.Context(), a.Org.Slug
+	snap, err := s.Backups.Get(ctx, org, r.PathValue("id"))
+	if err != nil {
+		return snapshotError(err)
+	}
+	main := "world"
+	if record, err := s.recordOf(ctx, org, snap.ID); err == nil {
+		if level := levelOf(&record.Spec); level != "" {
+			main = level
+		}
+	}
+	top, err := s.Backups.Entries(ctx, org, snap.ID, dataRoot)
+	if err != nil {
+		return snapshotError(err)
+	}
+	var folders, dirs []string
+	for _, e := range top {
+		if e.Dir && worldFolderName(e.Name) {
+			folders = append(folders, e.Name)
+			dirs = append(dirs, path.Join(dataRoot, e.Name))
+		}
+	}
+	inner, err := s.Backups.Entries(ctx, org, snap.ID, dirs...)
+	if err != nil {
+		return snapshotError(err)
+	}
+	var worlds []string
+	saved := map[string]time.Time{}
+	for _, e := range inner {
+		if e.Name == "level.dat" && !e.Dir {
+			folder := path.Base(path.Dir(e.Path))
+			worlds = append(worlds, folder)
+			saved[folder] = e.Modified
+		}
+	}
+	listed, with := groupWorlds(folders, worlds, main)
+	var counted []string
+	for _, level := range listed {
+		for _, f := range append([]string{level}, with[level]...) {
+			counted = append(counted, path.Join(dataRoot, f))
+		}
+	}
+	sizes, err := s.Backups.Sizes(ctx, org, snap.ID, counted...)
+	if err != nil {
+		return snapshotError(err)
+	}
+	var mv map[string]multiverseWorld
+	if raw, err := s.Backups.File(ctx, org, snap.ID, path.Join(dataRoot, multiverseWorlds), 1<<20); err == nil && raw != nil {
+		mv = parseMultiverse(raw)
+	}
+	out := make([]serverWorld, 0, len(listed))
+	for _, level := range listed {
+		sw := serverWorld{worldFacts: worldFacts{Level: level}, Main: level == main, With: with[level]}
+		if t, ok := saved[level]; ok {
+			sw.Exists = true
+			if !t.IsZero() {
+				t := t.UTC()
+				sw.LastPlayed = &t
+			}
+			var size int64
+			for _, f := range append([]string{level}, sw.With...) {
+				size += sizes[path.Join(dataRoot, f)]
+			}
+			sw.Size = &size
+		}
+		if m, ok := mv[level]; ok {
+			sw.Alias, sw.Environment, sw.Loads = m.alias, m.environment, m.loads
+		}
+		out = append(out, sw)
+	}
+	writeJSON(w, http.StatusOK, out)
 	return nil
 }

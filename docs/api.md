@@ -729,6 +729,17 @@ out. `no_record` (422) for a snapshot with no record of its settings.
 
 The server's icon in that snapshot. **Viewer.**
 
+### `GET /orgs/{org}/snapshots/{id}/worlds`
+
+The worlds in that snapshot's files. **Viewer.** As
+[a server's](#get-orgsorgserversserverworlds), read from the snapshot's
+list of its files: `{level, exists, main, size, lastPlayed?, with?, alias?,
+environment?, loads?}` for each, without what is read out of a
+`level.dat`; `lastPlayed` is when its `level.dat` was last written. The
+main one is the one its record of the server names. Pass a world's `level`
+to [`POST /orgs/{org}/worlds`](#post-orgsorgworlds) to save it to the
+library.
+
 ### `DELETE /orgs/{org}/snapshots`
 
 Delete several. **Admin.** Body: `{ids: [...]}` (1–500). All of them, or

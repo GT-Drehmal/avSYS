@@ -203,6 +203,23 @@ func TestWorldLibrary(t *testing.T) {
 	if code, _ := call("viewer", "GET", "/orgs/alpha/worlds/"+savedID+"/icon", ""); code != http.StatusOK {
 		t.Errorf("its picture: %d", code)
 	}
+	// A snapshot's worlds are listed, main first, with their sizes, each
+	// with its Nether.
+	code, raw = call("viewer", "GET", "/orgs/alpha/snapshots/"+src+"/worlds", "")
+	var inSnap []serverWorld
+	if err := json.Unmarshal(raw, &inSnap); code != http.StatusOK || err != nil {
+		t.Fatalf("a snapshot's worlds: %d %s", code, raw)
+	}
+	if len(inSnap) != 2 || inSnap[0].Level != "world" || !inSnap[0].Main || strings.Join(inSnap[0].With, ",") != "world_nether" || inSnap[1].Level != "hub" || inSnap[1].Main || strings.Join(inSnap[1].With, ",") != "hub_nether" {
+		t.Errorf("a snapshot's worlds: %s", raw)
+	} else {
+		if want := int64(len("the world") + len("a pack the map came with") + len("the nether") + len("Paper's copy")); inSnap[0].Size == nil || *inSnap[0].Size != want || inSnap[0].LastPlayed == nil {
+			t.Errorf("its main world: %s, want %d", raw, want)
+		}
+		if want := int64(len("the hub") + len("the hub's nether")); inSnap[1].Size == nil || *inSnap[1].Size != want {
+			t.Errorf("its hub: %s, want %d", raw, want)
+		}
+	}
 	// Another of its worlds, named by its folder: that one and its Nether,
 	// and nothing of the main one.
 	code, raw = call("operator", "POST", "/orgs/alpha/worlds?wait=true", `{"name":"Hub","snapshot":"`+src+`","level":"hub"}`)

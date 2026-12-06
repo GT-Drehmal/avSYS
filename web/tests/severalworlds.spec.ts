@@ -163,3 +163,79 @@ test("a world is saved to the library by its folder", async ({ page, org }) => {
   await expect(dialog).toBeHidden();
   expect(sent).toEqual({ name: "Lava Rising", description: "", server: "maps", level: "arena_lava" });
 });
+
+const worldsOf = (worlds: { level: string; alias?: string; main?: boolean; size: number; with?: string[] }[]) =>
+  worlds.map((w) => ({ exists: true, main: false, ...w }));
+
+test("the library saves the world picked from a server's, or a snapshot's", async ({ page, org }) => {
+  const slug = await org(["maps"]);
+  const sent: unknown[] = [];
+  await page.route(`**/api/v1/orgs/${slug}/worlds`, (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ status: 202, json: { id: "w1", name: "x", saving: true, ready: false } });
+  });
+  await page.goto(`/o/${slug}/worlds`);
+  await page.getByRole("button", { name: "Add world" }).first().click();
+  let dialog = page.getByRole("dialog", { name: "Add a world" });
+  await dialog.getByRole("group", { name: "From" }).getByRole("button", { name: "Server" }).click();
+  await dialog.getByRole("button", { name: /maps/ }).click();
+  // Its worlds, the main one picked to begin with.
+  const its = dialog.getByRole("list", { name: "Its worlds" });
+  await expect(its.getByRole("button")).toHaveCount(7);
+  await expect(its.getByRole("button", { name: /^world/ })).toHaveAttribute("aria-pressed", "true");
+  await its.getByRole("button", { name: /^Lava Rising/ }).click();
+  await expect(dialog.getByLabel("Name")).toHaveValue("Lava Rising");
+  await dialog.getByRole("button", { name: "Add world" }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toMatchObject({ name: "Lava Rising", server: "maps", level: "arena_lava" });
+
+  // From a snapshot, its worlds as the snapshot has them, with their sizes.
+  await page.route(/\/api\/v1\/orgs\/[^/]+\/snapshots\/[^/]+\/worlds$/, (route) =>
+    route.fulfill({ json: worldsOf([{ level: "world", main: true, size: 5 << 20, with: ["world_nether"] }, { level: "hub", alias: "Hub", size: 300 << 10 }]) }),
+  );
+  await page.goto("/o/friends/worlds");
+  await page.getByRole("button", { name: "Add world" }).first().click();
+  dialog = page.getByRole("dialog", { name: "Add a world" });
+  await dialog.getByRole("group", { name: "From" }).getByRole("button", { name: "Snapshot" }).click();
+  await dialog.getByRole("button", { name: /survival/ }).first().click();
+  await expect(dialog.getByRole("list", { name: "Its worlds" }).getByRole("button", { name: /^Hub/ })).toContainText("hub · 300 KB");
+});
+
+test("a snapshot's details list its worlds and their sizes", async ({ page }) => {
+  await page.route(/\/api\/v1\/orgs\/friends\/snapshots\/[^/]+\/worlds$/, (route) =>
+    route.fulfill({ json: worldsOf([{ level: "world", main: true, size: 5 << 20, with: ["world_nether", "world_the_end"] }, { level: "arena_lava", alias: "Lava Rising", size: 600 << 10 }]) }),
+  );
+  await page.goto("/o/friends/s/survival/backups");
+  await page.getByRole("button", { name: /^About the snapshot of survival/ }).first().click();
+  const list = page.getByRole("dialog", { name: "Snapshot of survival" }).getByRole("list", { name: "Worlds in the snapshot" });
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect(list.getByRole("listitem").first()).toContainText("worldMain5.0 MB · With its Nether, End");
+  await expect(list.getByRole("listitem").nth(1)).toContainText("Lava Risingarena_lava · 600 KB");
+});
+
+test("a template's own world is put in place of one of a server's", async ({ page, org, api }) => {
+  const slug = await org(["maps"]);
+  await stopped(page, slug, "maps");
+  const asked = await imports(page, slug, "maps");
+  const island = {
+    id: "t9", name: "Island", description: "", createdBy: "owner", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), current: null, versions: [],
+    settingsOnly: false, spec: { loader: "paper", version: "1.21.4", resources: { memory: "2Gi" }, storage: { size: "5Gi" } },
+    world: "own", ownWorld: { root: "world", name: "Island", version: "1.21.4", size: 4096 },
+  };
+  const plain = { ...island, id: "t8", name: "Plain", world: "new", ownWorld: undefined };
+  await page.route(new RegExp(`/api/v1/orgs/${slug}/templates$`), (route) => route.fulfill({ json: [island, plain] }));
+  void api;
+  await page.goto(`/o/${slug}/s/maps/settings`);
+  await row(page, "Hub").getByRole("button", { name: "Actions for Hub" }).click();
+  await page.getByRole("menuitem", { name: "Replace" }).click();
+  const dialog = page.getByRole("dialog", { name: "Replace Hub?" });
+  await dialog.getByRole("button", { name: "Template world" }).click();
+  // Only templates with a world of their own.
+  await expect(dialog.getByRole("list", { name: "Templates" }).getByRole("button")).toHaveCount(1);
+  await dialog.getByRole("button", { name: /^Island/ }).click();
+  await expect(dialog.getByTestId("world-summary")).toContainText("From Island");
+  await dialog.getByRole("button", { name: "Replace", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(Object.fromEntries(asked[0])).toEqual({ world: "true", replace: "true", level: "hub", template: "t9" });
+});

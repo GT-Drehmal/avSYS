@@ -85,3 +85,37 @@ func TestEntriesAndExtract(t *testing.T) {
 		t.Errorf("taken out: %q", taken)
 	}
 }
+
+// How large each folder of a snapshot is, all it holds counted, folders
+// within it too; one it does not have has none.
+func TestSizes(t *testing.T) {
+	if _, err := exec.LookPath("restic"); err != nil {
+		t.Skip("restic is not installed")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	m := &Manager{Dir: t.TempDir(), Restic: "restic", Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	dir := t.TempDir()
+	writeTree(t, dir, map[string]string{
+		"data/world/level.dat":        "12345",
+		"data/world/region/r.0.0.mca": "1234567890",
+		"data/world_nether/DIM-1/r/x": "123",
+		"data/hub/level.dat":          "1",
+		"data/hubx/level.dat":         "not hub's",
+		"data/server.properties":      "not a world",
+	})
+	kept, err := m.KeepFolders(ctx, "alpha", dir, []string{"data"}, "server-a", "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sizes, err := m.Sizes(ctx, "alpha", kept.ID, "/data/world", "/data/world_nether", "/data/hub", "/data/gone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(sizes) != "map[/data/hub:1 /data/world:15 /data/world_nether:3]" {
+		t.Errorf("sizes %v", sizes)
+	}
+	if _, err := m.Sizes(ctx, "alpha", kept.ID, "/"); err == nil {
+		t.Error("the whole snapshot counted as a folder")
+	}
+}

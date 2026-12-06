@@ -352,13 +352,14 @@ Each world has a download button, and under **⋯**:
   off for a modpack whose world the pack picks.
 - **Save to library**: keeps it in the [world library](#the-world-library),
   as **Save world** does for the main one.
-- **Replace**: from an upload or the library, the same as **Replace the
-  world**. The dialog's **In place of** can pick another world instead, or
+- **Replace**: from an upload, the library or a template's own world, the
+  same as **Replace the world**. The dialog's **In place of** can pick another world instead, or
   **None, add it** to add the world beside the others, in a folder you
   name.
 - **Delete**: removes it, its Nether and End included, after asking.
 
-**Add a world** puts one from an upload or the library beside the others.
+**Add a world** puts one from an upload, the library or a template beside
+the others.
 As for the main world, replacing, adding and deleting need the server
 stopped, and a snapshot is taken first. A world added or replaced this way
 goes in its own folder; Multiverse still has to be told to load a new one
@@ -766,6 +767,10 @@ left as they are. Only what changed since is written back, so putting a
 server back to the same snapshot again, as between rounds of an event, is
 quick even for a large world.
 
+**What it holds.** Click a snapshot to see its details: when and why it
+was taken, its size, how the server was set up, and the worlds among its
+files, each with its size, the main one marked.
+
 **A new server from a snapshot.** **New server** on any snapshot. Under the
 name of a server that was deleted, it brings that server back. Otherwise it
 is a copy, and the original is not touched.
@@ -832,8 +837,10 @@ The **Worlds** page keeps maps to start servers from.
 
 - **Add world**: upload a `.zip` or `.tar.gz` of a world or a save, or save
   one from a server or a snapshot (operators and up). **Save world** on a
-  server's **Backups** tab does the same. The nether and the end come
-  along, and so does the server's resource pack.
+  server's **Backups** tab does the same. A server or snapshot with
+  [several worlds](#servers-with-several-worlds) lists them, with their
+  sizes, to pick one; the main one is picked to begin with. The nether and
+  the end come along, and so does the server's resource pack.
 - A world can carry a resource pack, with **Required** and **Prompt**.
 - A world has [notes](#notes), written as it is added and changed with
   **Edit**.

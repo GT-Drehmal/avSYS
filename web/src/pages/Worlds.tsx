@@ -5,6 +5,7 @@ import { useNavigate, useParams } from "react-router";
 import { PictureChange, PictureZoom } from "../components/Picture";
 import { useOrg } from "../components/Shell";
 import { ServerPicker, SnapshotPicker } from "../components/StartPicker";
+import { useServerWorlds, useSnapshotWorlds, WorldInPicker, worldLabel } from "../components/ServerWorlds";
 import { AddContentDialog, packTitle } from "../components/Content";
 import { ProjectIcon } from "../components/ModrinthSearch";
 import { Button, Confirm, cx, Empty, Field, Input, Loading, Menu, MenuContent, MenuItem, MenuTrigger, Modal, Notice, PageHeader, RowCheckbox, SelectAllRow, SelectionBar, Spinner, Toggle } from "../components/ui";
@@ -12,7 +13,7 @@ import { NotesField } from "../components/Notes";
 import { ListBar } from "../components/ListBar";
 import { McText } from "../components/McText";
 import { cancelled, UploadProgress, useUpload } from "../components/Uploading";
-import { api, ApiError, atLeast, qs, type LibraryWorld, type ResourcePack, type WorldDatapack, worldDatapackIcon, worldIcon } from "../lib/api";
+import { api, ApiError, atLeast, qs, type LibraryWorld, type ResourcePack, type Server, type Snapshot, type WorldDatapack, worldDatapackIcon, worldIcon } from "../lib/api";
 import { ArchiveError } from "../lib/archive";
 import { ago, bytes } from "../lib/format";
 import { keys, useMeta, useWorlds } from "../lib/queries";
@@ -235,7 +236,13 @@ function AddWorld({ org, onClose }: { org: string; onClose: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [found, setFound] = useState<FoundWorld | null>(null);
   const [reading, setReading] = useState(false);
-  const [picked, setPicked] = useState<{ server?: string; snapshot?: string; label: string } | null>(null);
+  const [picked, setPicked] = useState<{ server?: Server; snapshot?: Snapshot; label: string } | null>(null);
+  // Which of its worlds: the main one unless another is picked.
+  const serverWorlds = useServerWorlds(picked?.server);
+  const snapshotWorlds = useSnapshotWorlds(org, picked?.snapshot);
+  const itsWorlds = (picked?.server ? serverWorlds.data : picked?.snapshot ? snapshotWorlds.data : undefined) ?? [];
+  const [level, setLevel] = useState<string | null>(null);
+  const itsWorld = itsWorlds.find((w) => w.level === level) ?? itsWorlds.find((w) => w.main);
   const [name, setName] = useState("");
   // A name typed in is kept; one filled in follows what is picked.
   const typed = useRef(false);
@@ -257,6 +264,7 @@ function AddWorld({ org, onClose }: { org: string; onClose: () => void }) {
     setFrom(next);
     setError(null);
     setPicked(null);
+    setLevel(null);
     setFile(null);
     setFound(null);
     // A picture read from an archive is that world's.
@@ -303,7 +311,12 @@ function AddWorld({ org, onClose }: { org: string; onClose: () => void }) {
         );
       } else {
         if (!picked) return setError(from === "server" ? "Pick a server." : "Pick a snapshot.");
-        made = await api.post<LibraryWorld>(`/orgs/${org}/worlds`, { name, description, ...(picked.server ? { server: picked.server } : { snapshot: picked.snapshot }) });
+        made = await api.post<LibraryWorld>(`/orgs/${org}/worlds`, {
+          name,
+          description,
+          ...(picked.server ? { server: picked.server.name } : { snapshot: picked.snapshot?.id }),
+          ...(itsWorld && !itsWorld.main ? { level: itsWorld.level } : {}),
+        });
       }
       if (from === "upload" && picture.kind === "file") await api.putRaw(`/orgs/${org}/worlds/${made.id}/icon`, picture.file).catch(() => undefined);
       if (from === "upload" && usePack && found?.pack) {
@@ -393,7 +406,14 @@ function AddWorld({ org, onClose }: { org: string; onClose: () => void }) {
         ) : picked ? (
           <div className="flex items-center gap-3 rounded-md border border-accent bg-accent-wash px-3 py-2.5">
             <p className="min-w-0 flex-1 truncate text-[13px] font-medium">{picked.label}</p>
-            <Button size="sm" disabled={busy} onClick={() => setPicked(null)}>
+            <Button
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                setPicked(null);
+                setLevel(null);
+              }}
+            >
               Change
             </Button>
           </div>
@@ -401,7 +421,7 @@ function AddWorld({ org, onClose }: { org: string; onClose: () => void }) {
           <ServerPicker
             org={org}
             onPick={(s) => {
-              setPicked({ server: s.name, label: s.spec.displayName || s.name });
+              setPicked({ server: s, label: s.spec.displayName || s.name });
               fillName(s.spec.displayName || s.name);
             }}
           />
@@ -409,13 +429,26 @@ function AddWorld({ org, onClose }: { org: string; onClose: () => void }) {
           <SnapshotPicker
             org={org}
             onPick={(s) => {
-              setPicked({ snapshot: s.id, label: `${s.server} · ${new Date(s.time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` });
+              setPicked({ snapshot: s, label: `${s.server} · ${new Date(s.time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` });
               fillName(s.server);
             }}
           />
         )}
         {from === "upload" && found?.pack && (
           <Toggle checked={usePack} onChange={setUsePack} disabled={busy} label="Use the map's resource pack" hint={`resources.zip · ${bytes(found.pack.size)}. Given to each server made with this world.`} />
+        )}
+        {picked && itsWorld && (
+          <div className="flex flex-col gap-1.5">
+            <p className="text-[13px] font-medium">World</p>
+            <WorldInPicker
+              worlds={itsWorlds}
+              picked={itsWorld.level}
+              onPick={(w) => {
+                setLevel(w.level);
+                fillName(w.main ? (picked.server ? picked.server.spec.displayName || picked.server.name : (picked.snapshot?.server ?? "")) : worldLabel(w));
+              }}
+            />
+          </div>
         )}
         {from === "server" && picked && <p className="text-xs text-muted">A snapshot of the server is taken first, and the world is saved from that.</p>}
         <Field label="Name" missing="Give it a name.">

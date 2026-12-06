@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Download, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
-import { api, ApiError, type LibraryWorld, qs, serverPath, type Server, type ServerWorld, worldIcon } from "../lib/api";
+import { api, ApiError, type LibraryWorld, qs, serverPath, type Server, type ServerWorld, snapshotIcon, type Template, worldIcon } from "../lib/api";
 import { ArchiveError } from "../lib/archive";
 import { bytes } from "../lib/format";
 import { keys, useMeta, useUpdateServer, useWorlds, watchReplace } from "../lib/queries";
@@ -16,7 +16,7 @@ import { Picture } from "./Picture";
 import { libraryWorldOf, useWorldFacts, WorldNow } from "./WorldNow";
 import { levelSetting, ServerWorlds, useServerWorlds, withLevel, worldLabel } from "./ServerWorlds";
 import { SaveWorld } from "./SaveWorld";
-import { WorldPicker } from "./StartPicker";
+import { TemplatePicker, WorldPicker } from "./StartPicker";
 import { Button, ButtonLink, Confirm, cx, Field, Input, Modal, Notice, Select, Toggle } from "./ui";
 import { cancelled, UploadProgress, useUpload } from "./Uploading";
 
@@ -60,7 +60,9 @@ export function ReplaceWorld({ server }: { server: Server }) {
   const [open, setOpen] = useState(false);
   const meta = useMeta().data;
   // A new one, one of one's own, uploaded, or one from the organization's library.
-  const [from, setFrom] = useState<"new" | "upload" | "library">("upload");
+  const [from, setFrom] = useState<"new" | "upload" | "library" | "template">("upload");
+  // A template's own world.
+  const [theirs, setTheirs] = useState<Template | null>(null);
   const [made, setMade] = useState(() => madeOf(server.spec.properties));
   const [picked, setPicked] = useState<LibraryWorld | null>(null);
   // The resource pack the world from the library names, given with it unless switched off.
@@ -120,6 +122,7 @@ export function ReplaceWorld({ server }: { server: Server }) {
       setFile(null);
       setWorld(null);
       setPicked(null);
+      setTheirs(null);
       setWithPack(true);
       setFrom("upload");
       setMade(madeOf(server.spec.properties));
@@ -140,6 +143,10 @@ export function ReplaceWorld({ server }: { server: Server }) {
   const pickLibrary = (w: LibraryWorld | null) => {
     setPicked(w);
     if (w && !folderTouched) setFolder(folderFor(w.name));
+  };
+  const pickTemplate = (t: Template | null) => {
+    setTheirs(t);
+    if (t && !folderTouched) setFolder(folderFor(t.ownWorld?.name || t.name));
   };
 
   // The world the library one went into, which may no longer be the main one.
@@ -177,7 +184,8 @@ export function ReplaceWorld({ server }: { server: Server }) {
           hardcore: made.hardcore ? "true" : null,
         };
         await api.put<Server>(`${path}/import?${qs({ world: "new", replace: "true" })}`, { properties });
-      } else if (from === "library" && picked) await api.put<Server>(`${path}/import?${qs({ world: "true", replace: "true", ...level, library: picked.id, ...(picked.resourcePack && withPack ? { pack: "true" } : {}), ...meant })}`, undefined);
+      } else if (from === "template" && theirs) await api.put<Server>(`${path}/import?${qs({ world: "true", replace: "true", ...level, template: theirs.id, ...(theirs.ownWorld?.resourcePack && withPack ? { pack: "true" } : {}), ...meant })}`, undefined);
+      else if (from === "library" && picked) await api.put<Server>(`${path}/import?${qs({ world: "true", replace: "true", ...level, library: picked.id, ...(picked.resourcePack && withPack ? { pack: "true" } : {}), ...meant })}`, undefined);
       else if (file && world) await sendParts<Server>(file.name, path, file, (upload) => api.put<Server>(`${path}/import?${qs({ root: world.root, world: "true", replace: "true", ...level, version: world.version, ...meant, from: "upload", file: file.name, upload, size: file.size })}`, {}));
       watch.taken();
       setBusy(false);
@@ -197,10 +205,10 @@ export function ReplaceWorld({ server }: { server: Server }) {
   // A modpack's is the one the pack is built for.
   const version = runsOn(server.spec, versions.data?.latest) ?? "";
   const order = versions.data?.ordered ?? [];
-  const given = from === "library" ? picked?.version : from === "upload" ? world?.version : undefined;
+  const given = from === "library" ? picked?.version : from === "template" ? theirs?.ownWorld?.version : from === "upload" ? world?.version : undefined;
   const newer = newerThan(order, given, version);
   const folderProblem = adding ? badFolder(folder, worlds) : null;
-  const ready = !folderProblem && (from === "new" || (from === "library" ? !!picked : !!world && !!file));
+  const ready = !folderProblem && (from === "new" || (from === "library" ? !!picked : from === "template" ? !!theirs : !!world && !!file));
   const segment = (on: boolean) => cx("h-7 rounded-sm px-3 text-xs font-medium", on ? "bg-hover text-fg" : "text-muted hover:text-fg");
   const action = puttingBack ? "Put back" : adding ? "Add the world" : isMain ? "Replace the world" : "Replace";
   const title = server.spec.displayName || server.name;
@@ -343,6 +351,9 @@ export function ReplaceWorld({ server }: { server: Server }) {
               <button type="button" aria-pressed={from === "library"} className={segment(from === "library")} disabled={busy} onClick={() => setFrom("library")}>
                 Library world
               </button>
+              <button type="button" aria-pressed={from === "template"} className={segment(from === "template")} disabled={busy} onClick={() => setFrom("template")}>
+                Template world
+              </button>
               <button type="button" aria-pressed={from === "upload"} className={segment(from === "upload")} disabled={busy} onClick={() => setFrom("upload")}>
                 Upload world
               </button>
@@ -370,6 +381,23 @@ export function ReplaceWorld({ server }: { server: Server }) {
               <Toggle checked={made.structures} disabled={busy} onChange={(on) => setMade((m) => ({ ...m, structures: on }))} label="Generate structures" />
               <Toggle checked={made.hardcore} disabled={busy} onChange={(on) => setMade((m) => ({ ...m, hardcore: on }))} label="Hardcore" hint="Hard difficulty. Players who die become spectators." />
             </div>
+          ) : from === "template" ? (
+            theirs ? (
+              <div className="flex items-center gap-3 rounded-md border border-accent bg-accent-wash px-3 py-2.5">
+                <Picture name={theirs.name} url={theirs.current ? snapshotIcon(server.org, theirs.current.id) : undefined} size={32} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-medium">{theirs.ownWorld?.name || theirs.name}</p>
+                  <p className="truncate text-xs text-muted" data-testid="world-summary">
+                    {[`From ${theirs.name}`, theirs.ownWorld?.version ? `last opened in ${theirs.ownWorld.version}` : null, theirs.ownWorld ? bytes(theirs.ownWorld.size) : null].filter(Boolean).join(" · ")}
+                  </p>
+                </div>
+                <Button size="sm" disabled={busy} onClick={() => setTheirs(null)}>
+                  Change
+                </Button>
+              </div>
+            ) : (
+              <TemplatePicker org={server.org} onPick={pickTemplate} only={(t) => !!t.ownWorld && !t.settingsOnly} />
+            )
           ) : from === "library" ? (
             picked ? (
               <div className="flex items-center gap-3 rounded-md border border-accent bg-accent-wash px-3 py-2.5">
@@ -407,6 +435,15 @@ export function ReplaceWorld({ server }: { server: Server }) {
             </p>
           )}
           </>
+          )}
+          {from === "template" && theirs?.ownWorld?.resourcePack && (
+            <Toggle
+              checked={withPack}
+              onChange={setWithPack}
+              disabled={busy}
+              label="Use the world's resource pack"
+              hint={`${packTitle(theirs.ownWorld.resourcePack)}.${server.spec.resourcePack?.url ? " Replaces the server's resource pack." : ""}`}
+            />
           )}
           {from === "library" && picked?.resourcePack && (
             <Toggle

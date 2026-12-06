@@ -5,6 +5,7 @@ import { keys } from "../lib/queries";
 import { toast } from "../lib/toast";
 import { Button, Field, Input, Modal, Notice } from "./ui";
 import { NotesField } from "./Notes";
+import { useServerWorlds, useSnapshotWorlds, WorldInPicker, worldLabel } from "./ServerWorlds";
 
 /**
  * Puts a server's world in the organization's library, as it is now (a
@@ -13,7 +14,15 @@ import { NotesField } from "./Notes";
  */
 export function SaveWorld({ org, server, snapshot, level, named: given, onClose }: { org: string; server?: Server; snapshot?: Snapshot; level?: string; named?: string; onClose: () => void }) {
   const qc = useQueryClient();
-  const named = given || (server ? server.spec.displayName || server.name : (snapshot?.server ?? ""));
+  // Its worlds, to pick one of where none was named: the main one to begin with.
+  const fromServer = useServerWorlds(server);
+  const fromSnapshot = useSnapshotWorlds(org, server ? undefined : snapshot);
+  const worlds = level ? [] : ((server ? fromServer.data : fromSnapshot.data) ?? []);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const picked = worlds.find((w) => w.level === chosen) ?? worlds.find((w) => w.main);
+  const other = level ?? (picked && !picked.main ? picked.level : undefined);
+  const owner = server ? server.spec.displayName || server.name : (snapshot?.server ?? "");
+  const named = given || (picked && !picked.main ? worldLabel(picked) : owner);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState(false);
@@ -22,7 +31,7 @@ export function SaveWorld({ org, server, snapshot, level, named: given, onClose 
     setBusy(true);
     setError(null);
     try {
-      const made = await api.post<LibraryWorld>(`/orgs/${org}/worlds`, { name: name.trim() || named, description, ...(server ? { server: server.name } : { snapshot: snapshot?.id }), ...(level ? { level } : {}) });
+      const made = await api.post<LibraryWorld>(`/orgs/${org}/worlds`, { name: name.trim() || named, description, ...(server ? { server: server.name } : { snapshot: snapshot?.id }), ...(other ? { level: other } : {}) });
       await qc.invalidateQueries({ queryKey: keys.worlds(org) });
       if (server) void qc.invalidateQueries({ queryKey: keys.snapshots(org) });
       toast.info(`Saving ${made.name} to Worlds`);
@@ -47,6 +56,12 @@ export function SaveWorld({ org, server, snapshot, level, named: given, onClose 
           void save();
         }}
       >
+        {worlds.length > 0 && picked && (
+          <div className="flex flex-col gap-1.5">
+            <p className="text-[13px] font-medium">World</p>
+            <WorldInPicker worlds={worlds} picked={picked.level} onPick={(w) => setChosen(w.level)} />
+          </div>
+        )}
         <Field label="Name">{(id) => <Input id={id} maxLength={60} value={name} placeholder={named} onChange={(e) => setName(e.target.value)} />}</Field>
         <NotesField value={description} onChange={setDescription} />
         {error && <Notice tone="danger">{error}</Notice>}

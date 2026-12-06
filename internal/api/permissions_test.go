@@ -301,6 +301,7 @@ func TestOrganizationRoutes(t *testing.T) {
 		// 503 below: allowed, and then told that this panel has no restic.
 		{"GET /orgs/{org}/snapshots/{id}", "", "", store.RoleViewer, 503},
 		{"GET /orgs/{org}/snapshots/{id}/icon", "", "", store.RoleViewer, 503},
+		{"GET /orgs/{org}/snapshots/{id}/worlds", "", "", store.RoleViewer, 503},
 		// Naming a snapshot keeps it from the schedule: admins only, as deleting it is.
 		{"PATCH /orgs/{org}/snapshots/{id}", "", `{"name":"Before the update","color":"teal"}`, store.RoleAdmin, 503},
 		{"DELETE /orgs/{org}/snapshots/{id}", "", "", store.RoleAdmin, 503},

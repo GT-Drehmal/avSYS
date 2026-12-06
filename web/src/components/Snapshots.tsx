@@ -14,6 +14,7 @@ import { toast } from "../lib/toast";
 import { Picture } from "./Picture";
 import { SaveTemplate } from "./SaveTemplate";
 import { SaveWorld } from "./SaveWorld";
+import { useSnapshotWorlds, worldLabel, worldLine } from "./ServerWorlds";
 import { Button, Chip, Confirm, CopyText, Field, Input, Loading, Modal, Notice, RowCheckbox, SelectAllRow, SelectionBar } from "./ui";
 import { sourceNames } from "../lib/catalog";
 import { Choice, Swatch } from "./Look";
@@ -399,6 +400,8 @@ export function SnapshotDetails({ org, snapshot, onClose, actions }: DetailsProp
     retry: false,
   });
   const offsite = useOffsite(org);
+  // The worlds among its files, with their sizes.
+  const worlds = useSnapshotWorlds(org, snapshot ?? undefined);
   // The saved lists it used, by name: one deleted since is left out, as a server made from it would.
   const savedLists = usePlayerLists(org, !!snapshot);
   const listNames = (ids?: string[] | null) => (savedLists.data ?? []).filter((l) => ids?.includes(l.id)).map((l) => l.name);
@@ -451,6 +454,19 @@ export function SnapshotDetails({ org, snapshot, onClose, actions }: DetailsProp
                   </Fact>
                   <Fact label="Memory">{toGigabytes(spec.resources.memory)} GB</Fact>
                   <Fact label="Storage">{toGigabytes(spec.storage.size)} GB</Fact>
+                  {worlds.data && worlds.data.length > 0 && (
+                    <Fact label={worlds.data.length === 1 ? "World" : "Worlds"}>
+                      <ul className="flex flex-col gap-0.5" aria-label="Worlds in the snapshot">
+                        {worlds.data.map((w) => (
+                          <li key={w.level} className="flex min-w-0 items-baseline gap-2">
+                            <span className="truncate">{worldLabel(w)}</span>
+                            {w.main && <span className="text-xs text-muted">Main</span>}
+                            <span className="truncate text-xs text-muted">{worldLine(w)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </Fact>
+                  )}
                   {properties.length > 0 && (
                     <Fact label="Game settings">
                       <ul className="flex flex-col gap-0.5 font-mono text-xs">

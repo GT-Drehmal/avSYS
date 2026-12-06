@@ -1,22 +1,26 @@
 import { useQuery } from "@tanstack/react-query";
 import { BookmarkPlus, Download, Globe, MoreHorizontal, RefreshCw, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { api, qs, serverPath, type Server, type ServerWorld } from "../lib/api";
+import { api, qs, serverPath, type Server, type ServerWorld, type Snapshot } from "../lib/api";
 import { ago, bytes } from "../lib/format";
 import { plainMc } from "../lib/mctext";
 import { McText } from "./McText";
+import { matches } from "../lib/search";
+import { List, Row } from "./StartPicker";
 import { Button, ButtonLink, Chip, Menu, MenuContent, MenuItem, MenuTrigger, SearchBox } from "./ui";
 
 /** The worlds in a server's folder, main first: again once a world is put in, or the game stops or starts. */
-export const useServerWorlds = (server: Server) =>
+export const useServerWorlds = (server: Server | undefined) =>
   useQuery({
     // Read again as files are put in and once they are, which another world
     // than the main one, whose origin is not kept, says nothing else of.
-    queryKey: ["server-worlds", server.org, server.name, server.spec.worldOrigin?.time ?? "", server.status.phase ?? "", levelSetting(server) ?? "", server.unfinished ?? "", server.status.message ?? ""],
-    queryFn: () => api.get<ServerWorld[]>(`${serverPath(server.org, server.name)}/worlds`),
+    queryKey: server
+      ? ["server-worlds", server.org, server.name, server.spec.worldOrigin?.time ?? "", server.status.phase ?? "", levelSetting(server) ?? "", server.unfinished ?? "", server.status.message ?? ""]
+      : ["server-worlds"],
+    queryFn: () => api.get<ServerWorld[]>(`${serverPath(server?.org ?? "", server?.name ?? "")}/worlds`),
     retry: false,
     staleTime: 30_000,
-    enabled: !server.unfinished,
+    enabled: !!server && !server.unfinished,
   });
 
 /**
@@ -153,6 +157,58 @@ export function ServerWorlds({ server, worlds, actions }: { server: Server; worl
         })}
         {shown.length === 0 && <li className="px-3 py-2.5 text-[13px] text-muted">No world matches.</li>}
       </ul>
+    </div>
+  );
+}
+
+/** The worlds in a snapshot's files, main first, with their sizes. */
+export const useSnapshotWorlds = (org: string, snapshot: Snapshot | undefined) =>
+  useQuery({
+    queryKey: ["snapshot-worlds", org, snapshot?.id ?? ""],
+    queryFn: () => api.get<ServerWorld[]>(`/orgs/${org}/snapshots/${snapshot?.id}/worlds`),
+    enabled: !!snapshot,
+    retry: false,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+
+/** A line about a world: its folder where its name is another, its size, and what Multiverse says. */
+export function worldLine(w: ServerWorld): string {
+  return [
+    worldLabel(w) !== w.level ? w.level : null,
+    w.exists ? null : "Not made yet",
+    w.size != null ? bytes(w.size) : null,
+    dimensions(w) ? `With its ${dimensions(w)}` : null,
+    w.loads === false ? "Not loaded at start" : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** One of the worlds of a server, or of a snapshot of one, to pick: the main one to begin with. */
+export function WorldInPicker({ worlds, picked, onPick }: { worlds: ServerWorld[]; picked: string; onPick: (w: ServerWorld) => void }) {
+  const [q, setQ] = useState("");
+  const shown = worlds.filter((w) => matches(q, worldLabel(w), w.level));
+  return (
+    <div className="flex flex-col gap-2">
+      {worlds.length > 6 && <SearchBox value={q} onChange={setQ} label="Search the worlds" />}
+      <List label="Its worlds">
+        {shown.map((w) => (
+          <Row
+            key={w.level}
+            disabled={!w.exists}
+            selected={w.level === picked}
+            onClick={() => onPick(w)}
+            picture={
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-hover text-muted">
+                <Globe className="size-4" />
+              </span>
+            }
+            title={worldLabel(w)}
+            chip={w.main ? "Main" : undefined}
+            sub={worldLine(w) || "\u00a0"}
+          />
+        ))}
+      </List>
     </div>
   );
 }
