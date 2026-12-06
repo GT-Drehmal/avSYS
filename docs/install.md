@@ -198,11 +198,56 @@ the proxy's headers.
 SSH (2222) and the router (25565) are plain TCP, not HTTP. Forward them
 with a TCP proxy of their own (Caddy's layer4 module, nginx `stream`, or a
 port forward) and set `sshPublicHost` to match, or leave SSH reachable only
-on the tailnet.
+on the tailnet. See [SSH from the internet](#ssh-from-the-internet).
 
 A panel open to the internet should keep **Require two-factor for** at
 **Admins and owners** (the default) or higher, in **Instance settings**.
 It holds for every way of signing in, providers too.
+
+### SSH from the internet
+
+The SSH gateway can face the internet as it is. It takes only SSH keys on
+panel accounts: passwords and keyboard-interactive are refused. It checks
+the person's role on the server at every connection, so removing a member
+or a key cuts access at once, and deleting a key also ends what is open
+with it.
+
+To open it:
+
+1. Forward TCP 2222 (or another port) on the router or firewall to the
+   panel's SSH port: the node's port with `hostPort` or `NodePort`, the
+   Service's address with `LoadBalancer`.
+2. Set `sshPublicHost` (`AVSYS_SSH_PUBLIC_HOST`) to the name people reach
+   it at, usually the panel's own host. The port shown is the chart's SSH
+   port, so forward the same number from outside; without the chart, set
+   `AVSYS_SSH_PUBLIC_PORT` if they differ. The **Connect** commands on
+   servers' pages follow them. Restart the panel.
+
+Scanners will knock all day. The gateway keeps them in check by the
+address they come from (an IPv6 address by its /64):
+
+- Each connection has 30 seconds to sign in, and gets 6 failed attempts.
+  Keys an SSH agent offers that are not on any account do not use those
+  up, so someone with several keys in their agent still gets in.
+- An address that fails to sign in on 10 connections is turned away, and
+  gets one more try a minute. Signing in clears its count.
+- At most 8 connections from one address, and 64 in all, can be waiting
+  to sign in.
+- Refusals are not logged one by one: every 5 minutes, one line
+  `ssh connections refused` counts them, if there were any.
+
+The limits need the gateway to see each person's own address. With
+`hostPort`, and a router that forwards the port, it does. With
+`LoadBalancer` or `NodePort` (k3s's ServiceLB included), set
+`expose.externalTrafficPolicy: Local`: with `Cluster`, the default,
+connections can arrive from a node's address instead, and everyone shares
+that address's count. Do not put the SSH port
+behind a TCP proxy that hides the address. **ssh session opened** lines in
+the panel's log show the address the gateway saw.
+
+An SSH key is not covered by two-factor: the key is the credential.
+Members should keep it to a device they trust, with a passphrase, and
+delete it under **Account → SSH keys** if the device is lost.
 
 ### `expose.mode`
 

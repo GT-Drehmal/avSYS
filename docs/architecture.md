@@ -805,7 +805,10 @@ the one beside the local repository.
   gives. The page is not shown in frames on other sites.
 - **SSH.** The gateway knows people by the SSH keys on their account, and
   lets in operators and above, to servers of their organizations only. It
-  reaches the workspace with a key of its own, which no person has.
+  reaches the workspace with a key of its own, which no person has. It
+  takes no passwords. An address that keeps failing to sign in is turned
+  away for a while, and only so many connections may wait to sign in, so
+  that it can face the internet (see the install guide).
 - **Uploaded pictures** are drawn again by the panel as small PNGs before
   they are stored or served.
 

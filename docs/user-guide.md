@@ -668,6 +668,16 @@ a terminal closes. For something that should keep going, start it in
 **Open in VS Code** (under **Connect**, or on the **Files** tab) opens the
 server in VS Code with Remote SSH.
 
+Your SSH key is not covered by two-factor: whoever has the key file can
+connect as you. Give it a passphrase. If a device with your key is lost,
+delete that key under **Account → SSH keys** (the bin beside it): it stops
+working at once, and anything open with it is ended. If you cannot sign in
+to do that, ask the panel's administrator for a reset link (see
+[Signing in](#signing-in)).
+
+Several keys in your SSH agent are fine. Too many failed connections from
+one address are turned away for a while; wait a minute and try again.
+
 ## Sleeping and waking
 
 A server can sleep while nobody plays: **Settings → Sleep → Sleep when
