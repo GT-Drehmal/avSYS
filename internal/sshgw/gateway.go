@@ -54,13 +54,16 @@ type Gateway struct {
 	// apart, while its pod may be being replaced; 0 is the usual. A panel
 	// with no cluster behind it, as the browser tests run, tries once.
 	WorkspaceTries int
-	// timing, where set, replaces the usual waits, for tests.
+	// timing, where set, replaces the usual waits, and limits the usual
+	// limits, for tests.
 	timing *timing
+	limits *limits
 
-	// open are the connections each user has open, by user ID, ended at
-	// once with their account.
+	// open are the connections each user has open, by user ID, with the
+	// fingerprint of the key each was made with, ended at once with their
+	// account or the key.
 	openMu sync.Mutex
-	open   map[string]map[ssh.Conn]bool
+	open   map[string]map[ssh.Conn]string
 }
 
 // EndUser closes every connection a user has open, as when their account
@@ -75,18 +78,34 @@ func (g *Gateway) EndUser(userID string) {
 	}
 }
 
-// opened notes a user's connection while it is open, until the returned
-// func is called.
-func (g *Gateway) opened(userID string, c ssh.Conn) func() {
+// EndKey closes every connection a user has open with one key, as when
+// they delete it.
+func (g *Gateway) EndKey(userID, fingerprint string) {
+	g.openMu.Lock()
+	var ending []ssh.Conn
+	for c, fp := range g.open[userID] {
+		if fp == fingerprint {
+			ending = append(ending, c)
+		}
+	}
+	g.openMu.Unlock()
+	for _, c := range ending {
+		c.Close()
+	}
+}
+
+// opened notes a user's connection, made with the key of fingerprint, while
+// it is open, until the returned func is called.
+func (g *Gateway) opened(userID, fingerprint string, c ssh.Conn) func() {
 	g.openMu.Lock()
 	defer g.openMu.Unlock()
 	if g.open == nil {
-		g.open = map[string]map[ssh.Conn]bool{}
+		g.open = map[string]map[ssh.Conn]string{}
 	}
 	if g.open[userID] == nil {
-		g.open[userID] = map[ssh.Conn]bool{}
+		g.open[userID] = map[ssh.Conn]string{}
 	}
-	g.open[userID][c] = true
+	g.open[userID][c] = fingerprint
 	return func() {
 		g.openMu.Lock()
 		defer g.openMu.Unlock()
@@ -112,6 +131,13 @@ type timing struct {
 }
 
 var usualTiming = timing{askEvery: 30 * time.Second, quietMost: 90 * time.Second, closeWait: 5 * time.Second, leftQuiet: 2 * time.Second}
+
+func (g *Gateway) limited() limits {
+	if g.limits != nil {
+		return *g.limits
+	}
+	return usualLimits
+}
 
 func (g *Gateway) waits() timing {
 	if g.timing != nil {
@@ -155,11 +181,16 @@ const (
 	extUsername  = "avsys-username"
 	extNamespace = "avsys-namespace"
 	extServer    = "avsys-server"
+	extKey       = "avsys-key"
 )
 
 func (g *Gateway) serverConfig() *ssh.ServerConfig {
+	// Keys only: with no password or keyboard-interactive callback, those
+	// are refused. MaxAuthTries is OpenSSH's own; keys an agent offers that
+	// are not taken do not count against it until there are more than it.
 	cfg := &ssh.ServerConfig{
 		ServerVersion: "SSH-2.0-avSYS",
+		MaxAuthTries:  6,
 		PublicKeyCallback: func(meta ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
@@ -180,6 +211,7 @@ func (g *Gateway) serverConfig() *ssh.ServerConfig {
 			}
 			return &ssh.Permissions{Extensions: map[string]string{
 				extUserID: user.ID, extUsername: user.Username, extNamespace: namespace, extServer: server,
+				extKey: ssh.FingerprintSHA256(key),
 			}}, nil
 		},
 	}
@@ -188,9 +220,28 @@ func (g *Gateway) serverConfig() *ssh.ServerConfig {
 }
 
 // Serve accepts connections until ctx is cancelled.
+//
+// An address that keeps failing to sign in is turned away for a while, as
+// is one with too many connections not yet signed in, or anyone while there
+// are too many of those in all. What was refused is summed up in the log
+// now and then, not line by line.
 func (g *Gateway) Serve(ctx context.Context, ln net.Listener) error {
 	cfg := g.serverConfig()
+	lim := g.limited()
+	d := newDoor(lim)
 	context.AfterFunc(ctx, func() { ln.Close() })
+	go func() {
+		tick := time.NewTicker(lim.report)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				d.report(g.Log)
+			}
+		}
+	}()
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
@@ -199,15 +250,21 @@ func (g *Gateway) Serve(ctx context.Context, ln net.Listener) error {
 			}
 			return err
 		}
-		go g.handle(ctx, conn, cfg)
+		key := addressKey(conn.RemoteAddr())
+		if !d.enter(key) {
+			conn.Close()
+			continue
+		}
+		go g.handle(ctx, conn, cfg, lim, func(signedIn bool) { d.left(key, signedIn) })
 	}
 }
 
-func (g *Gateway) handle(ctx context.Context, nc net.Conn, cfg *ssh.ServerConfig) {
+func (g *Gateway) handle(ctx context.Context, nc net.Conn, cfg *ssh.ServerConfig, lim limits, left func(signedIn bool)) {
 	defer nc.Close()
 	person := heard(nc)
-	_ = nc.SetDeadline(time.Now().Add(30 * time.Second))
+	_ = nc.SetDeadline(time.Now().Add(lim.handshake))
 	down, downChans, downReqs, err := ssh.NewServerConn(person, cfg)
+	left(err == nil)
 	if err != nil {
 		return
 	}
@@ -215,10 +272,10 @@ func (g *Gateway) handle(ctx context.Context, nc net.Conn, cfg *ssh.ServerConfig
 	defer down.Close()
 
 	ext := down.Permissions.Extensions
-	defer g.opened(ext[extUserID], down)()
-	// An account deleted since its key was taken, and before the connection
-	// was noted for EndUser to find, goes no further.
-	if _, err := g.Store.User(ctx, ext[extUserID]); err != nil {
+	defer g.opened(ext[extUserID], ext[extKey], down)()
+	// An account or key deleted since the key was taken, and before the
+	// connection was noted for EndUser or EndKey to find, goes no further.
+	if u, err := g.Store.UserBySSHKey(ctx, ext[extKey]); err != nil || u.ID != ext[extUserID] {
 		return
 	}
 	log := g.Log.With("user", ext[extUsername], "namespace", ext[extNamespace], "server", ext[extServer])

@@ -21,10 +21,11 @@ The panel also keeps, on its own volumes:
 - a SQLite database (`internal/store`) for people: accounts, sessions,
   organizations and roles, invites, API tokens, SSH keys, linked Minecraft
   accounts, saved player lists, templates and the world library's records,
-  notes on servers, names and colours of snapshots (by snapshot ID), each
+  notes on servers, the groups servers, worlds and templates are sorted
+  into, names and colours of snapshots (by snapshot ID), each
   organization's defaults for new servers (which only fill in the New
   server form), and the panel's settings, including its two SSH keys.
-  Notes and names are the panel's alone: never in a `MinecraftServer`, its
+  Notes, groups and names are the panel's alone: never in a `MinecraftServer`, its
   files or the game;
 - one [restic](https://restic.net) repository per organization
   (`internal/backup`) for snapshots;
@@ -821,7 +822,10 @@ the one beside the local repository.
   gives. The page is not shown in frames on other sites.
 - **SSH.** The gateway knows people by the SSH keys on their account, and
   lets in operators and above, to servers of their organizations only. It
-  reaches the workspace with a key of its own, which no person has.
+  reaches the workspace with a key of its own, which no person has. It
+  takes no passwords. An address that keeps failing to sign in is turned
+  away for a while, and only so many connections may wait to sign in, so
+  that it can face the internet (see the install guide).
 - **Uploaded pictures** are drawn again by the panel as small PNGs before
   they are stored or served.
 
@@ -831,8 +835,9 @@ The panel's service account has a ClusterRole for what it manages:
 `MinecraftServer` resources, namespaces (one per organization), pods,
 services, PVCs, endpoint slices, the secrets it makes (read one at a time,
 never listed), node labels it sets, metrics, each node's kubelet stats
-summary (`get` on `nodes/proxy`, for how full the disks are), pod logs and
-port forwards, and the CRD. To update itself it has, in its own namespace only, `get` and
+summary (`get` on `nodes/proxy`, for how full the disks are), the
+cluster's storage classes (`get` and `list`, to pick the one new servers
+are made on), pod logs and port forwards, and the CRD. To update itself it has, in its own namespace only, `get` and
 `patch` on its own Deployment by name (`selfUpdate`).
 
 ### One organization, one trust boundary

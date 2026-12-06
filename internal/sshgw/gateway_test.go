@@ -203,6 +203,13 @@ func gatewayTo(t *testing.T, dialer kube.PodDialer, key, steve ssh.Signer, waits
 // gatewayOf is gatewayTo, with the gateway itself.
 func gatewayOf(t *testing.T, dialer kube.PodDialer, key, steve ssh.Signer, waits ...timing) (g *Gateway, addr string, st *store.Store) {
 	t.Helper()
+	g, st = unservedGateway(t, dialer, key, steve, waits...)
+	return g, serve(t, g), st
+}
+
+// unservedGateway is gatewayOf's gateway, yet to serve.
+func unservedGateway(t *testing.T, dialer kube.PodDialer, key, steve ssh.Signer, waits ...timing) (g *Gateway, st *store.Store) {
+	t.Helper()
 	ctx := context.Background()
 	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
@@ -225,14 +232,20 @@ func gatewayOf(t *testing.T, dialer kube.PodDialer, key, steve ssh.Signer, waits
 	if len(waits) > 0 {
 		g.timing = &waits[0]
 	}
+	return g, st
+}
+
+// serve has g serve on a port of its own, until the test ends.
+func serve(t *testing.T, g *Gateway) (addr string) {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(ctx)
+	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go func() { _ = g.Serve(ctx, ln) }()
-	return g, ln.Addr().String(), st
+	return ln.Addr().String()
 }
 
 // connect signs in to the gateway as user with key, and returns what the
@@ -360,6 +373,58 @@ func TestGatewayEndsADeletedAccount(t *testing.T) {
 	}
 	if _, _, err := connect(t, addr, "world.alpha", steve); err == nil {
 		t.Error("the deleted account's key got in")
+	}
+}
+
+// Deleting a key ends what is open with it at once, and leaves what is
+// open with another key of the same person's.
+func TestGatewayEndsADeletedKey(t *testing.T) {
+	ws := &workspace{key: signer(t), seen: make(chan string, 100)}
+	steve := signer(t)
+	g, addr, st := gatewayOf(t, ws, ws.key, steve)
+	ctx := context.Background()
+	u, err := st.UserByUsername(ctx, "steve")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := signer(t)
+	if err := st.AddSSHKey(ctx, &store.SSHKey{UserID: u.ID, Name: "desktop", PublicKey: string(ssh.MarshalAuthorizedKey(other.PublicKey())), Fingerprint: ssh.FingerprintSHA256(other.PublicKey())}); err != nil {
+		t.Fatal(err)
+	}
+	lost, _, err := connect(t, addr, "world.alpha", steve)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lost.Close()
+	kept, _, err := connect(t, addr, "world.alpha", other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer kept.Close()
+	keys, err := st.SSHKeys(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range keys {
+		if k.Name == "laptop" {
+			if err := st.DeleteSSHKey(ctx, u.ID, k.ID); err != nil {
+				t.Fatal(err)
+			}
+			g.EndKey(u.ID, k.Fingerprint)
+		}
+	}
+	ended := make(chan error, 1)
+	go func() { ended <- lost.Wait() }()
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the connection with the deleted key was not ended")
+	}
+	if out, _, _ := run(t, kept, "say hello"); out != "hello to steve\n" {
+		t.Errorf("the other key's connection: %q", out)
+	}
+	if _, _, err := connect(t, addr, "world.alpha", steve); err == nil {
+		t.Error("the deleted key got in")
 	}
 }
 

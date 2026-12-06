@@ -14,6 +14,7 @@ something is wrong. For what the panel does once it runs, see the
 - [CurseForge](#curseforge)
 - [Snapshots and the offsite copy](#snapshots-and-the-offsite-copy)
 - [Which node a server runs on](#which-node-a-server-runs-on)
+- [Servers on several disks](#servers-on-several-disks)
 - [Server images](#server-images)
 - [Updating](#updating)
 - [Every setting](#every-setting)
@@ -197,11 +198,56 @@ the proxy's headers.
 SSH (2222) and the router (25565) are plain TCP, not HTTP. Forward them
 with a TCP proxy of their own (Caddy's layer4 module, nginx `stream`, or a
 port forward) and set `sshPublicHost` to match, or leave SSH reachable only
-on the tailnet.
+on the tailnet. See [SSH from the internet](#ssh-from-the-internet).
 
 A panel open to the internet should keep **Require two-factor for** at
 **Admins and owners** (the default) or higher, in **Instance settings**.
 It holds for every way of signing in, providers too.
+
+### SSH from the internet
+
+The SSH gateway can face the internet as it is. It takes only SSH keys on
+panel accounts: passwords and keyboard-interactive are refused. It checks
+the person's role on the server at every connection, so removing a member
+or a key cuts access at once, and deleting a key also ends what is open
+with it.
+
+To open it:
+
+1. Forward TCP 2222 (or another port) on the router or firewall to the
+   panel's SSH port: the node's port with `hostPort` or `NodePort`, the
+   Service's address with `LoadBalancer`.
+2. Set `sshPublicHost` (`AVSYS_SSH_PUBLIC_HOST`) to the name people reach
+   it at, usually the panel's own host. The port shown is the chart's SSH
+   port, so forward the same number from outside; without the chart, set
+   `AVSYS_SSH_PUBLIC_PORT` if they differ. The **Connect** commands on
+   servers' pages follow them. Restart the panel.
+
+Scanners will knock all day. The gateway keeps them in check by the
+address they come from (an IPv6 address by its /64):
+
+- Each connection has 30 seconds to sign in, and gets 6 failed attempts.
+  Keys an SSH agent offers that are not on any account do not use those
+  up, so someone with several keys in their agent still gets in.
+- An address that fails to sign in on 10 connections is turned away, and
+  gets one more try a minute. Signing in clears its count.
+- At most 8 connections from one address, and 64 in all, can be waiting
+  to sign in.
+- Refusals are not logged one by one: every 5 minutes, one line
+  `ssh connections refused` counts them, if there were any.
+
+The limits need the gateway to see each person's own address. With
+`hostPort`, and a router that forwards the port, it does. With
+`LoadBalancer` or `NodePort` (k3s's ServiceLB included), set
+`expose.externalTrafficPolicy: Local`: with `Cluster`, the default,
+connections can arrive from a node's address instead, and everyone shares
+that address's count. Do not put the SSH port
+behind a TCP proxy that hides the address. **ssh session opened** lines in
+the panel's log show the address the gateway saw.
+
+An SSH key is not covered by two-factor: the key is the credential.
+Members should keep it to a device they trust, with a passphrase, and
+delete it under **Account → SSH keys** if the device is lost.
 
 ### `expose.mode`
 
@@ -540,6 +586,118 @@ may do; a cluster that would rather not grant it can remove the rule, and
 then the Storage bar is not shown and nothing else changes. The disk counted is the
 kubelet's own (`/var/lib/kubelet`), and the images' where that is a disk of
 another size; volumes a storage class keeps on yet another disk are not.
+
+## Servers on several disks
+
+Each server's files are on a volume the panel asks the cluster for, of the
+storage class picked in **Instance settings → Storage** (the cluster's
+default class unless one is picked there). Where that volume lives is the
+storage class's to say. k3s's `local-path` puts every volume in one
+directory on one disk, `/var/lib/rancher/k3s/storage`; to use a node's
+other disks too, give the cluster a class that spreads volumes over them,
+then pick it for new servers. Servers already made keep their volumes
+where they are: the class is written into each server when it is made.
+
+The ways to do it, simplest first:
+
+1. **Pool the disks with mergerfs, and point `local-path` at the pool**
+   (below). Nothing else to install in the cluster. Each server is kept
+   whole on one disk, and new ones go to the disk with the most free
+   space. mergerfs runs in FUSE, which costs some speed: try a server on
+   it and watch world saves and chunk loading before moving to it.
+2. **A provisioner that knows each disk's free space**:
+   [OpenEBS LVM LocalPV](https://openebs.io/docs/user-guides/local-storage-user-guide/local-pv-lvm/lvm-overview)
+   or [ZFS LocalPV](https://openebs.io/docs/user-guides/local-storage-user-guide/local-pv-zfs/zfs-overview),
+   or [TopoLVM](https://github.com/topolvm/topolvm). Volumes are their real
+   size, and the scheduler sees how much room each node has left. More to
+   install and run. An LVM volume group or ZFS pool over several disks
+   without redundancy (no mirror or RAID) loses every volume on it when one
+   disk dies. Install it as its docs say, then pick its class in Instance
+   settings.
+3. **`local-path` with several paths per node** (`nodePathMap`) is built
+   in, but it picks one of the paths at random for each volume, whatever
+   is free on it, so one disk fills while others are empty. Not enough on
+   its own.
+
+### A mergerfs pool on a k3s node
+
+On the node, as root. The disks here are mounted at `/mnt/ssd1`,
+`/mnt/ssd2` and `/mnt/nvme1`; use yours.
+
+1. Install mergerfs (`apt install mergerfs`, or a release from
+   [its site](https://github.com/trapexit/mergerfs/releases)), and make a
+   directory for volumes on each disk, and the pool's mount point:
+
+   ```sh
+   mkdir -p /mnt/ssd1/avsys /mnt/ssd2/avsys /mnt/nvme1/avsys /mnt/pool
+   ```
+
+2. Mount the pool at boot, with a line in `/etc/fstab`:
+
+   ```
+   /mnt/ssd1/avsys:/mnt/ssd2/avsys:/mnt/nvme1/avsys  /mnt/pool  fuse.mergerfs  category.create=epmfs,cache.files=partial,dropcacheonclose=true,moveonenospc=true,minfreespace=20G,fsname=pool  0 0
+   ```
+
+   then `mount /mnt/pool`. `epmfs` makes each new volume's directory on
+   the disk with the most free space, and everything in it after on that
+   same disk, so a server is never split over disks and one disk failing
+   takes only its own servers. `cache.files=partial` lets programs map
+   files into memory, which some mods' databases do. `minfreespace` keeps
+   that much free on each disk before it is passed over.
+
+3. Add the pool to `local-path` as a class of its own, `pool`, keeping
+   `local-path` as it is. k3s puts its own `local-path` settings back each
+   time it starts, so first tell it to leave them to you:
+
+   ```sh
+   touch /var/lib/rancher/k3s/server/manifests/local-storage.yaml.skip
+   ```
+
+   Then set each class's directory. This needs `local-path-provisioner`
+   v0.0.27 or newer; `kubectl -n kube-system get deploy
+   local-path-provisioner -o jsonpath='{..image}'` says which it is.
+
+   ```sh
+   kubectl -n kube-system patch configmap local-path-config --type merge -p '{"data":{"config.json":"{\"nodePathMap\":[],\"storageClassConfigs\":{\"local-path\":{\"nodePathMap\":[{\"node\":\"DEFAULT_PATH_FOR_NON_LISTED_NODES\",\"paths\":[\"/var/lib/rancher/k3s/storage\"]}]},\"pool\":{\"nodePathMap\":[{\"node\":\"DEFAULT_PATH_FOR_NON_LISTED_NODES\",\"paths\":[\"/mnt/pool\"]}]}}}"}}'
+   kubectl apply -f - <<'YAML'
+   apiVersion: storage.k8s.io/v1
+   kind: StorageClass
+   metadata:
+     name: pool
+   provisioner: rancher.io/local-path
+   volumeBindingMode: WaitForFirstConsumer
+   reclaimPolicy: Delete
+   YAML
+   ```
+
+   The provisioner reads the new settings by itself within a minute or two. With
+   the `.skip` file, k3s upgrades no longer update `local-path`; remove
+   the file to go back to k3s's own, which forgets the `pool` class.
+
+   A node with nothing on its root disk to keep can do without a second
+   class: set `default-local-storage-path: /mnt/pool` in
+   `/etc/rancher/k3s/config.yaml` and restart k3s. Every new volume of the
+   default class then goes to the pool, and those made before stay where
+   they are.
+
+4. Try it with a throwaway server: in **Instance settings → Storage**,
+   pick `pool`, make a server, start it, and look for its directory under
+   one of the disks (`ls /mnt/*/avsys`). Its **Settings** tab shows its
+   storage class under **Storage**. Delete the server once it works; new
+   servers go to the pool from then on.
+
+The snapshots volume (`avsys-backups`) and the database volume are the
+panel's own, and their class is set when avSYS is installed, with the
+chart's `persistence.backups.storageClass` and
+`persistence.data.storageClass` (see [Chart values](#chart-values)), not in
+Instance settings. A volume's class cannot change once it is made: to move
+the snapshots to the pool, copy them to a new volume of that class and
+point `persistence.backups.existingClaim` at it.
+
+The panel lists the cluster's storage classes with `get` and `list` on
+`storageclasses` (`storage.k8s.io`) in its ClusterRole. A panel installed
+before this rule was added shows an error in place of the list until it is
+upgraded with the new chart.
 
 ## Server images
 
