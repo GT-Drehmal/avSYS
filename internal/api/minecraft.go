@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	avsysv1 "github.com/GT-Drehmal/avSYS/api/v1alpha1"
@@ -736,11 +737,17 @@ func (s *Server) syncOps(ctx context.Context, mc *avsysv1.MinecraftServer, membe
 	// The players its settings name by account: put on and taken off by
 	// it, wherever the game lets them be.
 	byAccount := s.byAccount(ctx, fresh)
+	// What of its settings this look changes: accounts found in the game's
+	// files, and names of accounts renamed, by UUID. They are written as
+	// changes, over the settings as they are then, which someone may have
+	// changed meanwhile.
+	filled, renames := map[string]string{}, map[string]string{}
+	dropAccounts := false
 	if !byAccount && fresh.Spec.ByAccount() && len(fresh.Spec.PlayerUUIDs) > 0 {
 		// Its server.properties has online-mode off, which its settings do
 		// not say: the game makes UUIDs of its own, and is given names.
 		fresh.Spec.PlayerUUIDs = nil
-		changed = true
+		dropAccounts, changed = true, true
 	}
 	account := func(name string) string {
 		if !byAccount {
@@ -762,7 +769,8 @@ func (s *Server) syncOps(ctx context.Context, mc *avsysv1.MinecraftServer, membe
 		if known && byAccount {
 			// Who the game put on it for a name in the settings that has no
 			// account noted yet is that name's.
-			if fillFromGame(&fresh.Spec, players) {
+			for name, uuid := range fillFromGame(&fresh.Spec, players) {
+				filled[name] = uuid
 				changed = true
 			}
 			// One on it by the name they had is on it by the one they have.
@@ -827,9 +835,12 @@ func (s *Server) syncOps(ctx context.Context, mc *avsysv1.MinecraftServer, membe
 				return false
 			})
 		} else {
-			var renamed bool
+			var renamed map[string]string
 			add, renamed = s.opsByAccount(ctx, fresh, listKey, add, account)
-			changed = changed || renamed
+			for uuid, name := range renamed {
+				renames[uuid] = name
+				changed = true
+			}
 		}
 		if list.key == "whitelist" {
 			add = slices.DeleteFunc(add, func(name string) bool {
@@ -949,9 +960,45 @@ func (s *Server) syncOps(ctx context.Context, mc *avsysv1.MinecraftServer, membe
 	if tidyPlayerUUIDs(&fresh.Spec, notedNames(fresh)) {
 		changed = true
 	}
-	if changed {
-		if err := s.Client.Patch(ctx, fresh, client.MergeFrom(orig)); err != nil {
+	if !changed {
+		return failed
+	}
+	// Over the server as it is when written: the notes as this look left
+	// them, and its settings as someone may have changed them meanwhile,
+	// with what this look found.
+	target := orig.DeepCopy()
+	for attempt := 1; ; attempt++ {
+		was := target.DeepCopy()
+		if target.Annotations == nil {
+			target.Annotations = map[string]string{}
+		}
+		for _, list := range roleLists {
+			if note := fresh.Annotations[list.note]; note != "" {
+				target.Annotations[list.note] = note
+			} else {
+				delete(target.Annotations, list.note)
+			}
+		}
+		if dropAccounts {
+			target.Spec.PlayerUUIDs = nil
+		}
+		for name, uuid := range filled {
+			if hasName(keptNames(&target.Spec), name) && target.Spec.PlayerUUIDs[strings.ToLower(name)] == "" {
+				setPlayerUUID(&target.Spec, name, uuid)
+			}
+		}
+		renameKept(target, renames)
+		tidyPlayerUUIDs(&target.Spec, notedNames(target))
+		err := s.Client.Patch(ctx, target, client.MergeFromWithOptions(was, client.MergeFromWithOptimisticLock{}))
+		if err == nil {
+			break
+		}
+		if !apierrors.IsConflict(err) || attempt == 3 {
 			return err
+		}
+		target = &avsysv1.MinecraftServer{}
+		if err := s.readServer(ctx, key, target); err != nil {
+			return client.IgnoreNotFound(err)
 		}
 	}
 	return failed
@@ -963,7 +1010,7 @@ func (s *Server) syncOps(ctx context.Context, mc *avsysv1.MinecraftServer, membe
 // an old one may be someone else's by now. One whose name is someone
 // else's is renamed in the settings first; one Mojang cannot say of now is
 // left for a little while. account is the UUID of a name in the settings.
-func (s *Server) opsByAccount(ctx context.Context, mc *avsysv1.MinecraftServer, listKey string, add []string, account func(string) string) (out []string, renamed bool) {
+func (s *Server) opsByAccount(ctx context.Context, mc *avsysv1.MinecraftServer, listKey string, add []string, account func(string) string) (out []string, renamed map[string]string) {
 	var check []string
 	for _, name := range add {
 		if account(name) != "" && hasName(mc.Spec.Ops, name) {
@@ -971,7 +1018,7 @@ func (s *Server) opsByAccount(ctx context.Context, mc *avsysv1.MinecraftServer, 
 		}
 	}
 	if len(check) == 0 {
-		return add, false
+		return add, nil
 	}
 	lookup, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -994,17 +1041,16 @@ func (s *Server) opsByAccount(ctx context.Context, mc *avsysv1.MinecraftServer, 
 			s.Log.Warn("could not look up an operator's name; trying again soon", "server", mc.Namespace+"/"+mc.Name, "player", name)
 			continue
 		}
-		s.keptNameChecks.Store(bareUUID(uuid), time.Now())
+		s.keptNameChecks.Store(bareUUID(uuid), nameCheck{at: time.Now(), name: now})
 		if !strings.EqualFold(now, name) {
 			names[bareUUID(uuid)] = now
 		}
 		out = append(out, now)
 	}
 	if len(names) > 0 && renameKept(mc, names) {
-		renamed = true
 		s.Log.Info("players in a server's settings were renamed", "server", mc.Namespace+"/"+mc.Name, "now", names)
 	}
-	return out, renamed
+	return out, names
 }
 
 // bedrockByUUID is who of a list's Bedrock players are on a whitelist by

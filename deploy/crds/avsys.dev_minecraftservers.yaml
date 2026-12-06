@@ -562,7 +562,7 @@ spec:
                   game's files, the accounts it knows or Mojang. A name with none, as
                   one written by hand is until then, is given to the game by name. Not
                   used where online-mode is false.
-                maxProperties: 2000
+                maxProperties: 4000
                 type: object
               ports:
                 description: |-

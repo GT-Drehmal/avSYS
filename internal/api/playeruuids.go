@@ -30,8 +30,8 @@ func checkPlayerUUIDs(spec *avsysv1.MinecraftServerSpec) error {
 		spec.PlayerUUIDs = nil
 		return nil
 	}
-	if len(spec.PlayerUUIDs) > 2000 {
-		return errBadRequest("playerUUIDs can have at most 2000 players.")
+	if len(spec.PlayerUUIDs) > maxPlayerUUIDs {
+		return errBadRequest("playerUUIDs can have at most %d players.", maxPlayerUUIDs)
 	}
 	out := make(map[string]string, len(spec.PlayerUUIDs))
 	for name, uuid := range spec.PlayerUUIDs {
@@ -46,6 +46,11 @@ func checkPlayerUUIDs(spec *avsysv1.MinecraftServerSpec) error {
 	spec.PlayerUUIDs = out
 	return nil
 }
+
+// maxPlayerUUIDs is as many accounts as a server's settings keep: one for
+// each name its two lists can have, and as many again for those taken off
+// them that the panel has yet to take off in game.
+const maxPlayerUUIDs = 4000
 
 // javaUUID is whether a UUID can be a Java account's: not one Floodgate
 // gives a Bedrock player, nor all zeros.
@@ -75,6 +80,15 @@ func tidyPlayerUUIDs(spec *avsysv1.MinecraftServerSpec, also []string) bool {
 	for name := range spec.PlayerUUIDs {
 		if !hasName(keep, name) {
 			delete(spec.PlayerUUIDs, name)
+		}
+	}
+	// Past what the settings can keep, those still to be taken off in game
+	// go: they are taken off by name.
+	if len(spec.PlayerUUIDs) > maxPlayerUUIDs {
+		for name := range spec.PlayerUUIDs {
+			if !hasName(keptNames(spec), name) {
+				delete(spec.PlayerUUIDs, name)
+			}
 		}
 	}
 	if len(spec.PlayerUUIDs) == 0 {
@@ -120,8 +134,9 @@ func (s *Server) fillPlayerUUIDs(ctx context.Context, a *access, spec, previous 
 	}
 	// One left from before for a name just added is no account of the
 	// player now named; one the request gives with the name is.
+	now := keptNames(spec)
 	for name, uuid := range spec.PlayerUUIDs {
-		if previous != nil && !hasName(before, name) && previous.PlayerUUIDs[name] == uuid {
+		if previous != nil && hasName(now, name) && !hasName(before, name) && previous.PlayerUUIDs[name] == uuid {
 			delete(spec.PlayerUUIDs, name)
 		}
 	}
@@ -184,13 +199,14 @@ func (s *Server) fillPlayerUUIDs(ctx context.Context, a *access, spec, previous 
 			setPlayerUUID(spec, name, acc.UUID)
 		}
 	}
+	tidyPlayerUUIDs(spec, also)
 }
 
 // fillFromGame takes the accounts of players a server's lists name, that
 // it has none for, from one of the game's lists: the one the game put
 // there by that name.
-func fillFromGame(spec *avsysv1.MinecraftServerSpec, players []listedPlayer) bool {
-	changed := false
+func fillFromGame(spec *avsysv1.MinecraftServerSpec, players []listedPlayer) map[string]string {
+	filled := map[string]string{}
 	for _, name := range keptNames(spec) {
 		if spec.PlayerUUIDs[strings.ToLower(name)] != "" {
 			continue
@@ -198,12 +214,12 @@ func fillFromGame(spec *avsysv1.MinecraftServerSpec, players []listedPlayer) boo
 		for _, p := range players {
 			if strings.EqualFold(p.Name, name) && javaUUID(p.UUID) {
 				setPlayerUUID(spec, name, p.UUID)
-				changed = true
+				filled[name] = p.UUID
 				break
 			}
 		}
 	}
-	return changed
+	return filled
 }
 
 // followRenames gives players on one of the game's lists whose account a
@@ -326,15 +342,21 @@ func (s *Server) refreshKeptNames(ctx context.Context, servers []avsysv1.Minecra
 			if uuid == "" {
 				continue
 			}
-			if at, ok := s.keptNameChecks.Load(uuid); ok && time.Since(at.(time.Time)) < listNamesEvery {
+			// Looked up lately, for this server or another: by what was found.
+			if v, ok := s.keptNameChecks.Load(uuid); ok && time.Since(v.(nameCheck).at) < listNamesEvery {
+				if now := v.(nameCheck).name; now != "" && !strings.EqualFold(now, name) {
+					renamed[uuid] = now
+				}
 				continue
 			}
 			if *budget <= 0 {
-				break
+				continue
 			}
-			s.keptNameChecks.Store(uuid, time.Now())
 			*budget--
 			now, err := s.currentName(ctx, uuid)
+			// One Mojang did not answer for is tried again in a few hours,
+			// as the others.
+			s.keptNameChecks.Store(uuid, nameCheck{at: time.Now(), name: now})
 			if err != nil || strings.EqualFold(now, name) {
 				continue
 			}
@@ -346,10 +368,23 @@ func (s *Server) refreshKeptNames(ctx context.Context, servers []avsysv1.Minecra
 				s.Log.Warn("could not rename players in a server's settings", "server", mc.Namespace+"/"+mc.Name, "error", err)
 			}
 		}
-		if *budget <= 0 {
-			return
-		}
 	}
+}
+
+// nameCheck is the name an account was found to have, and when: "" where
+// Mojang could not say.
+type nameCheck struct {
+	at   time.Time
+	name string
+}
+
+// readServer reads a server as the cluster has it now, not as the cache
+// last saw it.
+func (s *Server) readServer(ctx context.Context, key client.ObjectKey, mc *avsysv1.MinecraftServer) error {
+	if s.Reader != nil {
+		return s.Reader.Get(ctx, key, mc)
+	}
+	return s.Client.Get(ctx, key, mc)
 }
 
 // renameKeptOn renames players in a server's settings, by UUID, as
@@ -360,13 +395,7 @@ func (s *Server) renameKeptOn(ctx context.Context, key client.ObjectKey, names m
 	defer lock.Unlock()
 	for attempt := 1; ; attempt++ {
 		mc := &avsysv1.MinecraftServer{}
-		var err error
-		if s.Reader != nil {
-			err = s.Reader.Get(ctx, key, mc)
-		} else {
-			err = s.Client.Get(ctx, key, mc)
-		}
-		if err != nil {
+		if err := s.readServer(ctx, key, mc); err != nil {
 			return client.IgnoreNotFound(err)
 		}
 		orig := mc.DeepCopy()
@@ -377,7 +406,7 @@ func (s *Server) renameKeptOn(ctx context.Context, key client.ObjectKey, names m
 		if !renameKept(mc, names) {
 			return nil
 		}
-		err = s.Client.Patch(ctx, mc, client.MergeFromWithOptions(orig, client.MergeFromWithOptimisticLock{}))
+		err := s.Client.Patch(ctx, mc, client.MergeFromWithOptions(orig, client.MergeFromWithOptimisticLock{}))
 		if apierrors.IsConflict(err) && attempt < 3 {
 			continue
 		}

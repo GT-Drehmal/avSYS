@@ -3,12 +3,15 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/pkg/sftp"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	avsysv1 "github.com/GT-Drehmal/avSYS/api/v1alpha1"
 	"github.com/GT-Drehmal/avSYS/internal/store"
@@ -195,12 +198,21 @@ func TestOldNameOfAnOperatorIsNotUsed(t *testing.T) {
 		mc.Spec.Whitelist, mc.Spec.Ops = []string{"Steve"}, []string{"Steve"}
 		mc.Spec.PlayerUUIDs = map[string]string{"steve": dashedUUID(stefan)}
 	})
-	if err := p.srv.syncOps(ctx, world(t, p), nil); err != nil {
+	// Alex is added in Settings while the look is under way: the rename is
+	// made over that, which stays.
+	seen := world(t, p)
+	changeWorld(t, p, func(mc *avsysv1.MinecraftServer) { mc.Spec.Whitelist = append(mc.Spec.Whitelist, "Alex") })
+	if err := p.srv.syncOps(ctx, seen, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := g.commands(); got != "op Stefan; whitelist reload" {
 		t.Errorf("applied: %s", got)
 	}
+	if _, whitelist, _, _ := worldLists(t, p); whitelist != "Stefan Alex" {
+		t.Errorf("whitelist after a change meanwhile: %q", whitelist)
+	}
+	changeWorld(t, p, func(mc *avsysv1.MinecraftServer) { mc.Spec.Whitelist = []string{"Stefan"} })
+	g.commands()
 	for _, file := range []string{"ops.json", "whitelist.json"} {
 		if got := fileUUIDs(t, g, file); got != "Stefan="+stefan {
 			t.Errorf("%s: %s", file, got)
@@ -220,6 +232,79 @@ func TestOldNameOfAnOperatorIsNotUsed(t *testing.T) {
 	}
 	if got := g.commands(); got != "" {
 		t.Errorf("with Mojang down: %s", got)
+	}
+}
+
+// A name found for an account is given to every server that names it, from
+// one lookup.
+func TestRenameReachesEveryServer(t *testing.T) {
+	p := newPanel(t)
+	ctx := context.Background()
+	m := newMojangAccounts("Steve")
+	p.srv.catalog.http.Transport = m
+	uuid := dashedUUID(m.known["steve"])
+	p.addServer("alpha", "other", "other.alpha.example")
+	for _, name := range []string{"world", "other"} {
+		mc := &avsysv1.MinecraftServer{}
+		if err := p.srv.Client.Get(ctx, client.ObjectKey{Namespace: "mc-alpha", Name: name}, mc); err != nil {
+			t.Fatal(err)
+		}
+		mc.Spec.Whitelist = []string{"Steve"}
+		mc.Spec.PlayerUUIDs = map[string]string{"steve": uuid}
+		if err := p.srv.Client.Update(ctx, mc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m.renameAccount("Steve", "Stefan", "")
+	all := func() []avsysv1.MinecraftServer {
+		var list avsysv1.MinecraftServerList
+		if err := p.srv.Client.List(ctx, &list, client.InNamespace("mc-alpha")); err != nil {
+			t.Fatal(err)
+		}
+		return list.Items
+	}
+	for range 2 {
+		budget := 10
+		p.srv.refreshKeptNames(ctx, all(), &budget)
+	}
+	for _, mc := range all() {
+		if len(mc.Spec.PlayerUUIDs) > 0 && strings.Join(mc.Spec.Whitelist, " ") != "Stefan" {
+			t.Errorf("%s: %v", mc.Name, mc.Spec.Whitelist)
+		}
+	}
+	if got := m.uuidLookups(); len(got) != 1 {
+		t.Errorf("looked up %d times", len(got))
+	}
+	// Even with no lookups left to make.
+	m.renameAccount("Stefan", "Stef", "")
+	p.srv.keptNameChecks.Store(bareUUID(uuid), nameCheck{at: time.Now(), name: "Stef"})
+	budget := 0
+	p.srv.refreshKeptNames(ctx, all(), &budget)
+	for _, mc := range all() {
+		if len(mc.Spec.PlayerUUIDs) > 0 && strings.Join(mc.Spec.Whitelist, " ") != "Stef" {
+			t.Errorf("%s with none left: %v", mc.Name, mc.Spec.Whitelist)
+		}
+	}
+}
+
+// As many accounts are kept as two full lists, and as many again for
+// those still to be taken off in game; past that, those go.
+func TestPlayerUUIDsLimit(t *testing.T) {
+	spec := &avsysv1.MinecraftServerSpec{PlayerUUIDs: map[string]string{}}
+	for i := range maxPlayerUUIDs + 1 {
+		spec.PlayerUUIDs[fmt.Sprintf("p%d", i)] = dashedUUID(fmt.Sprintf("%032x", i+1))
+	}
+	if err := checkPlayerUUIDs(spec.DeepCopy()); err == nil {
+		t.Error("too many accounts taken")
+	}
+	spec.Whitelist = []string{"p1", "p2"}
+	var noted []string
+	for name := range spec.PlayerUUIDs {
+		noted = append(noted, name)
+	}
+	tidyPlayerUUIDs(spec, noted)
+	if len(spec.PlayerUUIDs) != 2 {
+		t.Errorf("%d kept, want the two on the list", len(spec.PlayerUUIDs))
 	}
 }
 
@@ -398,4 +483,31 @@ func orgNamed(t *testing.T, p *panel, slug string) *store.Org {
 		t.Fatal(err)
 	}
 	return org
+}
+
+// A server's list saved as a list of players takes those its settings name
+// by the accounts noted, not by looking their names up again.
+func TestSavedFromAServerByAccount(t *testing.T) {
+	p := newPanel(t)
+	m := newMojangAccounts("Stefan")
+	p.srv.catalog.http.Transport = m
+	stefan := dashedUUID(strings.Repeat("9", 32))
+	changeWorld(t, p, func(mc *avsysv1.MinecraftServer) {
+		mc.Spec.Whitelist = []string{"Stefan"}
+		mc.Spec.PlayerUUIDs = map[string]string{"stefan": stefan}
+	})
+	code, body := call(p, "admin", "POST", "/orgs/alpha/player-lists", `{"name":"Friends","fromServer":"world","list":"whitelist"}`)
+	if code != http.StatusCreated && code != http.StatusOK {
+		t.Fatalf("saving: %d %s", code, body)
+	}
+	var got listAnswer
+	if err := json.Unmarshal([]byte(body), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Players) != 1 || got.Players[0].UUID != bareUUID(stefan) || got.Players[0].Name != "Stefan" {
+		t.Errorf("saved: %+v", got.Players)
+	}
+	if asked := m.lookups(); len(asked) != 0 {
+		t.Errorf("asked Mojang about %v", asked)
+	}
 }

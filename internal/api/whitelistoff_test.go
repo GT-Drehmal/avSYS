@@ -116,6 +116,10 @@ func TestHeldRemovalsComeOffOnceTheGameHasItsWhitelistOn(t *testing.T) {
 	if got := look(); got != "whitelist add Ada; whitelist add Olive; whitelist add Steve" {
 		t.Errorf("put on with the whitelist off: %q", got)
 	}
+	// Steve's account is noted from the game's file with the next look.
+	if got := look(); got != "" || world(t, p).Spec.PlayerUUIDs["steve"] == "" {
+		t.Errorf("in step: %q, accounts %v", got, world(t, p).Spec.PlayerUUIDs)
+	}
 
 	// Ada leaves, and Steve is taken out of the settings: neither comes
 	// off, and the panel still has them as its own, to take off later.

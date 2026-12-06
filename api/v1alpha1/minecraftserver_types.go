@@ -549,7 +549,7 @@ type MinecraftServerSpec struct {
 	// game's files, the accounts it knows or Mojang. A name with none, as
 	// one written by hand is until then, is given to the game by name. Not
 	// used where online-mode is false.
-	// +kubebuilder:validation:MaxProperties=2000
+	// +kubebuilder:validation:MaxProperties=4000
 	PlayerUUIDs map[string]string `json:"playerUUIDs,omitempty"`
 
 	Resources ResourcesSpec `json:"resources,omitempty"`
