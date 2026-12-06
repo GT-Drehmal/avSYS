@@ -641,6 +641,29 @@ $ mc logs        # follow the log
 $ mc restart     # restart the game, keeping this shell
 ```
 
+`mc console` fills the terminal: the server's name, whether it is running
+and who is on at the top, its log in the middle, and the line you type on
+at the bottom, which new log lines never break into. It completes commands
+as the **Console** tab does, from the same list of commands: what can come
+next shows under the line; **Tab** puts in the one chosen, **↑**/**↓**
+choose another, **Esc** puts them away. The log keeps the game's colours,
+with warnings yellow and errors red.
+
+- **↑**/**↓** go back through what you typed before, kept for each server
+  between sessions; **Ctrl-R** searches it.
+- **PgUp**/**PgDn** or the mouse wheel scroll the log; **Esc** goes back to
+  the end. To select text with the mouse, hold **Shift** (**Option** on a
+  Mac).
+- **Ctrl-D** or **Ctrl-C** leaves; the server keeps running.
+
+Completion needs the panel to have put the server's list of commands in
+the terminal, which it does while one is open; until then, everything
+else works. With `NO_COLOR` set there are no colours. Fed from a script
+(`echo list | mc console`), it types each line it reads and prints the
+log, as before. `mc logs` shows the log in colour too.
+
+![The console in a terminal](images/terminal-console.png)
+
 The files, terminal and SSH keep working while the game is stopped, so a
 server that will not start can still be fixed.
 

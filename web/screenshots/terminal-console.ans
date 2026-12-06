@@ -1,0 +1,18 @@
+[2J[H[1m[38;5;141msurvival[0m[39m[49m  [38;5;114m● running[2m[39m  ·  [0m[39m[49m2 of 20 online: Steve, Alex
+[2m──────────────────────────────────────────────────────────────────────────────────────────────────
+[08:13:47] [Worker-Main-4/INFO]:[0m[39m[49m Preparing spawn area: 0%
+[2m[08:13:47] [Worker-Main-4/INFO]:[0m[39m[49m Preparing spawn area: 0%
+[2m[08:13:47] [Worker-Main-13/INFO]:[0m[39m[49m Preparing spawn area: 12%
+[2m[08:13:47] [Server thread/INFO]:[0m[39m[49m Time elapsed: 1117 ms
+[2m[08:13:47] [Server thread/INFO]:[0m[39m[49m Done (1.401s)! For help, type "help"
+[2m[08:13:47] [Server thread/INFO]:[0m[39m[49m Starting remote control listener
+[2m[08:13:47] [Server thread/INFO]:[0m[39m[49m Thread RCON Listener started
+[2m[08:13:47] [Server thread/INFO]:[0m[39m[49m RCON running on 0.0.0.0:25575
+[38;5;141m> weather clear
+[2m[39m[08:13:51] [Server thread/INFO]:[0m[39m[49m Set the weather to clear
+[38;5;141m> say §6Welcome back! §aThe nether portal is §lfixed§r.
+[2m[39m[08:13:52] [Server thread/INFO]:[0m[39m[49m [Not Secure] [Server] [33mWelcome back! [92mThe nether portal is [1mfixed[0m[39m[49m.
+[38;5;141m> time set day
+[2m[39m[08:13:54] [Server thread/INFO]:[0m[39m[49m Set the time to 1000
+[38;5;141m> [39mtime set [2mday
+[0;7m[39m[49mday[0m[39m[49m  midnight  night  noon[17;12H

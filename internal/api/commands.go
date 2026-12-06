@@ -112,30 +112,12 @@ func (s *Server) getCommands(w http.ResponseWriter, r *http.Request, u *store.Us
 	if err != nil {
 		return err
 	}
-	version := s.commandsVersion(r.Context(), mc)
-	if version == "" {
-		return noCommands
-	}
-	tree, state := s.commandTree(mc, version)
-	var pending bool
-	if state == commandsReady {
-		// With the commands the server's mods and plugins add, read from
-		// its help while it runs.
-		tree, pending = s.modCommandsOf(r.Context(), mc, tree)
-	} else {
-		// Without the game's own: those the server's help lists, while it
-		// runs.
-		partial := map[commandsState]string{commandsMaking: partialMaking, commandsFailed: partialLater}[state]
-		var alone *commandTree
-		if alone, pending = s.helpCommandsOf(r.Context(), mc, partial); alone != nil {
-			tree, state = alone, commandsReady
-		}
-	}
+	tree, version, pending := s.commandsOf(r.Context(), mc)
 	switch {
-	case pending || state == commandsMaking:
+	case pending:
 		writeJSON(w, http.StatusAccepted, map[string]any{"making": true, "version": version})
 		return nil
-	case state != commandsReady:
+	case tree == nil:
 		return noCommands
 	}
 	h := w.Header()
@@ -159,6 +141,38 @@ func (s *Server) getCommands(w http.ResponseWriter, r *http.Request, u *store.Us
 	}
 	_, _ = io.Copy(w, z)
 	return nil
+}
+
+// commandsOf is the tree a server's console completes from: the game's own
+// for the version it runs, with the commands its mods and plugins add
+// while it runs, or without the game's, those its help lists. pending
+// while either is still being made or read; nil where there is none.
+func (s *Server) commandsOf(ctx context.Context, mc *avsysv1.MinecraftServer) (tree *commandTree, version string, pending bool) {
+	version = s.commandsVersion(ctx, mc)
+	if version == "" {
+		return nil, "", false
+	}
+	tree, state := s.commandTree(mc, version)
+	if state == commandsReady {
+		// With the commands the server's mods and plugins add, read from
+		// its help while it runs.
+		tree, pending = s.modCommandsOf(ctx, mc, tree)
+	} else {
+		// Without the game's own: those the server's help lists, while it
+		// runs.
+		partial := map[commandsState]string{commandsMaking: partialMaking, commandsFailed: partialLater}[state]
+		var alone *commandTree
+		if alone, pending = s.helpCommandsOf(ctx, mc, partial); alone != nil {
+			tree, state = alone, commandsReady
+		}
+	}
+	if pending || state == commandsMaking {
+		return nil, version, true
+	}
+	if state != commandsReady {
+		return nil, version, false
+	}
+	return tree, version, false
 }
 
 var noCommands = &Error{Status: http.StatusNotFound, Code: "no_commands", Message: "There is no list of commands for this game version."}

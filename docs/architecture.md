@@ -163,10 +163,10 @@ The pod has two containers and no init containers:
   `latest`: once per node, then kept (see
   [Server images](install.md#server-images)).
 - **`workspace`**: the image `avsys-workspace` of the panel's own version,
-  with sshd, restic and rcon-cli, running as the same user as the game. It
-  is what SSH, the web terminal, the file browser and snapshots reach. It
-  stays while the game is stopped or asleep, so a server that will not
-  start can still be fixed.
+  with sshd, restic, rcon-cli and `mc`, running as the same user as the
+  game. It is what SSH, the web terminal, the file browser and snapshots
+  reach. It stays while the game is stopped or asleep, so a server that
+  will not start can still be fixed.
 
 Both share `/data` and a small in-memory volume holding the console's
 input pipe, which is how a command typed "as the server" reaches the game.
@@ -261,6 +261,22 @@ not read again. Before 1.13 the game's help is pages of usage of its own
 kind (`--- Showing help page 1 of 9 (/help <page>) ---`, then
 `/ban <name> [reason ...]`); every page is read, for names only, and on
 Spigot, whose `minecraft:help` is that, Bukkit's pages are.
+
+The console in a server's terminal, `mc console` (`cmd/mc`, in the
+workspace image), completes from the same tree. The workspace has no
+account on the panel to ask with, and a key put there would be open to
+everyone with a shell on the server, so the panel brings the tree to it:
+while a terminal is open on a server, over SSH or in the browser, it keeps
+the tree, as a browser would be sent it, in the workspace's
+`/tmp/avsys/commands.json.gz` with its ETag beside it, looks every 15
+seconds (3 while it is being made) and puts it there again when it has
+changed (`internal/api/terminalcommands.go`). `mc` reads it again when the
+file changes. The completion itself is `web/src/lib/completion.ts` in Go
+(`internal/console`); both are tested against the answers in
+`web/unit/completion-cases.json`, which the web's tests write, so the two
+complete alike. `mc` asks who is on with a server list ping, which the
+game does not log, and not over RCON, where a second connection could mix
+up the panel's answers.
 
 ## The life of a server
 

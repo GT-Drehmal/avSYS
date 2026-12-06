@@ -167,6 +167,25 @@ test("completing a command", async ({ page }) => {
   await shot(page, "console-completion");
 });
 
+// The console in a server's terminal (mc console), recorded from a real
+// server (screenshots/terminal-console.ans, a screen as the program drew
+// it) and played into the panel's terminal.
+test("the console in a terminal", async ({ page }) => {
+  const screen = readFileSync(join("screenshots", "terminal-console.ans"));
+  await page.routeWebSocket(/\/terminal$/, (ws) => {
+    let drawn = false;
+    ws.onMessage((message) => {
+      if (drawn || typeof message !== "string" || !message.includes("resize")) return;
+      drawn = true;
+      if (process.env.TERMINAL_SIZE) console.log(message);
+      ws.send(screen);
+    });
+  });
+  await page.goto("/o/friends/s/survival/terminal");
+  await expect(page.locator(".xterm-rows")).toContainText("Set the time to 1000");
+  await shot(page, "terminal-console");
+});
+
 test("files", async ({ page }) => {
   const tree: Record<string, string[]> = {
     "/": ["config/", "logs/", "plugins/", "world/", "banned-players.json", "eula.txt", "ops.json", "server.properties", "whitelist.json"],
