@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
 import { api, atLeast, type Invite, type Member, type Role, type SSHKey } from "./api";
-import { keys, useBackupPolicy, useMe, useMeta, useServers } from "./queries";
+import { keys, useMe, useMeta, useServers } from "./queries";
 
 // The steps of setting up that someone has yet to take, in an organization:
 // worked out from what the panel holds, never ticked off by hand. Whether
@@ -10,7 +10,7 @@ import { keys, useBackupPolicy, useMe, useMeta, useServers } from "./queries";
 // choices of a person's that a list of these could go with.
 
 export interface SetupStep {
-  key: "server" | "invite" | "snapshots" | "minecraft" | "two-factor" | "ssh-key";
+  key: "server" | "invite" | "minecraft" | "two-factor" | "ssh-key";
   text: string;
   action: string;
   to: string;
@@ -22,6 +22,8 @@ export interface SetupState {
   steps: SetupStep[];
   /** All of them were done, before this visit: the list is gone for good. */
   finished: boolean;
+  /** They have seen a step open here: only then does all done say All set. */
+  seen: boolean;
 }
 
 const listeners = new Set<() => void>();
@@ -57,6 +59,7 @@ const hiddenKey = (user: string, org: string) => `avsys.setup.hidden.${user}.${o
 const doneKey = (user: string, org: string) => `avsys.setup.done.${user}.${org}`;
 const terminalKey = (user: string) => `avsys.setup.terminal.${user}`;
 const foldedKey = (user: string, org: string) => `avsys.setup.folded.${user}.${org}`;
+const seenKey = (user: string, org: string) => `avsys.setup.seen.${user}.${org}`;
 
 /** Whether someone has folded an organization's setup steps to their heading. */
 export const useSetupFolded = (user: string | undefined, org: string) => useStored(foldedKey(user ?? "", org)) === "1";
@@ -84,10 +87,10 @@ export function useSetupSteps(org: string, role: Role | undefined, on = true, vi
   const doneAt = useStored(doneKey(user, org));
   const finished = doneAt !== null && doneAt !== visit;
   const terminal = useStored(terminalKey(user)) === "1";
+  const seen = useStored(seenKey(user, org)) === "1";
   const active = on && !!me && !!org && !finished;
   const admin = active && atLeast(role, "admin");
   const servers = useServers(org, admin);
-  const policy = useBackupPolicy(org, admin && !!meta?.snapshots);
   // Kept apart from what the Members page loads, which loads them afresh;
   // changed there, these are asked for again with them.
   const members = useQuery({ queryKey: [...keys.members(org), "setup"], queryFn: () => api.get<Member[]>(`/orgs/${org}/members`), enabled: admin });
@@ -110,7 +113,6 @@ export function useSetupSteps(org: string, role: Role | undefined, on = true, vi
             members.data && invites.data && (members.data.length > 1 || invites.data.some(liveInvite)),
             { key: "invite", text: "Invite people to this organization", action: "Invite", to: `${o}/members?invite` },
           ],
-          [admin && meta.snapshots, policy.data?.enabled, { key: "snapshots", text: "Turn on daily snapshots", action: "Set up", to: `${o}/backups#schedule` }],
           [true, !!me.minecraft, { key: "minecraft", text: "Link your Minecraft account", action: "Link", to: "/account#minecraft" }],
           // For those who run things. Where their role has to use it, they set it up before anything else.
           [admin && !me.twoFactorRequired, me.twoFactor, { key: "two-factor", text: "Turn on two-factor", action: "Turn on", to: "/account#two-factor" }],
@@ -120,7 +122,6 @@ export function useSetupSteps(org: string, role: Role | undefined, on = true, vi
   const asked = (
     [
       [admin, servers],
-      [admin && !!meta?.snapshots, policy],
       [admin, members],
       [admin, invites],
       [wantsSSH, sshKeys],
@@ -130,8 +131,13 @@ export function useSetupSteps(org: string, role: Role | undefined, on = true, vi
   // come in one by one; all done only when it has answered without fault.
   const answered = asked.every((q) => !q.isPending);
   const allDone = active && !!visit && doneAt === null && steps.length > 0 && steps.every((s) => s.done) && asked.every((q) => q.isSuccess);
+  const someOpen = active && !!visit && answered && steps.some((s) => !s.done);
   useEffect(() => {
-    if (allDone) write(doneKey(user, org), visit);
-  }, [allDone, user, org, visit]);
-  return { steps: answered ? steps : [], finished };
+    if (someOpen && !seen) write(seenKey(user, org), "1");
+  }, [someOpen, seen, user, org]);
+  useEffect(() => {
+    // Someone who never saw a step open here, set up already, is shown nothing at all.
+    if (allDone) write(doneKey(user, org), seen ? visit : "-");
+  }, [allDone, seen, user, org, visit]);
+  return { steps: answered ? steps : [], finished, seen };
 }

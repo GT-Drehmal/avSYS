@@ -15,10 +15,11 @@ export function SetupSteps() {
   const folded = useSetupFolded(user, org);
   // This visit: one on which everything was done says so, and the next has none of it.
   const [visit] = useState(() => Math.random().toString(36).slice(2));
-  const { steps, finished } = useSetupSteps(org, membership?.role, !hidden, visit);
+  const { steps, finished, seen } = useSetupSteps(org, membership?.role, !hidden, visit);
   if (hidden || finished || !user || steps.length === 0) return null;
   const done = steps.filter((s) => s.done).length;
   const allSet = done === steps.length;
+  if (allSet && !seen) return null;
   const open = !folded && !allSet;
   return (
     <section aria-label="Finish setting up" className="mb-6 overflow-hidden rounded-lg border border-line bg-surface">

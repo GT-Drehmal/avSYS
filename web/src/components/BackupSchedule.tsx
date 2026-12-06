@@ -215,8 +215,7 @@ export function BackupSchedule({ org, canAdmin }: { org: string; canAdmin: boole
 
   return (
     <form
-      id="schedule"
-      className="flex scroll-mt-6 flex-col gap-4 rounded-lg border border-line bg-surface p-4"
+      className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4"
       onSubmit={(e) => {
         e.preventDefault();
         store(shown, () => setDraft(null));

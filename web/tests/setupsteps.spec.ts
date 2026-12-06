@@ -52,25 +52,10 @@ test("an admin's steps are ticked and unticked with what the organization has", 
   await open(page, "server");
   await expect(step(page, "invite")).toContainText("Invite people");
   await open(page, "invite");
-  // Daily snapshots are on in a new organization: a step done already.
-  await done(page, "snapshots");
   await expect(card(page).getByRole("button", { name: /Finish setting up/ })).toContainText(/\d of \d/);
   // In a fixed order.
   const keys = await card(page).locator("[data-step]").evaluateAll((rows) => rows.map((r) => r.getAttribute("data-step")));
-  expect(keys.slice(0, 3)).toEqual(["server", "invite", "snapshots"]);
-
-  // Turned off, the step is undone again; turned on, done.
-  const policy = await owner.get(`/orgs/${slug}/backup-policy`);
-  await owner.put(`/orgs/${slug}/backup-policy`, { ...policy, enabled: false });
-  await page.reload();
-  await open(page, "snapshots");
-  await step(page, "snapshots").getByRole("link", { name: "Set up" }).click();
-  await expect(page).toHaveURL(`/o/${slug}/backups#schedule`);
-  await expect(page.locator("#schedule")).toBeInViewport();
-  await page.getByText("Daily snapshots").click();
-  await expect.poll(async () => (await owner.get(`/orgs/${slug}/backup-policy`)).enabled).toBe(true);
-  await page.goto(`/o/${slug}`);
-  await done(page, "snapshots");
+  expect(keys.slice(0, 2)).toEqual(["server", "invite"]);
 
   // Invite goes straight to the invite, and once there is one the step is done.
   await step(page, "invite").getByRole("link", { name: "Invite" }).click();
@@ -80,6 +65,12 @@ test("an admin's steps are ticked and unticked with what the organization has", 
   await page.getByRole("button", { name: "Done" }).click();
   await page.goto(`/o/${slug}`);
   await done(page, "invite");
+  // Taken back, the step is undone again.
+  const [invite] = await owner.get<{ token: string }[]>(`/orgs/${slug}/invites`);
+  const revoked = await page.request.delete(`/api/v1/orgs/${slug}/invites/${invite.token}`, { headers });
+  expect(revoked.ok(), await revoked.text()).toBe(true);
+  await page.reload();
+  await open(page, "invite");
 
   // So is the first server, once made.
   await step(page, "server").getByRole("link", { name: "Create" }).click();
@@ -94,17 +85,16 @@ test("an admin's steps are ticked and unticked with what the organization has", 
 });
 
 test("a member sees only their own steps, All set once they are done, and then nothing", async ({ browser, baseURL, api, org, pageErrors }) => {
-  // An organization with no servers and no daily snapshots: what an admin would be asked to do.
+  // An organization with no servers: what an admin would be asked to make.
   const owner = api("owner");
   const slug = await org([]);
-  await owner.put(`/orgs/${slug}/backup-policy`, { ...(await owner.get(`/orgs/${slug}/backup-policy`)), enabled: false });
   const page = await newPerson(browser, baseURL!, owner, slug, "viewer", pageErrors);
   await page.goto(`/o/${slug}`);
   await expect(card(page)).toContainText("0 of 1");
   await expect(step(page, "minecraft")).toContainText("Link your Minecraft account");
   await open(page, "minecraft");
   // Two-factor is for those who run things.
-  for (const other of ["server", "invite", "snapshots", "two-factor"]) await expect(step(page, other)).toHaveCount(0);
+  for (const other of ["server", "invite", "two-factor"]) await expect(step(page, other)).toHaveCount(0);
 
   // It goes straight to its place on the account page.
   await step(page, "minecraft").getByRole("link", { name: "Link" }).click();
@@ -125,6 +115,29 @@ test("a member sees only their own steps, All set once they are done, and then n
   await expect(card(page)).toHaveCount(0);
 
   // A step undone again does not bring it back.
+  const me = await (await page.request.get("/api/v1/me")).json();
+  const unlinked = await page.request.delete(`/api/v1/me/minecraft-accounts/${me.minecraft.uuid}`, { headers });
+  expect(unlinked.ok(), await unlinked.text()).toBe(true);
+  await page.reload();
+  await expect(page.getByText("No servers yet")).toBeVisible();
+  await expect(card(page)).toHaveCount(0);
+  await page.context().close();
+});
+
+test("someone set up already before they ever saw a step open is shown nothing, and never will be", async ({ browser, baseURL, api, org, pageErrors }) => {
+  const owner = api("owner");
+  const slug = await org([]);
+  const page = await newPerson(browser, baseURL!, owner, slug, "viewer", pageErrors);
+  const linked = await page.request.post("/api/v1/me/minecraft-accounts", { headers, data: { name: "Notch" } });
+  expect(linked.ok(), await linked.text()).toBe(true);
+  await page.goto(`/o/${slug}`);
+  await expect(page.getByText("No servers yet")).toBeVisible();
+  // Its answers are in: nothing, not even All set.
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith("avsys.setup.done.")))).toBe(true);
+  await expect(card(page)).toHaveCount(0);
+  await expect(page.getByText("All set")).toHaveCount(0);
+
+  // Gone for good: a step undone later does not bring it.
   const me = await (await page.request.get("/api/v1/me")).json();
   const unlinked = await page.request.delete(`/api/v1/me/minecraft-accounts/${me.minecraft.uuid}`, { headers });
   expect(unlinked.ok(), await unlinked.text()).toBe(true);
@@ -164,7 +177,7 @@ test("an SSH key is a step only for someone who has opened a terminal", async ({
   await expect(step(page, "minecraft")).toBeVisible();
   await expect(step(page, "ssh-key")).toHaveCount(0);
   // An operator is not asked to do what admins do.
-  for (const admin of ["server", "invite", "snapshots", "two-factor"]) await expect(step(page, admin)).toHaveCount(0);
+  for (const admin of ["server", "invite", "two-factor"]) await expect(step(page, admin)).toHaveCount(0);
 
   await page.goto(`/o/${slug}/s/box/terminal`);
   // Nothing runs here, so the shell closes as soon as it is opened.

@@ -134,11 +134,11 @@ Admins and owners also see:
 - **Make your first server**.
 - **Invite people to this organization**: done once someone else has
   joined or an invite link is open.
-- **Turn on daily snapshots**.
 - **Turn on two-factor**, unless their role already has to.
 
 When every step is done, the heading says **All set** once, and the list is
-gone for good after that. **Hide** puts it away for you in that
+gone for good after that. If everything is done already the first time it
+would show, it never shows. **Hide** puts it away for you in that
 organization, in this browser; **Help** › **Setup steps** brings it back.
 Folding is remembered the same way.
 
