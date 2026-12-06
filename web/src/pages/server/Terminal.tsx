@@ -9,6 +9,8 @@ import { Button, cx, StatusDot, Tip } from "../../components/ui";
 import { serverPath } from "../../lib/api";
 import { displayName } from "../../lib/format";
 import { currentLook, onLook } from "../../lib/look";
+import { useMe } from "../../lib/queries";
+import { sawTerminal } from "../../lib/setupsteps";
 import { useServerContext } from "./ServerPage";
 
 /** The panel's own colour, from its stylesheet. */
@@ -134,6 +136,11 @@ export default function Terminal() {
   const [attempt, setAttempt] = useState(0);
   const [full, setFull] = useState(false);
   const path = serverPath(server.org, server.name);
+  const me = useMe().data?.user.id;
+  useEffect(() => {
+    if (me) sawTerminal(me);
+  }, [me]);
+
   const here = useLocation();
 
   // Going to another page, or back, leaves full screen.

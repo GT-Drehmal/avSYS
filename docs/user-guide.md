@@ -6,6 +6,7 @@ the panel itself is in [Install and operate](install.md).
 - [Signing in](#signing-in)
 - [Your account](#your-account)
 - [Organizations and roles](#organizations-and-roles)
+- [Setup steps](#setup-steps)
 - [Making a server](#making-a-server)
 - [The World choice](#the-world-choice)
 - [A server's page](#a-servers-page)
@@ -179,6 +180,32 @@ Library worlds and templates can be archived too, from their row's **⋯**
 menu or for several at once. They stay usable but move to their page's
 **Archived** list, and the New server form leaves them out of its choices
 unless you tick **Show archived**.
+
+### Setup steps
+
+At the top of the **Servers** page, **Finish setting up** is a short
+checklist of the steps that apply to you, with how many are done. A step
+is ticked and struck through once it is done; one still open has a button
+that goes straight to where you do it. Click the heading to fold the list
+to that one line.
+
+- **Link your Minecraft account**, on your account page.
+- **Add an SSH key**, once you have opened a server's terminal.
+
+Admins and owners also see:
+
+- **Make your first server**.
+- **Invite people to this organization**: done once someone else has
+  joined or an invite link is open.
+- **Turn on two-factor**, unless their role already has to.
+
+When every step is done, the heading says **All set** once, and the list is
+gone for good after that. If everything is done already the first time it
+would show, it never shows. **Hide** puts it away for you in that
+organization, in this browser; **Help** › **Setup steps** brings it back.
+Folding is remembered the same way.
+
+![Finish setting up, in an organization just made](images/setup-steps.png)
 
 ### Roles
 

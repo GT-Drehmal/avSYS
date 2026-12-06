@@ -237,7 +237,7 @@ export function TwoFactor() {
   const [codes, setCodes] = useState<string[] | null>(null);
   const close = () => setOpen(null);
   return (
-    <Section title="Two-factor" description="A code from your phone each time you sign in.">
+    <Section id="two-factor" title="Two-factor" description="A code from your phone each time you sign in.">
       {me.twoFactor ? (
         <div className="flex flex-wrap items-center gap-3">
           <Chip className="border-accent/40 text-accent">On</Chip>

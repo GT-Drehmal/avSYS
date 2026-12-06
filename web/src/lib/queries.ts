@@ -82,8 +82,8 @@ export const useMe = () =>
 // Looked at again on coming back to the tab: another admin may have changed them.
 export const useGroups = (org: string) => useQuery({ queryKey: keys.groups(org), queryFn: () => api.get<Group[]>(`/orgs/${org}/groups`), enabled: !!org, refetchOnWindowFocus: true });
 
-export const useServers = (org: string) =>
-  useQuery({ queryKey: keys.servers(org), queryFn: () => api.get<Server[]>(`/orgs/${org}/servers`) });
+export const useServers = (org: string, enabled = true) =>
+  useQuery({ queryKey: keys.servers(org), queryFn: () => api.get<Server[]>(`/orgs/${org}/servers`), enabled });
 
 /** One server, read from the organization's list so both views share a cache entry. */
 export function useServer(org: string, name: string) {
