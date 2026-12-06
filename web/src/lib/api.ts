@@ -467,6 +467,8 @@ export interface ServerSpec {
   properties?: Record<string, string>;
   ops?: string[];
   whitelist?: string[];
+  /** The account of each player ops and whitelist name, by name lowercased: filled in by the panel. */
+  playerUUIDs?: Record<string, string>;
   resources: { memory: string; cpu?: string | null };
   /** How its Java is started. A server made before these were offered has neither. */
   jvm?: { aikarFlags?: boolean | null; extraFlags?: string };
@@ -616,6 +618,14 @@ export interface Snapshot {
   color?: SnapshotColor;
 }
 
+/** One of an organization's groups, which its servers, worlds and templates are sorted into. */
+export interface Group {
+  id: string;
+  name: string;
+  /** One of the panel's accents, or none. */
+  color?: SnapshotColor;
+}
+
 /** The colours a snapshot can be marked with, which are the panel's accents. */
 export type SnapshotColor = "amethyst" | "gold" | "teal" | "blue" | "rose";
 
@@ -635,6 +645,8 @@ export interface SnapshotDetail extends Snapshot {
   };
   /** The notes of the server it is of, as they are now. */
   notes: string;
+  /** The group that server is in, as it is now: "" for none. */
+  group: string;
 }
 
 /** A snapshot or restore under way on a server, or a new server receiving its files. */
@@ -674,11 +686,15 @@ export interface Template {
   extraFlags?: string;
   /** What a server made from it is: for one template asked for, and every one of settings alone. */
   spec?: ServerSpec;
+  /** The ID of the group it is in: "" for none. */
+  group: string;
 }
 
 /** A world in an organization's library, kept to start servers from. */
 export interface LibraryWorld {
   id: string;
+  /** The ID of the group it is in: "" for none. */
+  group: string;
   name: string;
   description: string;
   createdBy: string;
@@ -920,6 +936,8 @@ export interface Server {
   unfinished?: string;
   /** What admins noted of it, in the panel only. */
   notes: string;
+  /** The ID of the group it is in: "" for none. */
+  group: string;
   /** Mods, plugins and datapacks in its folders that the panel did not add. */
   found?: FoundFile[] | null;
 }
@@ -1166,6 +1184,22 @@ export interface PanelInfo {
   accent: Accent;
   /** How many days a deleted snapshot is kept; 0 removes it at once. */
   binDays: number;
+  /** The storage class new servers are made on, or "" for the cluster's default. */
+  storageClass: string;
+}
+
+/** One of the cluster's storage classes. */
+export interface StorageClass {
+  name: string;
+  provisioner: string;
+  /** Whether it is the cluster's default. */
+  default?: boolean;
+}
+
+export interface StorageClasses {
+  classes: StorageClass[];
+  /** The one new servers are made on, or "" for the cluster's default. */
+  storageClass: string;
 }
 
 export interface ReleaseUpdate {

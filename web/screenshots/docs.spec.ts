@@ -88,6 +88,24 @@ test("servers", async ({ page }) => {
   await shot(page, "servers");
 });
 
+test("servers in groups", async ({ page }) => {
+  // Groups of the panel's answers only: the test panel stays as the tests have it.
+  const groups = [
+    { id: "g-events", name: "Events", color: "gold" },
+    { id: "g-tests", name: "Tests", color: "teal" },
+  ];
+  const into: Record<string, string> = { lobby: "g-events", survival: "g-events", creative: "g-tests" };
+  await page.route("**/api/v1/orgs/friends/groups", (route) => route.fulfill({ json: groups }));
+  await page.route("**/api/v1/orgs/friends/servers", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const list = await (await route.fetch()).json();
+    await route.fulfill({ json: list.map((s: { name: string }) => ({ ...s, group: into[s.name] ?? "" })) });
+  });
+  await page.goto("/o/friends");
+  await expect(page.getByRole("region", { name: "Events" })).toBeVisible();
+  await shot(page, "servers-groups");
+});
+
 test("new server", async ({ page }) => {
   await page.goto("/o/friends/new");
   await expect(page.getByRole("heading", { name: "New server" })).toBeVisible();

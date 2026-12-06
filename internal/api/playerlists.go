@@ -267,6 +267,8 @@ func (s *Server) playersOnServer(ctx context.Context, a *access, server, which s
 	// One that cannot be read is left out: what the panel puts there is
 	// still known.
 	on, _ := s.readList(ctx, mc, list)
+	// By the names the panel keeps up with, of those its settings name.
+	on = followRenames(&mc.Spec, notedNames(mc), on)
 	for _, p := range on {
 		switch xuid := xuidOf(p.UUID); {
 		case xuid != "":
@@ -295,6 +297,10 @@ func (s *Server) playersOnServer(ctx context.Context, a *access, server, which s
 	for _, name := range withKept(wantedFrom(list.from(&mc.Spec), list.picks(&mc.Spec), members), list.kept(&mc.Spec)) {
 		switch {
 		case hasName(taken, name):
+		case mc.Spec.PlayerUUID(name) != "":
+			// By the account its settings keep, not the name looked up again.
+			take(store.ListPlayer{UUID: bareUUID(mc.Spec.PlayerUUID(name)), Name: name, Kind: store.KindJava}, name)
+			continue
 		case bedrockListed(listedPlayer{Name: name}):
 			gamertags = append(gamertags, fg.gamertag(name))
 		default:

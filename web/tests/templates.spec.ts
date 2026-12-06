@@ -41,7 +41,7 @@ test("a server is saved as a template from its Backups tab", async ({ page, as }
   await dialog.getByLabel("Notes").fill("Where everyone starts.");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toHaveCount(0);
-  expect(sent).toEqual({ name: "Lobby", description: "Where everyone starts.", server: "survival" });
+  expect(sent).toEqual({ name: "Lobby", description: "Where everyone starts.", server: "survival", group: "" });
 });
 
 test("templates are listed, and a new server is made from one with the form filled in from it", async ({ page, as }) => {
@@ -311,6 +311,27 @@ test("a template of settings alone is changed in the same form", async ({ page, 
   expect(now).toMatchObject({ name: "Modded plus", settingsOnly: true, spec: { loader: "fabric", resources: { memory: "8Gi" }, properties: { pvp: "false" } } });
 });
 
+test("a server made from a template of settings has its players by the accounts the template keeps", async ({ page, as, org, api }) => {
+  const slug = await org([]);
+  const stefan = "8667ba71-b85a-4004-af54-457a9734eed7";
+  await api("owner").post(`/orgs/${slug}/templates`, {
+    name: "Friends",
+    description: "",
+    spec: { loader: "paper", version: "1.21.4", resources: { memory: "4Gi" }, storage: { size: "10Gi" }, properties: { "white-list": "true" }, whitelist: ["Stefan"], ops: ["Stefan"], playerUUIDs: { stefan, gone: "ec561538-f3fd-461d-aff5-086b22154bce" } },
+  });
+  await as("owner");
+  await page.goto(`/o/${slug}/templates`);
+  await page.getByRole("listitem", { name: "Friends" }).getByRole("button", { name: "New server" }).click();
+  await expect(page.getByLabel("Whitelisted players")).toHaveValue("Stefan");
+  await page.getByLabel("Short name").fill("friends");
+  await page.getByRole("checkbox", { name: /End User License Agreement/ }).check();
+  await page.getByRole("button", { name: "Create server" }).click();
+  await expect(page).toHaveURL(new RegExp(`/o/${slug}/s/friends$`));
+  const { spec } = await api("owner").get(`/orgs/${slug}/servers/friends`);
+  // Of the players it names, as the template has them: not looked up by name again.
+  expect(spec.playerUUIDs).toEqual({ stefan });
+});
+
 test("the new-server form starts from a template picked in it", async ({ page, as }) => {
   await as("owner");
   await lobby(page);
@@ -407,7 +428,7 @@ test("a snapshot is saved as a template from its details", async ({ page, as }) 
   await dialog.getByLabel("Name").fill("Before the war");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  expect(sent).toEqual([{ name: "Before the war", description: "", snapshot: expect.any(String) }]);
+  expect(sent).toEqual([{ name: "Before the war", description: "", snapshot: expect.any(String), group: "" }]);
 });
 
 test("a template is duplicated in the form, filled in from it: one saved from a server with its files, one of settings with them", async ({ page, as }) => {

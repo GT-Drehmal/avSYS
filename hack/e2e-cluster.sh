@@ -230,6 +230,11 @@ k get --raw "/api/v1/nodes/$AGENT_NODE/proxy/stats/summary" --as "$panel_sa" |
   fail "the panel cannot read how full a node's disk is"
 [ "$(k auth can-i create nodes --subresource=proxy --as "$panel_sa")" = no ] || fail "the panel may do more than read through nodes/proxy"
 echo "ok: the panel may read how full nodes' disks are, and only read"
+# The storage class new servers are made on is picked from the cluster's,
+# which the panel may read and not change.
+k get storageclasses --as "$panel_sa" -o name | grep -q . || fail "the panel cannot list the cluster's storage classes"
+[ "$(k auth can-i create storageclasses.storage.k8s.io --as "$panel_sa")" = no ] || fail "the panel may make storage classes"
+echo "ok: the panel may read the cluster's storage classes, and only read"
 for _ in $(seq 1 60); do
   curl -fsS -o /dev/null "$URL/api/v1/meta" 2>/dev/null && break
   sleep 2

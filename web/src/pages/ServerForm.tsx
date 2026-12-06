@@ -18,6 +18,7 @@ import { autoOpOptions, enforcesWhitelist, exposeOptions, joinHint, joinOptions,
 import { BottomBar, Button, Checked, Chip, Confirm, cx, Field, Input, Notice, PageHeader, Section, Select, Textarea, Toggle } from "../components/ui";
 import { cancelled } from "../components/Uploading";
 import { NotesField } from "../components/Notes";
+import { GroupField } from "../components/Groups";
 import { NewerWorldConfirm } from "../components/NewerWorld";
 import { McText } from "../components/McText";
 import { onPreview, PreviewsToggle, previewWarning, VersionOptions } from "../components/VersionOptions";
@@ -77,6 +78,8 @@ export interface Source {
   worldVersion?: string;
   /** Its notes, which what is made from it starts with. */
   notes?: string;
+  /** The group it is in, which what is made from it starts in. */
+  group?: string;
 }
 
 /** A template of settings alone, which a new server is made with: there are no files to copy. */
@@ -88,6 +91,8 @@ export interface Preset {
   ownWorld?: OwnWorld;
   /** Its notes, which what is made from it starts with. */
   notes?: string;
+  /** The group it is in, which what is made from it starts in. */
+  group?: string;
 }
 
 /** An archive of an existing server's folder, and what it says about the server. */
@@ -355,6 +360,20 @@ interface Values {
 }
 
 /** Whether two choices of saved lists are the same lists, in any order. */
+/**
+ * The accounts known of the players a new server's lists name, so that each
+ * stays the player it was though their name has changed: none for a name
+ * typed in, which the panel looks up.
+ */
+function playerUUIDsFor(names: string[], known: Record<string, string>): Pick<ServerSpec, "playerUUIDs"> {
+  const out: Record<string, string> = {};
+  for (const name of names) {
+    const uuid = known[name.toLowerCase()];
+    if (uuid) out[name.toLowerCase()] = uuid;
+  }
+  return Object.keys(out).length > 0 ? { playerUUIDs: out } : {};
+}
+
 const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
 
 /** The server.properties entries the form has a control of its own for. The rest are "other properties". */
@@ -646,6 +665,8 @@ export function ServerForm({
   const start = initial.values;
   // The panel's notes on it: a template's own, or those of what it is made from.
   const [description, setDescription] = useState(editing?.description ?? source?.notes ?? preset?.notes ?? "");
+  // The group it is in: a template's own, or that of what it is made from.
+  const [group, setGroup] = useState(editing?.group ?? source?.group ?? preset?.group ?? "");
   // A new server can start from a template, a server or a snapshot, picked here.
   const [picking, setPicking] = useState<StartKind | null>(source || preset || forTemplate ? null : (pick ?? null));
   const [v, setRawValues] = useState(start);
@@ -1122,6 +1143,7 @@ export function ServerForm({
       ...(v.autoOp !== "operator" ? { autoOp: v.autoOp as ServerSpec["autoOp"] } : {}),
       ...(lines(v.whitelist).length > 0 ? { whitelist: lines(v.whitelist) } : {}),
       ...(lines(v.ops).length > 0 ? { ops: lines(v.ops) } : {}),
+      ...playerUUIDsFor([...lines(v.whitelist), ...lines(v.ops)], { ...base?.playerUUIDs, ...(found && found.properties["online-mode"]?.toLowerCase() !== "false" ? found.playerUUIDs : {}) }),
       ...(v.whitelistLists.length > 0 ? { whitelistLists: v.whitelistLists } : {}),
       ...(v.opLists.length > 0 ? { opLists: v.opLists } : {}),
       ...(v.sleep && routed ? { sleep: { enabled: true, idleMinutes: Number(v.idleMinutes) || 15 } } : {}),
@@ -1417,7 +1439,7 @@ export function ServerForm({
   const saveTemplate = async () => {
     setBusy(true);
     setError(null);
-    const words = { name: v.displayName.trim(), description: description.trim() };
+    const words = { name: v.displayName.trim(), description: description.trim(), group };
     let body: object;
     if (source) {
       // Its files are its source's, and what was changed of them goes with
@@ -1508,7 +1530,7 @@ export function ServerForm({
         // as it is now, and then puts the files in, which its page shows.
         // Without its world, for one to be made or put in.
         const fresh = world !== "kept" ? { world: "new" } : source.world ? { world: "kept" } : {};
-        const server = await api.post<Server>(`/orgs/${org}/servers${keepsOriginal && worldTooNew ? "?newerWorld=true" : ""}`, { name, ...from, ...fresh, ...pictured, ...placed, notes: description.trim() });
+        const server = await api.post<Server>(`/orgs/${org}/servers${keepsOriginal && worldTooNew ? "?newerWorld=true" : ""}`, { name, ...from, ...fresh, ...pictured, ...placed, notes: description.trim(), group });
         await Promise.all([qc.invalidateQueries({ queryKey: keys.servers(org) }), qc.invalidateQueries({ queryKey: keys.snapshots(org) })]);
         // How the copying goes shows on the server's page until its files
         // are in. Files to upload join them after.
@@ -1522,7 +1544,7 @@ export function ServerForm({
           if (startNow) await startIt(w, server.name);
         });
       }
-      const server = await api.post<Server>(`/orgs/${org}/servers`, { name, ...(v.node ? { node: v.node } : {}), spec: newRequest(), notes: description.trim() });
+      const server = await api.post<Server>(`/orgs/${org}/servers`, { name, ...(v.node ? { node: v.node } : {}), spec: newRequest(), notes: description.trim(), group });
       await qc.invalidateQueries({ queryKey: keys.servers(org) });
       const picture = v.picture.kind === "file" ? v.picture.file : null;
       if (!toUpload && !picture) return navigate(`/o/${org}/s/${server.name}`);
@@ -1893,6 +1915,7 @@ export function ServerForm({
           {(id) => <Input id={id} value={v.motd} onChange={(e) => set("motd", e.target.value)} placeholder="A Minecraft Server" />}
         </Field>
         <NotesField value={description} onChange={setDescription} />
+        <GroupField org={org} value={group} onChange={setGroup} canManage />
       </Section>
 
       <Section

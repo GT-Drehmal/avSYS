@@ -31,6 +31,8 @@ type snapshotDetail struct {
 	// Notes are those of the server it is of, as they are now: what a
 	// server made from it starts with.
 	Notes string `json:"notes"`
+	// Group is the group that server is in, "" for none, as it is now.
+	Group string `json:"group"`
 }
 
 // snapshotRetention says what, if anything, will remove a snapshot.
@@ -77,7 +79,7 @@ func (s *Server) getSnapshot(w http.ResponseWriter, r *http.Request, u *store.Us
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, snapshotDetail{snapshotView: view, Spec: recordFor(a.Role, record.Spec), Retention: s.retentionOf(r.Context(), a, &view), Notes: notes})
+	writeJSON(w, http.StatusOK, snapshotDetail{snapshotView: view, Spec: recordFor(a.Role, record.Spec), Retention: s.retentionOf(r.Context(), a, &view), Notes: notes, Group: s.serverGroupByName(r.Context(), a, snap.Server)})
 	return nil
 }
 
@@ -225,6 +227,15 @@ func fromSnapshot(requested, recorded *avsysv1.MinecraftServerSpec, given map[st
 	if !said("whitelist") {
 		spec.Whitelist = recorded.Whitelist
 	}
+	// The accounts of the players they name, as the original has them, and
+	// as the request gives them.
+	spec.PlayerUUIDs = maps.Clone(recorded.PlayerUUIDs)
+	for name, uuid := range requested.PlayerUUIDs {
+		if spec.PlayerUUIDs == nil {
+			spec.PlayerUUIDs = map[string]string{}
+		}
+		spec.PlayerUUIDs[name] = uuid
+	}
 	if !said("autoOp") {
 		spec.AutoOp = recorded.AutoOp
 	}
@@ -364,7 +375,7 @@ func (s *Server) specFromSnapshot(ctx context.Context, a *access, name string, r
 // was deleted, to bring it back, or of one that still exists, to copy it.
 // The server exists as soon as this answers, stopped and held, and its files
 // follow; with ?wait=true the answer waits for them.
-func (s *Server) createFromSnapshot(w http.ResponseWriter, r *http.Request, u *store.User, a *access, name string, requested avsysv1.MinecraftServerSpec, given map[string]json.RawMessage, id string, template *avsysv1.WorldRef, picture newPicture, newWorld bool, node string, notes *string) error {
+func (s *Server) createFromSnapshot(w http.ResponseWriter, r *http.Request, u *store.User, a *access, name string, requested avsysv1.MinecraftServerSpec, given map[string]json.RawMessage, id string, template *avsysv1.WorldRef, picture newPicture, newWorld bool, node string, own panelOwn) error {
 	ctx := r.Context()
 	if !s.Backups.Available() {
 		return errNoBackups
@@ -407,6 +418,7 @@ func (s *Server) createFromSnapshot(w http.ResponseWriter, r *http.Request, u *s
 	if err != nil {
 		return err
 	}
+	s.fillPlayerUUIDs(ctx, a, &spec, &record.Spec, nil, notesOf(ctx) == nil)
 	if err := leaveWorld(&spec, &record.Spec, &requested, newWorld); err != nil {
 		return err
 	}
@@ -484,12 +496,14 @@ func (s *Server) createFromSnapshot(w http.ResponseWriter, r *http.Request, u *s
 		s.ops.end(a.Namespace, name)
 		return err
 	}
-	// Brought back, it has the notes it had; a copy has its original's.
+	// Brought back, it has the notes and group it had; a copy has its
+	// original's.
 	original, err := s.Store.ServerNotes(ctx, a.Org.ID, snap.Server)
 	if err != nil {
 		s.Log.Warn("could not read a server's notes", "org", a.Org.Slug, "server", snap.Server, "error", err)
 	}
-	s.keepNotes(ctx, a, name, notes, original)
+	s.keepNotes(ctx, a, name, own.notes, original)
+	s.keepGroup(ctx, a, store.GroupServer, name, own.group, s.serverGroupByName(ctx, a, snap.Server))
 	s.audit(ctx, u, a.Org, "server.create", name, fmt.Sprintf("from snapshot %s of %s", snap.ID, snap.Server))
 
 	// Deleting the server calls this off. Nothing else does: the request
@@ -526,7 +540,7 @@ func (s *Server) createFromSnapshot(w http.ResponseWriter, r *http.Request, u *s
 // is then taken, unless its newest one already has everything, and the copy
 // is given its files from that, as its create operation. The original keeps
 // running and is not touched. With ?wait=true it answers when all is done.
-func (s *Server) createFromServer(w http.ResponseWriter, r *http.Request, u *store.User, a *access, name string, requested avsysv1.MinecraftServerSpec, given map[string]json.RawMessage, source string, picture newPicture, newWorld bool, node string, notes *string) error {
+func (s *Server) createFromServer(w http.ResponseWriter, r *http.Request, u *store.User, a *access, name string, requested avsysv1.MinecraftServerSpec, given map[string]json.RawMessage, source string, picture newPicture, newWorld bool, node string, own panelOwn) error {
 	ctx := r.Context()
 	if !s.Backups.Available() {
 		return errNoBackups
@@ -557,6 +571,8 @@ func (s *Server) createFromServer(w http.ResponseWriter, r *http.Request, u *sto
 	if err != nil {
 		return err
 	}
+	// The original's files have who is on its lists, by account.
+	s.fillPlayerUUIDs(ctx, a, &spec, &mc.Spec, mc, notesOf(ctx) == nil)
 	if err := leaveWorld(&spec, &mc.Spec, &requested, newWorld); err != nil {
 		return err
 	}
@@ -640,7 +656,8 @@ func (s *Server) createFromServer(w http.ResponseWriter, r *http.Request, u *sto
 		s.ops.end(a.Namespace, name)
 		return err
 	}
-	s.keepNotes(ctx, a, name, notes, s.notesOf(ctx, mc))
+	s.keepNotes(ctx, a, name, own.notes, s.notesOf(ctx, mc))
+	s.keepGroup(ctx, a, store.GroupServer, name, own.group, s.groupOfServer(ctx, mc))
 	s.audit(ctx, u, a.Org, "server.copy", mc.Name, "to "+name)
 	s.audit(ctx, u, a.Org, "server.create", name, "copy of "+mc.Name)
 
