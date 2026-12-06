@@ -467,6 +467,8 @@ export interface ServerSpec {
   properties?: Record<string, string>;
   ops?: string[];
   whitelist?: string[];
+  /** The account of each player ops and whitelist name, by name lowercased: filled in by the panel. */
+  playerUUIDs?: Record<string, string>;
   resources: { memory: string; cpu?: string | null };
   /** How its Java is started. A server made before these were offered has neither. */
   jvm?: { aikarFlags?: boolean | null; extraFlags?: string };
@@ -1172,6 +1174,22 @@ export interface PanelInfo {
   accent: Accent;
   /** How many days a deleted snapshot is kept; 0 removes it at once. */
   binDays: number;
+  /** The storage class new servers are made on, or "" for the cluster's default. */
+  storageClass: string;
+}
+
+/** One of the cluster's storage classes. */
+export interface StorageClass {
+  name: string;
+  provisioner: string;
+  /** Whether it is the cluster's default. */
+  default?: boolean;
+}
+
+export interface StorageClasses {
+  classes: StorageClass[];
+  /** The one new servers are made on, or "" for the cluster's default. */
+  storageClass: string;
 }
 
 export interface ReleaseUpdate {

@@ -340,7 +340,7 @@ Add the keys a GitHub account publishes. Body: `{githubUsername}`. Returns
 
 ### `DELETE /me/ssh-keys/{id}`
 
-Remove one. Returns `204`.
+Remove one, ending SSH connections open with it. Returns `204`.
 
 ### `GET /me/sessions`
 
@@ -468,8 +468,17 @@ administrator, each node also has `players` and
 ### `GET /panel`
 
 The panel itself, for Instance settings. **Instance admin.** Returns
-`{panel: {version, canUpdate, autoUpdate, updating?, curseforge, accent, binDays}, update?}`,
+`{panel: {version, canUpdate, autoUpdate, updating?, curseforge, accent, binDays, storageClass}, update?}`,
 where `update` is a newer release: `{version, notes, command?, manifest?}`.
+
+### `GET /storage-classes`
+
+The cluster's storage classes, to pick the one new servers are made on.
+**Instance admin.** Returns `{classes: [{name, provisioner, default?}],
+storageClass}`, by name, where `default` marks the cluster's default class
+and `storageClass` is the one picked (`""` for the cluster's default).
+`cannot_list` (409) where the panel's ClusterRole may not list storage
+classes.
 
 ### `GET /nodes/usage`
 
@@ -511,14 +520,19 @@ while a measurement runs.
 
 The panel's own settings. **Instance admin.**
 
-Body: any of `{autoUpdate, curseforgeKey, accent, binDays}`. `autoUpdate` has the
+Body: any of `{autoUpdate, curseforgeKey, accent, binDays, storageClass}`. `autoUpdate` has the
 panel install fix releases by itself. `curseforgeKey` sets the CurseForge
 API key (checked with CurseForge first), and `""` removes the one entered
 in the panel. `accent` is the accent of everyone who has not picked their
 own: `amethyst` (the default), `gold`, `teal`, `blue` or `rose`. `binDays`
 is how many days a deleted snapshot is kept before it is removed for good,
-0 to 90 (default 7); 0 removes deleted snapshots at once. Returns
-`{version, canUpdate, autoUpdate, updating?, curseforge, accent, binDays}`, where
+0 to 90 (default 7); 0 removes deleted snapshots at once. `storageClass`
+is the storage class new servers' volumes are asked for with: one the
+cluster has (`invalid`, 400, otherwise), or `""` for the cluster's default.
+It is written into each server made from then on (new, copied, from a
+snapshot or a template) that does not name its own class or come from one
+that did; servers made before keep theirs. Returns
+`{version, canUpdate, autoUpdate, updating?, curseforge, accent, binDays, storageClass}`, where
 `curseforge` is `panel`, `install` or `""` for where the key comes from.
 The key itself is never returned. An empty body is a `400`.
 
@@ -1282,7 +1296,7 @@ Put back the settings that wait for a restart as the running game started
 with them, so that nothing waits any more. **Admin.** It is a change of
 settings like `PATCH`, with the same checks, logged as `server.discard`.
 Only what waits is put back: a change that needs no restart stays, as do
-`ops` and `whitelist`, which the game is given as they change. So do
+`ops`, `whitelist` and `playerUUIDs`, which the game is given as they change. So do
 content (`mods`, `modpack`, `dependenciesListed`), whose files changed
 already, and with content changed, the software it is pinned to
 (`version`, `loader`, `loaderVersion`, `gameJava`) and `ports`, opened
@@ -1313,13 +1327,14 @@ The `spec` of a server, as in `kubectl get mcs -o yaml`:
 | `resourcePack` | `{url, sha1, enforce, prompt, uploaded, project, formats, stack}`. |
 | `properties` | `server.properties` entries the panel sets. |
 | `ops`, `whitelist` | Players, by name or UUID, up to 1000 each. |
+| `playerUUIDs` | The account of each Java player `ops` and `whitelist` name, by the name lowercased: `{"steve": "8667ba71-b85a-4004-af54-457a9734eed7"}`. Filled in by the panel as names are added: from the game's `whitelist.json` and `ops.json`, the accounts of members and saved lists, or Mojang for a name just added. The server is given those players by UUID, so an entry stays the same player when they are renamed; the panel looks the names up a few times a day and renames them in `ops`, `whitelist` and here. A name with no account, as one written with kubectl is until the panel finds it, goes by name. A request may give accounts; one left from before for a name just added is dropped and looked up again. Up to 4000: a player taken out of the lists keeps theirs until the panel has taken them off in game, by UUID. Not used where `online-mode` is `false`, in the settings or the server's `server.properties`. |
 | `autoWhitelist` | Members at this role or above are whitelisted: `viewer`, `operator`, `admin`, `owner`, or `off`/empty for none. |
 | `autoOp` | Members at this role or above are operators: empty (operator), `operator`, `admin`, `owner` or `off`. |
 | `whitelistMembers`, `opMembers` | `{also: [user IDs], except: [user IDs]}`: members picked one by one. |
 | `whitelistLists`, `opLists` | IDs of saved player lists, up to 50. |
 | `resources` | `{memory, cpu?}`. Memory is the limit; the game's heap is sized under it. At least 512Mi. |
 | `jvm` | `{aikarFlags, extraFlags}`. Extra flags may not set the heap. |
-| `storage` | `{size, storageClassName?}`. Can grow, not shrink. At least 1Gi. |
+| `storage` | `{size, storageClassName?}`. Can grow, not shrink. At least 1Gi. A new server without `storageClassName` takes the panel's (see [`PATCH /panel`](#patch-panel)), where one is set. |
 | `expose` | `{type: Router\|LoadBalancer\|NodePort\|None, hostname, loadBalancerIP, nodePort, serviceAnnotations}`. |
 | `ports` | Extra ports, up to 8: `[{name, port, protocol: TCP\|UDP, for?}]`. Not 25565 or 25575. |
 | `sleep` | `{enabled, idleMinutes}` (default 15). Only with the router. |

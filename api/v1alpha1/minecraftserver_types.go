@@ -545,8 +545,18 @@ type MinecraftServerSpec struct {
 	// Properties are server.properties entries managed by avSYS. Keys not listed
 	// here are left as they are in the file, so hand edits survive.
 	Properties map[string]string `json:"properties,omitempty"`
-	Ops        []string          `json:"ops,omitempty"`
-	Whitelist  []string          `json:"whitelist,omitempty"`
+	// Ops and Whitelist are players by name, or by UUID.
+	Ops       []string `json:"ops,omitempty"`
+	Whitelist []string `json:"whitelist,omitempty"`
+	// PlayerUUIDs is the account of each player Ops and Whitelist name, by
+	// the name lowercased, so that an entry follows the player through a
+	// change of name: the server is given them by UUID, and the panel keeps
+	// the names current. The panel fills it in as names are added, from the
+	// game's files, the accounts it knows or Mojang. A name with none, as
+	// one written by hand is until then, is given to the game by name. Not
+	// used where online-mode is false.
+	// +kubebuilder:validation:MaxProperties=4000
+	PlayerUUIDs map[string]string `json:"playerUUIDs,omitempty"`
 
 	Resources ResourcesSpec `json:"resources,omitempty"`
 	// JVM is how its Java is started.

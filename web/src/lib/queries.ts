@@ -21,6 +21,7 @@ export const keys = {
   me: ["me"] as const,
   /** The panel itself and a newer release, for its administrator. */
   panel: ["panel"] as const,
+  storageClasses: ["storage-classes"] as const,
   cluster: ["cluster"] as const,
   /** Every account, for the panel's administrator. */
   users: ["users"] as const,

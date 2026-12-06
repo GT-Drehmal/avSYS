@@ -190,6 +190,9 @@ type Server struct {
 	// listNameChecks is when each player on a saved list was last looked
 	// up for a new name, by UUID.
 	listNameChecks sync.Map
+	// keptNameChecks is the same for each player a server's own lists
+	// name by account, by UUID.
+	keptNameChecks sync.Map
 	// memberNameChecks is when each member's linked account was last
 	// looked up for a new name, by UUID.
 	memberNameChecks sync.Map
@@ -470,6 +473,7 @@ func (s *Server) Handler() http.Handler {
 	api("GET /panel", s.authed(s.getPanel))
 	api("PATCH /panel", s.authed(s.setPanel))
 	api("POST /panel/update", s.authed(s.updatePanel))
+	api("GET /storage-classes", s.authed(s.listStorageClasses))
 	api("PATCH /me", s.authed(s.updateMe))
 	api("PATCH /me/look", s.authed(s.setLook))
 	api("POST /me/password", s.authed(s.setPassword))

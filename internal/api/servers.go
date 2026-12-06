@@ -373,6 +373,9 @@ func (s *Server) validateSpec(ctx context.Context, namespace, name string, spec 
 			}
 		}
 	}
+	if err := checkPlayerUUIDs(spec); err != nil {
+		return err
+	}
 	switch spec.AutoOp {
 	case "", "off", string(store.RoleOperator), string(store.RoleAdmin), string(store.RoleOwner):
 	default:
@@ -652,6 +655,7 @@ func (s *Server) createServer(w http.ResponseWriter, r *http.Request, u *store.U
 	if err := s.validateSpec(r.Context(), a.Namespace, in.Name, &in.Spec); err != nil {
 		return err
 	}
+	s.fillPlayerUUIDs(r.Context(), a, &in.Spec, nil, nil, !dry)
 	if err := s.checkVersion(r.Context(), &in.Spec); err != nil {
 		return err
 	}
@@ -1027,6 +1031,8 @@ func (s *Server) mergeSpec(ctx context.Context, a *access, mc *avsysv1.Minecraft
 	if err := s.validateSpec(ctx, a.Namespace, mc.Name, &spec); err != nil {
 		return nil, err
 	}
+	// The accounts of players just named in its lists.
+	s.fillPlayerUUIDs(ctx, a, &spec, &mc.Spec, mc, true)
 	// Only a change of software is checked. A server whose version has since
 	// left its software's list can still have everything else changed.
 	if spec.Loader != mc.Spec.Loader || spec.Version != mc.Spec.Version || spec.LoaderVersion != mc.Spec.LoaderVersion {

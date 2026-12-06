@@ -416,6 +416,8 @@ func (s *Server) templateSettings(ctx context.Context, a *access, raw json.RawMe
 	if err != nil {
 		return "", err
 	}
+	// The accounts of the players its lists name, and of no others.
+	tidyPlayerUUIDs(&spec, nil)
 	if err := checkPackSHA1(spec.ResourcePack, nil); err != nil {
 		return "", err
 	}

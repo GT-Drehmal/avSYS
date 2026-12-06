@@ -599,7 +599,12 @@ someone linking an account, joining, leaving, or changing role.
 - **Whitelisted players** and **Operators**: players who are not members,
   one name or UUID per line. These stay. As you type a name, players the
   organization knows are offered with their heads. See
-  [Typing a player's name](#typing-a-players-name).
+  [Typing a player's name](#typing-a-players-name). Each stays the same
+  player when they change their Minecraft name: the panel keeps their
+  account, shows the new name within a few hours, and never gives the old
+  name's next owner their place, in a copy, a restore or a server made from
+  a template either. On a server with **Account check** off, players go by
+  name.
 - **Saved lists**: tick lists from the **Players** page to use them on this
   server. See below.
 - **Added in game**: players someone added with `/whitelist add` or `/op`.
@@ -736,6 +741,16 @@ a terminal closes. For something that should keep going, start it in
 
 **Open in VS Code** (under **Connect**, or on the **Files** tab) opens the
 server in VS Code with Remote SSH.
+
+Your SSH key is not covered by two-factor: whoever has the key file can
+connect as you. Give it a passphrase. If a device with your key is lost,
+delete that key under **Account → SSH keys** (the bin beside it): it stops
+working at once, and anything open with it is ended. If you cannot sign in
+to do that, ask the panel's administrator for a reset link (see
+[Signing in](#signing-in)).
+
+Several keys in your SSH agent are fine. Too many failed connections from
+one address are turned away for a while; wait a minute and try again.
 
 ## Sleeping and waking
 
@@ -960,6 +975,14 @@ Instance settings**, under **Nodes**.
   [Recently deleted](#recently-deleted) before it is removed for good, from
   1 to 90 days (7 unless you change it), or **Not kept**, which removes it
   at once. Only you can remove them sooner.
+- **Storage**: the storage class new servers keep their files on, from
+  the cluster's: **Cluster default** (the cluster's own default class,
+  named under it) unless you pick another, such as a pool of several
+  disks (see [Servers on several disks](install.md#servers-on-several-disks)).
+  Servers made new, copied, imported or made from a snapshot are put on
+  it, unless they name a class of their own or come from a server that
+  did; servers made before keep theirs. A server's **Settings** tab
+  shows its class under **Storage**.
 - **CurseForge**: the API key that lets people add content and modpacks
   from CurseForge. It is never shown again once saved; **Replace** or
   **Remove** it.

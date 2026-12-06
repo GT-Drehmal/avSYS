@@ -111,6 +111,8 @@ test("an existing server is imported from a .tar.gz, its settings read from it",
   expect(spec).not.toHaveProperty("autoWhitelist");
   // Its operators and whitelist are listed with it, to change from the panel.
   expect(spec).toMatchObject({ ops: ["jeb_"], whitelist: ["jeb_", "Notch"] });
+  // With the accounts its files give them, which they stay through a change of name.
+  expect(spec.playerUUIDs).toEqual({ jeb_: "853c80ef-3c37-49fd-aa49-938b674adae6", notch: "069a79f4-44e9-4726-a5be-fca90e38aaf5" });
   expect(spec.resources.memory).toBe("5632Mi");
   expect(spec.mods).toMatchObject([{ source: "modrinth", kind: "plugin", project: "P0000042", version: "V0000042", title: "WorldEdit" }]);
   expect(spec.resourcePack).toMatchObject({ url: "https://example.com/pack.zip", enforce: true, prompt: '{"text":"Our pack"}' });

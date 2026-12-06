@@ -239,6 +239,16 @@ func (s *Server) knownPlayers(ctx context.Context, a *access) ([]knownPlayer, er
 			add(knownPlayer{Name: p.Name, UUID: p.UUID, Bedrock: p.Bedrock()})
 		}
 	}
+	// Those servers' own lists name by account, by the names the panel
+	// keeps up with: the game's files have the names they had when added.
+	for i := range servers.Items {
+		spec := &servers.Items[i].Spec
+		for _, name := range keptNames(spec) {
+			if uuid := spec.PlayerUUID(name); uuid != "" {
+				add(knownPlayer{Name: name, UUID: uuid})
+			}
+		}
+	}
 	// Who is on now, then who has joined: read from every server at once.
 	joined := make([][]knownPlayer, len(servers.Items))
 	ctx, cancel := context.WithTimeout(ctx, joinedWait)

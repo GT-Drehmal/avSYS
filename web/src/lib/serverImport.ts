@@ -21,6 +21,8 @@ export interface Found {
   /** The players its ops.json and whitelist.json name. */
   ops: string[];
   whitelist: string[];
+  /** The UUIDs those files give the players, by name lowercased. */
+  playerUUIDs: Record<string, string>;
   /** The most memory its start scripts gave Java (-Xmx), in MiB; 0 if none say. */
   heap: number;
   /** Its mods, plugins and its world's datapacks, read to be listed as its content. */
@@ -116,6 +118,7 @@ async function examine({ entries, files }: Contents): Promise<Found> {
     mods: inside.filter((e) => !e.dir && depth(e.path) === 2 && e.path.startsWith("mods/") && e.path.endsWith(".jar")).length,
     ops: players(text("ops.json")),
     whitelist: players(text("whitelist.json")),
+    playerUUIDs: { ...uuidsIn(text("ops.json")), ...uuidsIn(text("whitelist.json")) },
     // The world the game opens there: the one level-name names, which is
     // made world, or world.
     ...(await jarsOf(inside, at, worlds.includes(properties["level-name"] ?? "") ? properties["level-name"] : "world")),
@@ -182,6 +185,24 @@ function players(json: string): string[] {
   } catch {
     return [];
   }
+}
+
+/** The UUIDs in one of the game's lists of players, by name lowercased. */
+function uuidsIn(json: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  try {
+    const list: unknown = JSON.parse(json);
+    if (!Array.isArray(list)) return out;
+    for (const p of list) {
+      if (!p || typeof p !== "object" || !("name" in p) || !("uuid" in p)) continue;
+      const name = String(p.name);
+      const uuid = String(p.uuid).toLowerCase();
+      if (/^[A-Za-z0-9_]{2,16}$/.test(name) && /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/.test(uuid) && !uuid.replaceAll("-", "").startsWith("0000000000000000")) out[name.toLowerCase()] = uuid;
+    }
+  } catch {
+    // Not a list of players.
+  }
+  return out;
 }
 
 /**

@@ -227,6 +227,15 @@ func fromSnapshot(requested, recorded *avsysv1.MinecraftServerSpec, given map[st
 	if !said("whitelist") {
 		spec.Whitelist = recorded.Whitelist
 	}
+	// The accounts of the players they name, as the original has them, and
+	// as the request gives them.
+	spec.PlayerUUIDs = maps.Clone(recorded.PlayerUUIDs)
+	for name, uuid := range requested.PlayerUUIDs {
+		if spec.PlayerUUIDs == nil {
+			spec.PlayerUUIDs = map[string]string{}
+		}
+		spec.PlayerUUIDs[name] = uuid
+	}
 	if !said("autoOp") {
 		spec.AutoOp = recorded.AutoOp
 	}
@@ -409,6 +418,7 @@ func (s *Server) createFromSnapshot(w http.ResponseWriter, r *http.Request, u *s
 	if err != nil {
 		return err
 	}
+	s.fillPlayerUUIDs(ctx, a, &spec, &record.Spec, nil, notesOf(ctx) == nil)
 	if err := leaveWorld(&spec, &record.Spec, &requested, newWorld); err != nil {
 		return err
 	}
@@ -561,6 +571,8 @@ func (s *Server) createFromServer(w http.ResponseWriter, r *http.Request, u *sto
 	if err != nil {
 		return err
 	}
+	// The original's files have who is on its lists, by account.
+	s.fillPlayerUUIDs(ctx, a, &spec, &mc.Spec, mc, notesOf(ctx) == nil)
 	if err := leaveWorld(&spec, &mc.Spec, &requested, newWorld); err != nil {
 		return err
 	}
