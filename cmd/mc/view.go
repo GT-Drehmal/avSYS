@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -713,15 +714,75 @@ func wrap(s string, w int) []string {
 	return carryStyle(strings.Split(wrapAt(s, w, ""), "\n"))
 }
 
-// wrapAt wraps at spaces and the breakpoints given, never inside a word
+// wrapAt wraps at spaces, and after the breakpoints given, each kept at
+// the end of the row before (never a row of its own); never inside a word
 // (nor at its hyphens, as a negative number has), but for one longer than
 // a row.
 func wrapAt(s string, w int, breakpoints string) string {
 	w = max(w, 1)
-	// Wordwrap breaks at every hyphen: one that does not break stands in.
-	s = strings.ReplaceAll(s, "-", "\u2011")
-	s = ansi.Hardwrap(ansi.Wordwrap(s, w, breakpoints), w, true)
-	return strings.ReplaceAll(s, "\u2011", "-")
+	// The text in pieces, each ending after a space or a breakpoint; the
+	// styles in it go with the piece they are in, and take no room.
+	var pieces []string
+	var cur strings.Builder
+	for i := 0; i < len(s); {
+		if loc := sgrSeq.FindStringIndex(s[i:]); loc != nil && loc[0] == 0 {
+			cur.WriteString(s[i : i+loc[1]])
+			i += loc[1]
+			continue
+		}
+		r, n := utf8.DecodeRuneInString(s[i:])
+		cur.WriteString(s[i : i+n])
+		i += n
+		if r == ' ' || strings.ContainsRune(breakpoints, r) {
+			pieces = append(pieces, cur.String())
+			cur.Reset()
+		}
+	}
+	if cur.Len() > 0 {
+		pieces = append(pieces, cur.String())
+	}
+	var rows []string
+	var row strings.Builder
+	used := 0
+	next := func() {
+		rows = append(rows, strings.TrimRight(row.String(), " "))
+		row.Reset()
+		used = 0
+	}
+	for _, p := range pieces {
+		pw := ansi.StringWidth(p)
+		fits := pw - (len(p) - len(strings.TrimRight(p, " ")))
+		switch {
+		case used+fits <= w:
+		case used > 0 && fits <= w:
+			next()
+		case used > 0:
+			next()
+			fallthrough
+		default:
+			// Longer than a row: cut where it must be.
+			parts := strings.Split(ansi.Hardwrap(p, w, true), "\n")
+			// Not so that only its last mark goes on: one sooner.
+			if last := strings.TrimSpace(ansi.Strip(parts[len(parts)-1])); len(parts) > 1 && len(last) == 1 && w > 1 {
+				parts = strings.Split(ansi.Hardwrap(p, w-1, true), "\n")
+			}
+			for _, part := range parts[:len(parts)-1] {
+				row.WriteString(part)
+				next()
+			}
+			p = parts[len(parts)-1]
+			pw = ansi.StringWidth(p)
+		}
+		// A row does not start with the space a break was made at.
+		if used == 0 && len(rows) > 0 && strings.TrimSpace(ansi.Strip(p)) == "" {
+			row.WriteString(strings.Join(sgrSeq.FindAllString(p, -1), ""))
+			continue
+		}
+		row.WriteString(p)
+		used += pw
+	}
+	rows = append(rows, strings.TrimRight(row.String(), " "))
+	return strings.Join(rows, "\n")
 }
 
 // carryStyle starts each row in the style the one before ended in, and

@@ -526,3 +526,39 @@ func TestWrapsAtSpaces(t *testing.T) {
 		t.Fatalf("the number is broken:\n%s", screen(m))
 	}
 }
+
+// A stack trace's line wraps after the dots in its names, each dot with
+// the text before it, never on a row of its own: as one did in a log pane
+// 76 wide.
+func TestNoRowOfADot(t *testing.T) {
+	m, _ := newTest(t, 104, 14)
+	m.Update(linesMsg{
+		"[12:00:00] [Server thread/ERROR]: Command failed",
+		"java.lang.IllegalStateException: no player",
+		"\tat me.jfenn.bingo.common.commands.CommandBuilder.getPlayerOrThrow(CommandBuilder.kt:154) ~[bingo-2.9.6+mc1.20.1.jar:?]",
+	})
+	want(t, m, `
+ survival  ● running  ·  Fabric 1.21.4  ·  2/20 players                                       up 3h 12m
+╭─ Log ────────────────────────────────────────────────────────────────────────╮╭─ Players ───── 2/20 ─╮
+│ 12:00:00 ERROR Command failed                                                ││ ● Steve              │
+│                java.lang.IllegalStateException: no player                    ││ ● Alex               │
+│                    at me.jfenn.bingo.common.commands.CommandBuilder.         ││                      │
+│                getPlayerOrThrow(CommandBuilder.kt:154) ~[bingo-2.9.6+mc1.20. ││                      │
+│                1.jar:?]                                                      ││                      │
+│                                                                              ││                      │
+│                                                                              ││                      │
+╰──────────────────────────────────────────────────────────────────────────────╯╰──────────────────────╯
+╭─ Console ────────────────────────────────────────────────────────────────────────────────────────────╮
+│ ›                                                                                                    │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ Tab complete   ↑↓ history   ^R search history   ^F find in log   PgUp scroll   ^D leave`)
+	// At every width, no row is a lone dot or starts with one.
+	line := "    at me.jfenn.bingo.common.commands.CommandBuilder.getPlayerOrThrow(CommandBuilder.kt:154) ~[bingo-2.9.6+mc1.20.1.jar:?]"
+	for w := 10; w <= 120; w++ {
+		for _, r := range codeWrap(line, w) {
+			if r := strings.TrimSpace(console.Plain(r)); r == "." || strings.HasPrefix(r, ".") || (r == "" && w < len(line)) {
+				t.Fatalf("at %d wide, a row is %q: %q", w, r, codeWrap(line, w))
+			}
+		}
+	}
+}
