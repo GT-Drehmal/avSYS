@@ -14,6 +14,14 @@ export interface SetupStep {
   text: string;
   action: string;
   to: string;
+  done: boolean;
+}
+
+export interface SetupState {
+  /** Every step that applies to them, done or not, in a fixed order; empty until all have answered. */
+  steps: SetupStep[];
+  /** All of them were done, before this visit: the list is gone for good. */
+  finished: boolean;
 }
 
 const listeners = new Set<() => void>();
@@ -48,6 +56,11 @@ const useStored = (key: string) => useSyncExternalStore(subscribe, () => read(ke
 const hiddenKey = (user: string, org: string) => `avsys.setup.hidden.${user}.${org}`;
 const doneKey = (user: string, org: string) => `avsys.setup.done.${user}.${org}`;
 const terminalKey = (user: string) => `avsys.setup.terminal.${user}`;
+const foldedKey = (user: string, org: string) => `avsys.setup.folded.${user}.${org}`;
+
+/** Whether someone has folded an organization's setup steps to their heading. */
+export const useSetupFolded = (user: string | undefined, org: string) => useStored(foldedKey(user ?? "", org)) === "1";
+export const setSetupFolded = (user: string, org: string, folded: boolean) => write(foldedKey(user, org), folded ? "1" : null);
 
 /** Whether someone has hidden an organization's setup steps. */
 export const useSetupHidden = (user: string | undefined, org: string) => useStored(hiddenKey(user ?? "", org)) === "1";
@@ -59,17 +72,19 @@ export const sawTerminal = (user: string) => read(terminalKey(user)) !== "1" && 
 const liveInvite = (i: Invite) => (!i.expiresAt || Date.parse(i.expiresAt) > Date.now()) && (i.maxUses === 0 || i.uses < i.maxUses);
 
 /**
- * The steps left for whoever is signed in, in org, where they have role.
- * Empty once there are none, and from then on: a step undone later does not
- * bring the list back. Off, it asks for nothing.
+ * The setup steps for whoever is signed in, in org, where they have role.
+ * Once all are done, that is noted as of visit: it says All set for the
+ * rest of that visit, and the list is gone for good after it. A step undone
+ * before then shows undone again. Off, it asks for nothing.
  */
-export function useSetupSteps(org: string, role: Role | undefined, on = true): SetupStep[] {
+export function useSetupSteps(org: string, role: Role | undefined, on = true, visit = ""): SetupState {
   const me = useMe().data;
   const meta = useMeta().data;
   const user = me?.user.id ?? "";
-  const done = useStored(doneKey(user, org)) === "1";
+  const doneAt = useStored(doneKey(user, org));
+  const finished = doneAt !== null && doneAt !== visit;
   const terminal = useStored(terminalKey(user)) === "1";
-  const active = on && !!me && !!org && !done;
+  const active = on && !!me && !!org && !finished;
   const admin = active && atLeast(role, "admin");
   const servers = useServers(org, admin);
   const policy = useBackupPolicy(org, admin && !!meta?.snapshots);
@@ -84,18 +99,24 @@ export function useSetupSteps(org: string, role: Role | undefined, on = true): S
   const sshKeys = useQuery({ queryKey: ["ssh-keys"], queryFn: () => api.get<SSHKey[]>("/me/ssh-keys"), enabled: wantsSSH });
 
   const o = `/o/${org}`;
-  const steps: (SetupStep | false)[] = !active || !me || !meta ? [] : [
-    admin && servers.data?.length === 0 && { key: "server", text: "Make your first server", action: "Create", to: `${o}/new` },
-    admin &&
-      members.data?.length === 1 &&
-      invites.data?.some(liveInvite) === false && { key: "invite", text: "Invite people to this organization", action: "Invite", to: `${o}/members?invite` },
-    admin && policy.data?.enabled === false && { key: "snapshots", text: "Turn on daily snapshots", action: "Set up", to: `${o}/backups#schedule` },
-    !me.minecraft && { key: "minecraft", text: "Link your Minecraft account", action: "Link", to: "/account#minecraft" },
-    // Where everyone like them has to use it, they set it up before anything else.
-    !me.twoFactor && !me.twoFactorRequired && { key: "two-factor", text: "Turn on two-factor", action: "Turn on", to: "/account#two-factor" },
-    wantsSSH && sshKeys.data?.length === 0 && { key: "ssh-key", text: "Add an SSH key", action: "Add key", to: "/account#ssh-keys" },
-  ];
-  const left = steps.filter((s): s is SetupStep => !!s);
+  // Each that applies, with whether it is done; undefined where it could not be told.
+  const all: [boolean, boolean | undefined, Omit<SetupStep, "done">][] =
+    !active || !me || !meta
+      ? []
+      : [
+          [admin, servers.data && servers.data.length > 0, { key: "server", text: "Make your first server", action: "Create", to: `${o}/new` }],
+          [
+            admin,
+            members.data && invites.data && (members.data.length > 1 || invites.data.some(liveInvite)),
+            { key: "invite", text: "Invite people to this organization", action: "Invite", to: `${o}/members?invite` },
+          ],
+          [admin && meta.snapshots, policy.data?.enabled, { key: "snapshots", text: "Turn on daily snapshots", action: "Set up", to: `${o}/backups#schedule` }],
+          [true, !!me.minecraft, { key: "minecraft", text: "Link your Minecraft account", action: "Link", to: "/account#minecraft" }],
+          // For those who run things. Where their role has to use it, they set it up before anything else.
+          [admin && !me.twoFactorRequired, me.twoFactor, { key: "two-factor", text: "Turn on two-factor", action: "Turn on", to: "/account#two-factor" }],
+          [wantsSSH, sshKeys.data && sshKeys.data.length > 0, { key: "ssh-key", text: "Add an SSH key", action: "Add key", to: "/account#ssh-keys" }],
+        ];
+  const steps = all.flatMap(([applies, done, step]) => (applies && done !== undefined ? [{ ...step, done }] : []));
   const asked = (
     [
       [admin, servers],
@@ -108,9 +129,9 @@ export function useSetupSteps(org: string, role: Role | undefined, on = true): S
   // Shown once everything asked for has answered, so that steps do not
   // come in one by one; all done only when it has answered without fault.
   const answered = asked.every((q) => !q.isPending);
-  const allDone = active && !!meta && left.length === 0 && asked.every((q) => q.isSuccess);
+  const allDone = active && !!visit && doneAt === null && steps.length > 0 && steps.every((s) => s.done) && asked.every((q) => q.isSuccess);
   useEffect(() => {
-    if (allDone) write(doneKey(user, org), "1");
-  }, [allDone, user, org]);
-  return answered ? left : [];
+    if (allDone) write(doneKey(user, org), visit);
+  }, [allDone, user, org, visit]);
+  return { steps: answered ? steps : [], finished };
 }

@@ -233,16 +233,16 @@ function useScrollToHash() {
   }, [pathname, hash]);
 }
 
-/** Help: the guide, and the setup steps again once they have been hidden, while some are left. */
+/** Help: the guide, and the setup steps again once they have been hidden, until they are gone for good. */
 function Help({ org }: { org?: Org }) {
   const me = useMe().data!;
   const navigate = useNavigate();
   const slug = org?.slug ?? "";
   const hidden = useSetupHidden(me.user.id, slug);
-  const steps = useSetupSteps(slug, org?.role, hidden);
+  const { steps, finished } = useSetupSteps(slug, org?.role, hidden);
   const className =
     "order-last flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] font-medium text-muted transition-colors hover:bg-raised/60 hover:text-fg md:order-first [&>svg]:size-4";
-  if (!hidden || steps.length === 0) {
+  if (!hidden || finished || steps.length === 0) {
     return (
       // The documentation, in a tab of its own: what is open here stays.
       <a href={docsURL} target="_blank" rel="noreferrer" className={className}>

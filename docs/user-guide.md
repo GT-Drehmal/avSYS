@@ -120,23 +120,27 @@ status or players instead.
 
 ### Setup steps
 
-At the top of the **Servers** page, **Finish setting up** lists what you
-have yet to do, with a button that goes straight to where you do it. A
-step goes away once it is done, and the list goes for good once all are.
+At the top of the **Servers** page, **Finish setting up** is a short
+checklist of the steps that apply to you, with how many are done. A step
+is ticked and struck through once it is done; one still open has a button
+that goes straight to where you do it. Click the heading to fold the list
+to that one line.
 
 - **Link your Minecraft account**, on your account page.
-- **Turn on two-factor**, unless everyone in your role already has to.
 - **Add an SSH key**, once you have opened a server's terminal.
 
 Admins and owners also see:
 
-- **Make your first server**, while the organization has none.
-- **Invite people to this organization**, while you are its only member and
-  no invite link is open.
-- **Turn on daily snapshots**, when they are off.
+- **Make your first server**.
+- **Invite people to this organization**: done once someone else has
+  joined or an invite link is open.
+- **Turn on daily snapshots**.
+- **Turn on two-factor**, unless their role already has to.
 
-**Hide** puts the list away for you in that organization, in this browser.
-**Help** › **Setup steps** brings it back.
+When every step is done, the heading says **All set** once, and the list is
+gone for good after that. **Hide** puts it away for you in that
+organization, in this browser; **Help** › **Setup steps** brings it back.
+Folding is remembered the same way.
 
 ![Finish setting up, in an organization just made](images/setup-steps.png)
 

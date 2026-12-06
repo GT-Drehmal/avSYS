@@ -94,7 +94,7 @@ test("setup steps", async ({ page, org }) => {
   // An organization just made, as its owner finds it.
   await page.goto(`/o/${await org([])}`);
   const card = page.getByRole("region", { name: "Finish setting up" });
-  await expect(card.locator("[data-step]")).toHaveCount(4);
+  await expect(card.locator("[data-step]")).toHaveCount(5);
   await page.waitForLoadState("networkidle").catch(() => {});
   await card.screenshot({ path: "../docs/images/setup-steps.png", animations: "disabled" });
 });

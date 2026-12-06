@@ -39,7 +39,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   icon?: ReactNode;
 }
 
-export const buttonClass = (variant: ButtonVariant, size: "sm" | "md", labelled: boolean, className?: string) =>
+const buttonClass = (variant: ButtonVariant, size: "sm" | "md", labelled: boolean, className?: string) =>
   cx(
     "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors select-none disabled:opacity-50",
     size === "sm" ? "h-7 text-xs" : "h-8 text-[13px]",
