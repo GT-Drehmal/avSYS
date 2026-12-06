@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useData } from "vitepress";
 
 // A ```mermaid block, drawn in the browser in the site's colours, and drawn
@@ -10,6 +10,7 @@ const { isDark } = useData();
 const svg = ref("");
 const width = ref(0);
 const full = ref(false);
+const el = ref<HTMLElement>();
 let count = 0;
 
 async function draw() {
@@ -63,7 +64,13 @@ async function draw() {
   const id = `mermaid-${Math.random().toString(36).slice(2)}-${count++}`;
   const drawn = (await mermaid.render(id, decodeURIComponent(props.code))).svg;
   width.value = Number(drawn.match(/viewBox="[\d.-]+ [\d.-]+ ([\d.]+)/)?.[1] ?? 0);
+  // A diagram drawn above what is being read would push it down: a jump to
+  // a section further on would end short of it. Keep the reader in place.
+  const before = el.value?.getBoundingClientRect();
   svg.value = drawn;
+  await nextTick();
+  const after = el.value?.getBoundingClientRect();
+  if (before && after && before.top < 0) window.scrollBy(0, after.height - before.height);
 }
 
 const close = (e: KeyboardEvent) => e.key === "Escape" && (full.value = false);
@@ -76,7 +83,7 @@ watch(isDark, draw);
 </script>
 
 <template>
-  <button class="mermaid" type="button" title="Show full size" @click="full = true" v-html="svg" />
+  <button ref="el" class="mermaid" type="button" title="Show full size" @click="full = true" v-html="svg" />
   <ClientOnly>
     <Teleport to="body">
       <div v-if="full" class="mermaid-full" role="dialog" aria-label="Diagram" :style="{ '--width': `${width}px` }" @click="full = false" v-html="svg" />
