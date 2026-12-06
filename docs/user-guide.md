@@ -631,6 +631,11 @@ commands below. Commands run over SSH, like `rsync` or `scp`, get nothing
 extra. To hide it, make an empty file called `.hushlogin` in your home
 (`touch ~/.hushlogin`).
 
+The **Full screen** button at the terminal's top right gives it the whole
+window (in Chrome, Edge and Brave the whole screen), still the same
+session; the button there, or leaving the page, brings it back. Esc and
+every other key stay the terminal's.
+
 On the server, the `mc` command talks to the game:
 
 ```console
