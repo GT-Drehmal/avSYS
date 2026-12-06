@@ -470,6 +470,7 @@ func (s *Server) Handler() http.Handler {
 	api("GET /panel", s.authed(s.getPanel))
 	api("PATCH /panel", s.authed(s.setPanel))
 	api("POST /panel/update", s.authed(s.updatePanel))
+	api("GET /storage-classes", s.authed(s.listStorageClasses))
 	api("PATCH /me", s.authed(s.updateMe))
 	api("PATCH /me/look", s.authed(s.setLook))
 	api("POST /me/password", s.authed(s.setPassword))

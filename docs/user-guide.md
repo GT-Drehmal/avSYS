@@ -891,6 +891,14 @@ Instance settings**, under **Nodes**.
   [Recently deleted](#recently-deleted) before it is removed for good, from
   1 to 90 days (7 unless you change it), or **Not kept**, which removes it
   at once. Only you can remove them sooner.
+- **Storage**: the storage class new servers keep their files on, from
+  the cluster's: **Cluster default** (the cluster's own default class,
+  named under it) unless you pick another, such as a pool of several
+  disks (see [Servers on several disks](install.md#servers-on-several-disks)).
+  Servers made new, copied, imported or made from a snapshot are put on
+  it, unless they name a class of their own or come from a server that
+  did; servers made before keep theirs. A server's **Settings** tab
+  shows its class under **Storage**.
 - **CurseForge**: the API key that lets people add content and modpacks
   from CurseForge. It is never shown again once saved; **Replace** or
   **Remove** it.
