@@ -542,6 +542,10 @@ func (s *Server) Handler() http.Handler {
 	api("DELETE /orgs/{org}/bin/{id}", s.authed(s.emptyBinSnapshot))
 	api("DELETE /orgs/{org}/bin", s.authed(s.emptyBinAll))
 
+	api("GET /orgs/{org}/groups", s.authed(s.listGroups))
+	api("POST /orgs/{org}/groups", s.authed(s.createGroup))
+	api("PATCH /orgs/{org}/groups/{group}", s.authed(s.updateGroup))
+	api("DELETE /orgs/{org}/groups/{group}", s.authed(s.deleteGroup))
 	api("GET /orgs/{org}/domains", s.authed(s.getDomains))
 	api("PUT /orgs/{org}/domains", s.authed(s.putDomains))
 	api("GET /orgs/{org}/servers", s.authed(s.listServers))

@@ -9,6 +9,7 @@ import { software, triggerLabel } from "./Snapshots";
 import { List, ServerRow, SnapshotPicker } from "./StartPicker";
 import { Button, cx, Field, Input, Modal, Notice, SearchBox, Select } from "./ui";
 import { NotesField } from "./Notes";
+import { GroupField } from "./Groups";
 
 /**
  * Saves a server or a snapshot as a template: a new one, or the newest
@@ -53,6 +54,8 @@ export function SaveTemplate({
   const [name, setName] = useState("");
   // Until changed here, the notes of what it is saved from.
   const [description, setDescription] = useState<string | null>(null);
+  // Until changed here, the group of what it is saved from.
+  const [group, setGroup] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const updating = templates.find((t) => t.id === target);
@@ -63,6 +66,7 @@ export function SaveTemplate({
     retry: false,
   });
   const notes = description ?? (fromServer ? (fromServer.notes ?? "") : fromSnapshot ? (detail.data?.notes ?? "") : "");
+  const grouped = group ?? (fromServer ? fromServer.group : fromSnapshot ? (detail.data?.group ?? "") : "");
   // A snapshot is called after its server, as it is now if it is still there.
   const snapshotName = (s: Snapshot) => {
     const live = servers.find((x) => x.name === s.server);
@@ -77,6 +81,7 @@ export function SaveTemplate({
       setError(null);
       setName("");
       setDescription(null);
+      setGroup(null);
       setTarget(into?.id ?? "new");
       setPicked(server?.name ?? "");
       setPickedSnapshot(null);
@@ -92,7 +97,7 @@ export function SaveTemplate({
     const source = fromServer ? { server: fromServer.name } : { snapshot: fromSnapshot!.id };
     try {
       if (updating) await api.post(`/orgs/${org}/templates/${updating.id}/versions`, source);
-      else await api.post(`/orgs/${org}/templates`, { name: name.trim() || suggested, description: notes.trim(), ...source });
+      else await api.post(`/orgs/${org}/templates`, { name: name.trim() || suggested, description: notes.trim(), group: grouped, ...source });
       void qc.invalidateQueries({ queryKey: keys.templates(org) });
       setBusy(false);
       close(false);
@@ -176,6 +181,7 @@ export function SaveTemplate({
           <>
             <Field label="Name">{(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} placeholder={suggested} maxLength={60} />}</Field>
             <NotesField value={notes} onChange={setDescription} rows={3} />
+            <GroupField org={org} value={grouped} onChange={setGroup} canManage />
             <p className="text-[13px] text-muted">The server's files, world and settings are saved. New servers can be made from the template.</p>
           </>
         )}

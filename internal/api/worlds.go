@@ -145,6 +145,8 @@ type worldView struct {
 	// ReadingDatapacks says they are being read now.
 	Datapacks        *int `json:"datapacks,omitempty"`
 	ReadingDatapacks bool `json:"readingDatapacks,omitempty"`
+	// Group is the ID of the organization's group it is in, "" for none.
+	Group string `json:"group"`
 }
 
 // librarySnapshots are the snapshots of the library's worlds, by world.
@@ -168,7 +170,7 @@ func worldOf(w *store.World, snaps map[string]backup.Snapshot, busy bool) worldV
 		ID: w.ID, Name: w.Name, Description: w.Description, CreatedBy: w.CreatedBy, CreatedAt: w.CreatedAt, UpdatedAt: w.UpdatedAt,
 		Root: w.Root, Version: w.Version, File: w.File, Size: w.Size, Unpacked: w.Unpacked, Source: w.Source,
 		Saving: busy && w.Failed == "", Ready: kept && !busy && w.Failed == "", Error: w.Failed,
-		ResourcePack: worldPackOf(w),
+		ResourcePack: worldPackOf(w), Group: w.Group,
 	}
 	if list, read := datapacksOf(w); read {
 		n := len(list)
@@ -318,12 +320,18 @@ func (s *Server) uploadWorld(w http.ResponseWriter, r *http.Request, u *store.Us
 	if err != nil {
 		return err
 	}
+	group, err := s.checkGroup(r.Context(), a, q.Get("group"))
+	if err != nil {
+		return err
+	}
 	world := &store.World{OrgID: a.Org.ID, Name: name, Description: description, CreatedBy: u.Username, Root: keptWorld, Version: q.Get("version"), File: q.Get("file"), Source: "upload"}
 	if err := s.Store.CreateWorld(r.Context(), world); errors.Is(err, store.ErrWorldNameTaken) {
 		return worldNameTaken(name)
 	} else if err != nil {
 		return err
 	}
+	s.keepGroup(r.Context(), a, store.GroupWorld, world.ID, &group, "")
+	world.Group = group
 	release, err := claimWorld(a, world.ID)
 	if err != nil {
 		return err
@@ -422,13 +430,25 @@ func (s *Server) saveWorld(w http.ResponseWriter, r *http.Request, u *store.User
 	if !s.Backups.Available() {
 		return errNoBackups
 	}
-	var in struct{ Name, Description, Server, Snapshot string }
+	var in struct {
+		Name, Description, Server, Snapshot string
+		// Group is the group it is in, "" for none. Left out, it is in the
+		// group of the server it is saved from.
+		Group *string
+	}
 	if err := decode(r, &in); err != nil {
 		return err
 	}
 	name, description, err := worldWords(in.Name, in.Description)
 	if err != nil {
 		return err
+	}
+	if in.Group != nil {
+		group, err := s.checkGroup(r.Context(), a, *in.Group)
+		if err != nil {
+			return err
+		}
+		in.Group = &group
 	}
 	if (in.Server == "") == (in.Snapshot == "") {
 		return errBadRequest("A world is saved from a server or from a snapshot.")
@@ -498,6 +518,13 @@ func (s *Server) saveWorld(w http.ResponseWriter, r *http.Request, u *store.User
 	} else if err != nil {
 		return err
 	}
+	// In its server's group unless another is given.
+	server := in.Server
+	if snap != nil {
+		server = snap.Server
+	}
+	s.keepGroup(r.Context(), a, store.GroupWorld, world.ID, in.Group, s.serverGroupByName(r.Context(), a, server))
+	world.Group, _ = s.Store.GroupOf(r.Context(), a.Org.ID, store.GroupWorld, world.ID)
 	release, err := claimWorld(a, world.ID)
 	if err != nil {
 		s.forgetWorld(context.WithoutCancel(r.Context()), a, world.ID, nil)
@@ -605,9 +632,18 @@ func (s *Server) updateWorld(w http.ResponseWriter, r *http.Request, u *store.Us
 	var in struct {
 		Name, Description *string
 		ResourcePack      json.RawMessage `json:"resourcePack"`
+		// Group is the group it is in, "" for none.
+		Group *string
 	}
 	if err := decode(r, &in); err != nil {
 		return err
+	}
+	if in.Group != nil {
+		group, err := s.checkGroup(r.Context(), a, *in.Group)
+		if err != nil {
+			return err
+		}
+		in.Group = &group
 	}
 	// Its pack is not changed while another is uploaded to it.
 	if in.ResourcePack != nil {
@@ -657,6 +693,12 @@ func (s *Server) updateWorld(w http.ResponseWriter, r *http.Request, u *store.Us
 		if packJSON(was) != world.Pack {
 			s.audit(ctx, u, a.Org, "world.resource-pack", world.Name, packAudit(pack))
 		}
+	}
+	if in.Group != nil && *in.Group != world.Group {
+		if err := s.setGroupOf(r.Context(), u, a, store.GroupWorld, world.ID, world.Name, *in.Group); err != nil {
+			return err
+		}
+		world.Group = *in.Group
 	}
 	s.audit(r.Context(), u, a.Org, "world.update", world.Name, "")
 	writeJSON(w, http.StatusOK, worldOfSnap(world, snap, busy))

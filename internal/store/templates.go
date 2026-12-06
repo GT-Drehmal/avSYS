@@ -39,17 +39,25 @@ type Template struct {
 	// World is, for one given a world of its own, what is known of it, as
 	// JSON; "" for none. The world itself is a snapshot of its own.
 	World string
+	// Group is the ID of the group it is in, "" for none: read with it,
+	// and put with SetGroupOf.
+	Group string
 }
 
 const templateColumns = `id, org_id, name, description, created_by, created_at, updated_at, current, settings, changes, world`
 
+// templateSelect is what is read of a template: its columns and its group.
+const templateSelect = templateColumns + `, (SELECT g.group_id FROM grouped g WHERE g.org_id = templates.org_id AND g.kind = 'template' AND g.item = templates.id)`
+
 func scanTemplate(row interface{ Scan(...any) error }) (*Template, error) {
 	var t Template
 	var created, updated int64
-	if err := row.Scan(&t.ID, &t.OrgID, &t.Name, &t.Description, &t.CreatedBy, &created, &updated, &t.Current, &t.Settings, &t.Changes, &t.World); err != nil {
+	var group sql.NullString
+	if err := row.Scan(&t.ID, &t.OrgID, &t.Name, &t.Description, &t.CreatedBy, &created, &updated, &t.Current, &t.Settings, &t.Changes, &t.World, &group); err != nil {
 		return nil, err
 	}
 	t.CreatedAt, t.UpdatedAt = time.Unix(created, 0), time.Unix(updated, 0)
+	t.Group = group.String
 	return &t, nil
 }
 
@@ -65,7 +73,7 @@ func (s *Store) CreateTemplate(ctx context.Context, t *Template) error {
 
 // Templates lists an organization's templates by name.
 func (s *Store) Templates(ctx context.Context, orgID string) ([]Template, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+templateColumns+` FROM templates WHERE org_id = ? ORDER BY name`, orgID)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+templateSelect+` FROM templates WHERE org_id = ? ORDER BY name`, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +91,7 @@ func (s *Store) Templates(ctx context.Context, orgID string) ([]Template, error)
 
 // Template returns one of an organization's templates, or ErrNotFound.
 func (s *Store) Template(ctx context.Context, orgID, id string) (*Template, error) {
-	t, err := scanTemplate(s.db.QueryRowContext(ctx, `SELECT `+templateColumns+` FROM templates WHERE org_id = ? AND id = ?`, orgID, id))
+	t, err := scanTemplate(s.db.QueryRowContext(ctx, `SELECT `+templateSelect+` FROM templates WHERE org_id = ? AND id = ?`, orgID, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -143,7 +151,7 @@ func (s *Store) DeleteTemplate(ctx context.Context, orgID, id string) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
-	return nil
+	return s.SetGroupOf(ctx, orgID, GroupTemplate, id, "")
 }
 
 func nameTaken(err error) error {
