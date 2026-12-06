@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -45,16 +46,16 @@ func newTest(t *testing.T, width, height int) (*model, *fakeGame) {
 	return m, g
 }
 
-func withTree(t *testing.T, m *model) {
-	t.Helper()
+// testTree is the game's commands with a mod's, as the panel puts them:
+// the mod's first. Read once.
+var testTree = sync.OnceValues(func() (*console.Node, error) {
 	tree, err := console.LoadTree("../../web/tests/upstream/commands/1.21.4.json.gz")
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
-	// With a mod's commands too, as the panel puts them first.
 	bingo, err := console.LoadTree("../../web/tests/upstream/commands/help/bingo.tree.json")
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
 	modded := *tree
 	modded.Children = nil
@@ -69,8 +70,17 @@ func withTree(t *testing.T, m *model) {
 			modded.Children = append(modded.Children, c)
 		}
 	}
+	return &modded, nil
+})
+
+func withTree(t *testing.T, m *model) {
+	t.Helper()
+	tree, err := testTree()
+	if err != nil {
+		t.Fatal(err)
+	}
 	st := m.st
-	st.tree, st.treeAt = &modded, time.Now()
+	st.tree, st.treeAt = tree, time.Now()
 	st.players = console.Players{Online: []string{"Steve", "Alex"}}
 	m.Update(stateMsg(st))
 }
@@ -740,5 +750,44 @@ func TestCtrlL(t *testing.T) {
 	cmd := press(m, 'l', tea.ModCtrl)
 	if cmd == nil || cmd() != tea.ClearScreen() || m.scroll != 0 || len(m.entries) != 30 {
 		t.Fatalf("Ctrl-L: scroll %d, %d entries", m.scroll, len(m.entries))
+	}
+}
+
+// Any size the terminal says it is, down to nothing, draws, and the keys
+// work: the console never falls over while a window is made small.
+func TestEverySize(t *testing.T) {
+	for w := 0; w <= 20; w++ {
+		for h := 0; h <= 20; h++ {
+			func() {
+				defer func() {
+					if r := recover(); r != nil {
+						t.Fatalf("%dx%d: %v", w, h, r)
+					}
+				}()
+				m, _ := newTest(t, 80, 24)
+				withTree(t, m)
+				m.Update(someLog)
+				m.Update(tea.WindowSizeMsg{Width: w, Height: h})
+				for _, step := range []func(){
+					func() {},
+					func() { typeIn(m, "ti") },
+					func() { press(m, tea.KeyDown, 0) },
+					func() { press(m, tea.KeyTab, 0) },
+					func() { press(m, tea.KeyPgUp, 0) },
+					func() { m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp}) },
+					func() { m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, Y: 1}) },
+					func() { m.Update(linesMsg{"[12:30:00] [Server thread/INFO]: more"}) },
+					func() { press(m, 'f', tea.ModCtrl); typeIn(m, "save") },
+					func() { press(m, tea.KeyEscape, 0); press(m, 'r', tea.ModCtrl); typeIn(m, "t") },
+					func() { press(m, tea.KeyEscape, 0) },
+				} {
+					step()
+					v := m.View()
+					if rows := strings.Count(v.Content, "\n") + 1; rows > max(h, 1) {
+						t.Fatalf("%dx%d: %d rows drawn", w, h, rows)
+					}
+				}
+			}()
+		}
 	}
 }
