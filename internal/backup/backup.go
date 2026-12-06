@@ -940,6 +940,50 @@ func (m *Manager) Entries(ctx context.Context, org, id string, dirs ...string) (
 	return entries, nil
 }
 
+// Sizes adds up how large each of these folders of a snapshot is, full paths
+// in it such as /data/world, with all they hold: by folder, none for one it
+// does not have. Only the snapshot's list of its files is read.
+func (m *Manager) Sizes(ctx context.Context, org, id string, dirs ...string) (map[string]int64, error) {
+	sizes := map[string]int64{}
+	if len(dirs) == 0 {
+		return sizes, nil
+	}
+	for _, dir := range dirs {
+		if !path.IsAbs(dir) || path.Clean(dir) != dir || dir == "/" {
+			return nil, fmt.Errorf("%q is not a folder of a snapshot", dir)
+		}
+	}
+	lock := m.lock(org)
+	lock.RLock()
+	defer lock.RUnlock()
+	snap, err := m.get(ctx, org, id)
+	if err != nil {
+		return nil, err
+	}
+	out, err := m.restic(ctx, org, append([]string{"ls", "--json", "--no-lock", "--recursive", snap.ID}, dirs...)...)
+	if err != nil {
+		return nil, err
+	}
+	for _, line := range bytes.Split(out, []byte("\n")) {
+		var node struct {
+			Type   string `json:"type"`
+			Path   string `json:"path"`
+			Size   int64  `json:"size"`
+			Struct string `json:"struct_type"`
+		}
+		if json.Unmarshal(line, &node) != nil || node.Struct != "node" || node.Type != "file" {
+			continue
+		}
+		for _, dir := range dirs {
+			if strings.HasPrefix(node.Path, dir+"/") {
+				sizes[dir] += node.Size
+				break
+			}
+		}
+	}
+	return sizes, nil
+}
+
 // Extract puts files of a snapshot, full paths in it, under target, where
 // they are in it: /data/world/x as target/data/world/x. One it does not
 // have is left out. Only those files are read out of it.

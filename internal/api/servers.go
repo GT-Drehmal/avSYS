@@ -933,6 +933,12 @@ func (s *Server) mergeSpec(ctx context.Context, a *access, mc *avsysv1.Minecraft
 	}
 	// Where its world came from changes only with its world.
 	spec.WorldOrigin = mc.Spec.WorldOrigin.DeepCopy()
+	// And stays with its world as another becomes the main one.
+	if o := spec.WorldOrigin; o != nil && o.Level == "" {
+		if was := levelOf(&mc.Spec); was != "" && was != levelOf(&spec) {
+			o.Level = was
+		}
+	}
 	var named map[string]json.RawMessage
 	_ = json.Unmarshal(patch, &named)
 	// Whether the panel lists what its content needs changes only when a

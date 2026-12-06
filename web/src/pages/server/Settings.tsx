@@ -506,7 +506,7 @@ export function Settings() {
         </Field>
       </Section>
 
-      <Section title="World" description="Download, replace or delete the world.">
+      <Section title="World" description="Download, replace or delete the worlds." region>
         <ReplaceWorld server={server} />
       </Section>
 

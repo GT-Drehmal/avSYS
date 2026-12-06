@@ -515,6 +515,8 @@ export interface WorldOrigin {
   template?: WorldRef;
   /** When it was put in. */
   time?: string | null;
+  /** The world's folder, once another became the main one; none for the main one. */
+  level?: string;
 }
 
 /** What a server's world says of itself, read from its files. */
@@ -529,6 +531,20 @@ export interface WorldFacts {
   lastPlayed?: string;
   /** Bytes, where they could be counted. */
   size?: number;
+}
+
+/** One of the worlds in a server's folder. */
+export interface ServerWorld extends WorldFacts {
+  /** The one the server opens as it starts. */
+  main: boolean;
+  /** Its Nether and End, kept beside it. */
+  with?: string[];
+  /** As Multiverse names it, with its colours. */
+  alias?: string;
+  /** As Multiverse has it: normal, nether or the_end. */
+  environment?: string;
+  /** Whether Multiverse loads it as the server starts. */
+  loads?: boolean;
 }
 
 /** A port a mod or plugin listens on in the server. */

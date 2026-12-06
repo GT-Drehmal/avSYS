@@ -337,3 +337,23 @@ test("sign-in", async ({ page, context }) => {
   await expect(page.getByText("Continue with GitHub")).toBeVisible();
   await shot(page, "sign-in");
 });
+
+test("a server's worlds", async ({ page, api }) => {
+  // An event server with Multiverse maps (cmd/avsys-uitest/loose.go), stopped.
+  await api("owner").post("/orgs", { name: "Events", slug: "events" });
+  await api("owner").post("/orgs/events/servers", {
+    name: "maps",
+    spec: { eula: true, displayName: "Event maps", loader: "paper", version: "1.21.4", state: "Stopped", resources: { memory: "4Gi" }, storage: { size: "10Gi" } },
+  });
+  const stopped = (s: { status: object }) => ({ ...s, status: { ...s.status, phase: "Stopped" } });
+  await page.route("**/api/v1/orgs/events/servers", async (route) => route.fulfill({ json: (await (await route.fetch()).json()).map(stopped) }));
+  await page.route("**/api/v1/orgs/events/servers/maps", async (route) =>
+    route.request().method() === "GET" ? route.fulfill({ json: stopped(await (await route.fetch()).json()) }) : route.fallback(),
+  );
+  await page.goto("/o/events/s/maps/settings");
+  const world = page.getByRole("region", { name: "World" });
+  await expect(world.getByRole("listitem", { name: "Lava Rising" })).toBeVisible();
+  await world.scrollIntoViewIfNeeded();
+  await page.waitForLoadState("networkidle").catch(() => {});
+  await world.screenshot({ path: "../docs/images/server-worlds.png", animations: "disabled", caret: "hide" });
+});

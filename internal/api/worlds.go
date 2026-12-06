@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -422,7 +423,9 @@ func (s *Server) saveWorld(w http.ResponseWriter, r *http.Request, u *store.User
 	if !s.Backups.Available() {
 		return errNoBackups
 	}
-	var in struct{ Name, Description, Server, Snapshot string }
+	// Level is the folder of the world to save, for a server with several:
+	// the main one where none is named.
+	var in struct{ Name, Description, Server, Snapshot, Level string }
 	if err := decode(r, &in); err != nil {
 		return err
 	}
@@ -485,6 +488,17 @@ func (s *Server) saveWorld(w http.ResponseWriter, r *http.Request, u *store.User
 			}
 			return snap, err
 		}
+	}
+	if in.Level = strings.TrimSpace(in.Level); in.Level != "" {
+		if !worldFolderName(in.Level) {
+			return errBadRequest("%q is not a folder a world can be in.", in.Level)
+		}
+		if in.Level != level {
+			// Another world than the main one may last have been opened in
+			// another version than the server's: its own level.dat says.
+			version = s.levelVersion(r.Context(), a, in.Snapshot, in.Server, in.Level)
+		}
+		level = in.Level
 	}
 	if level == "" {
 		return errBadRequest("Which folder the world is in could not be told from the server's settings, so the world cannot be saved here.")
@@ -795,4 +809,33 @@ func (s *Server) deleteWorldIcon(w http.ResponseWriter, r *http.Request, u *stor
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
+}
+
+// levelVersion is the version a world in a snapshot's or a server's folder
+// was last opened in, as its level.dat says: "" where it cannot be told.
+func (s *Server) levelVersion(ctx context.Context, a *access, snapshot, server, level string) string {
+	var raw io.Reader
+	if snapshot != "" {
+		b, err := s.Backups.File(ctx, a.Org.Slug, snapshot, path.Join(dataRoot, level, "level.dat"), 32<<20)
+		if err != nil || b == nil {
+			return ""
+		}
+		raw = bytes.NewReader(b)
+	} else {
+		files, err := s.serverFiles(ctx, a.Namespace, server)
+		if err != nil {
+			return ""
+		}
+		f, err := files.Open(path.Join(dataRoot, level, "level.dat"))
+		if err != nil {
+			return ""
+		}
+		defer f.Close()
+		raw = io.LimitReader(f, 32<<20)
+	}
+	info, err := readLevelDat(raw)
+	if err != nil {
+		return ""
+	}
+	return info.Version
 }

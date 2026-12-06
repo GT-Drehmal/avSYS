@@ -24,7 +24,7 @@ export function StartPicker({ org, kind }: { org: string; kind: StartKind }) {
 }
 
 /** The organization's templates to pick one of, but those still being saved. */
-export function TemplatePicker({ org, onPick, picked }: { org: string; onPick: (t: Template) => void; picked?: string }) {
+export function TemplatePicker({ org, onPick, picked, only }: { org: string; onPick: (t: Template) => void; picked?: string; only?: (t: Template) => boolean }) {
   const templates = useTemplates(org);
   const [query, setQuery] = useState("");
   if (templates.isPending) return <Loading />;
@@ -39,7 +39,7 @@ export function TemplatePicker({ org, onPick, picked }: { org: string; onPick: (
         page.
       </Empty>
     );
-  const shown = templates.data.filter((t) => matches(query, t.name, t.description, templateSummary(t)));
+  const shown = templates.data.filter((t) => (!only || only(t)) && matches(query, t.name, t.description, templateSummary(t)));
   return (
     <Searched query={query} onQuery={setQuery} label="Search templates" none={shown.length === 0}>
     <List label="Templates">
