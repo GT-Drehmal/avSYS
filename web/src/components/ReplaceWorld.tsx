@@ -1,10 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Download, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
-import { api, ApiError, type LibraryWorld, qs, serverPath, type Server, worldIcon } from "../lib/api";
+import { api, ApiError, type LibraryWorld, qs, serverPath, type Server, type ServerWorld, worldIcon } from "../lib/api";
 import { ArchiveError } from "../lib/archive";
 import { bytes } from "../lib/format";
-import { keys, useMeta, useWorlds, watchReplace } from "../lib/queries";
+import { keys, useMeta, useUpdateServer, useWorlds, watchReplace } from "../lib/queries";
 import { useGameVersions } from "../lib/software";
 import { type FoundWorld, inspectWorld } from "../lib/serverImport";
 import { levelTypes } from "../lib/properties";
@@ -14,6 +14,8 @@ import { McText } from "./McText";
 import { NewerWorldConfirm } from "./NewerWorld";
 import { Picture } from "./Picture";
 import { libraryWorldOf, useWorldFacts, WorldNow } from "./WorldNow";
+import { levelSetting, ServerWorlds, useServerWorlds, withLevel, worldLabel } from "./ServerWorlds";
+import { SaveWorld } from "./SaveWorld";
 import { WorldPicker } from "./StartPicker";
 import { Button, ButtonLink, Confirm, cx, Field, Input, Modal, Notice, Select, Toggle } from "./ui";
 import { cancelled, UploadProgress, useUpload } from "./Uploading";
@@ -25,6 +27,24 @@ const madeOf = (p: Record<string, string> | undefined) => ({
   structures: p?.["generate-structures"] !== "false",
   hardcore: p?.["hardcore"] === "true",
 });
+
+/** A folder name for a world called this: its letters and digits, the rest as _. */
+export const folderFor = (name: string) =>
+  name
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^A-Za-z0-9_-]+/g, "_")
+    .replace(/^[_.-]+|_+$/g, "")
+    .slice(0, 60);
+
+/** Why a world cannot go in a new folder of this name, if it cannot. */
+function badFolder(folder: string, worlds: ServerWorld[]): string | null {
+  const f = folder.trim();
+  if (!f) return "Name the folder.";
+  if (f.startsWith(".") || /[/\\]/.test(f) || f.length > 100) return "Use letters, digits, _ and -.";
+  if (worlds.some((w) => w.level === f || (w.with ?? []).includes(f))) return "There is a world in that folder.";
+  return null;
+}
 
 /**
  * What a server's world is, and puts another in its place while it is
@@ -53,10 +73,22 @@ export function ReplaceWorld({ server }: { server: Server }) {
   const reads = useRef(0);
   // The library world it came from, while the library has it: it can be put back.
   const origin = server.spec.worldOrigin;
-  const worlds = useWorlds(server.org, !!meta?.snapshots && origin?.kind === "library");
-  const back = libraryWorldOf(origin, worlds.data);
+  const library = useWorlds(server.org, !!meta?.snapshots && origin?.kind === "library");
+  const back = libraryWorldOf(origin, library.data);
   // Putting that one back: the same as picking it from the library.
   const [puttingBack, setPuttingBack] = useState(false);
+  // The worlds in its folder, and the one replaced: the main one, another by
+  // its folder, or "" for a new one beside them, in a folder named here.
+  const worldList = useServerWorlds(server);
+  const worlds = worldList.data ?? [];
+  const mainLevel = worlds.find((w) => w.main)?.level ?? levelSetting(server) ?? "world";
+  const [into, setInto] = useState<string | null>(null);
+  const target = into ?? mainLevel;
+  const adding = target === "";
+  const [folder, setFolder] = useState("");
+  const [folderTouched, setFolderTouched] = useState(false);
+  const isMain = target === mainLevel;
+  const targetWorld = worlds.find((w) => w.level === target);
   const stopped = server.spec.state === "Stopped" && server.status.phase === "Stopped";
   // Stopped, but held while the panel works on its files, which it says.
   const held = stopped && server.status.message ? server.status.message : null;
@@ -69,7 +101,10 @@ export function ReplaceWorld({ server }: { server: Server }) {
     const read = ++reads.current;
     try {
       const found = await inspectWorld(picked);
-      if (read === reads.current) setWorld(found);
+      if (read === reads.current) {
+        setWorld(found);
+        if (!folderTouched) setFolder(folderFor(found.name || picked.name.replace(/\.(zip|tar|tar\.gz|tgz)$/i, "")));
+      }
     } catch (err) {
       if (read === reads.current) setError(err instanceof ArchiveError ? err.message : "Could not read this archive.");
     }
@@ -88,14 +123,31 @@ export function ReplaceWorld({ server }: { server: Server }) {
       setMade(madeOf(server.spec.properties));
       setError(null);
       setPuttingBack(false);
+      setInto(null);
+      setFolder("");
+      setFolderTouched(false);
     }
   };
 
+  /** Replaces this world, or with "" adds one beside them. */
+  const openFor = (level: string) => {
+    setInto(level);
+    if (level !== mainLevel && from === "new") setFrom("upload");
+    setOpen(true);
+  };
+  const pickLibrary = (w: LibraryWorld | null) => {
+    setPicked(w);
+    if (w && !folderTouched) setFolder(folderFor(w.name));
+  };
+
+  // The world the library one went into, which may no longer be the main one.
+  const backInto = origin?.level || mainLevel;
   const putBack = () => {
     if (!back) return;
     setFrom("library");
     setPicked(back);
     setPuttingBack(true);
+    setInto(backInto);
     setOpen(true);
   };
 
@@ -105,6 +157,8 @@ export function ReplaceWorld({ server }: { server: Server }) {
     setAsking(false);
     // Said to be meant once asked; the panel refuses it otherwise.
     const meant = newer ? { newerWorld: "true" } : {};
+    // Which world: none named for the main one.
+    const level = isMain ? {} : { level: adding ? folder.trim() : target };
     setBusy(true);
     setError(null);
     // Answered once the archive is in. The panel does the rest, which the
@@ -121,8 +175,8 @@ export function ReplaceWorld({ server }: { server: Server }) {
           hardcore: made.hardcore ? "true" : null,
         };
         await api.put<Server>(`${path}/import?${qs({ world: "new", replace: "true" })}`, { properties });
-      } else if (from === "library" && picked) await api.put<Server>(`${path}/import?${qs({ world: "true", replace: "true", library: picked.id, ...(picked.resourcePack && withPack ? { pack: "true" } : {}), ...meant })}`, undefined);
-      else if (file && world) await sendParts<Server>(file.name, path, file, (upload) => api.put<Server>(`${path}/import?${qs({ root: world.root, world: "true", replace: "true", version: world.version, ...meant, from: "upload", file: file.name, upload, size: file.size })}`, {}));
+      } else if (from === "library" && picked) await api.put<Server>(`${path}/import?${qs({ world: "true", replace: "true", ...level, library: picked.id, ...(picked.resourcePack && withPack ? { pack: "true" } : {}), ...meant })}`, undefined);
+      else if (file && world) await sendParts<Server>(file.name, path, file, (upload) => api.put<Server>(`${path}/import?${qs({ root: world.root, world: "true", replace: "true", ...level, version: world.version, ...meant, from: "upload", file: file.name, upload, size: file.size })}`, {}));
       watch.taken();
       setBusy(false);
       close(false);
@@ -143,9 +197,10 @@ export function ReplaceWorld({ server }: { server: Server }) {
   const order = versions.data?.ordered ?? [];
   const given = from === "library" ? picked?.version : from === "upload" ? world?.version : undefined;
   const newer = newerThan(order, given, version);
-  const ready = from === "new" || (from === "library" ? !!picked : !!world && !!file);
+  const folderProblem = adding ? badFolder(folder, worlds) : null;
+  const ready = !folderProblem && (from === "new" || (from === "library" ? !!picked : !!world && !!file));
   const segment = (on: boolean) => cx("h-7 rounded-sm px-3 text-xs font-medium", on ? "bg-hover text-fg" : "text-muted hover:text-fg");
-  const action = puttingBack ? "Put back" : "Replace the world";
+  const action = puttingBack ? "Put back" : adding ? "Add the world" : isMain ? "Replace the world" : "Replace";
   const title = server.spec.displayName || server.name;
 
   // Downloaded as it is now, running or stopped, while its files can be read.
@@ -162,7 +217,9 @@ export function ReplaceWorld({ server }: { server: Server }) {
           : null;
 
   // Deleted: a new world in its place, made as the server's settings say when it next starts.
-  const [deleting, setDeleting] = useState(false);
+  // The world being deleted: the main one, or another.
+  const [deleting, setDeleting] = useState<{ main: boolean; level: string; label: string } | null>(null);
+  const deletingMain = !!deleting?.main;
   const [removing, setRemoving] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const deleteWorld = async () => {
@@ -170,9 +227,10 @@ export function ReplaceWorld({ server }: { server: Server }) {
     setDeleteError(null);
     const watch = watchReplace(server.org, server.name, title, true);
     try {
-      await api.put<Server>(`${serverPath(server.org, server.name)}/import?${qs({ world: "new", replace: "true" })}`, undefined);
+      const level = deletingMain || !deleting ? {} : { level: deleting.level };
+      await api.put<Server>(`${serverPath(server.org, server.name)}/import?${qs({ world: "new", replace: "true", ...level })}`, undefined);
       watch.taken();
-      setDeleting(false);
+      setDeleting(null);
     } catch (err) {
       watch.refused();
       setDeleteError(err instanceof ApiError ? err.message : "Could not delete the world.");
@@ -183,9 +241,25 @@ export function ReplaceWorld({ server }: { server: Server }) {
     }
   };
 
+  // Saved to the library from here, one world at a time.
+  const [saving, setSaving] = useState<ServerWorld | null>(null);
+  // Made the main one: the server opens it from its next start.
+  const update = useUpdateServer(server.org, server.name);
+  const knownLevel = levelSetting(server) !== null;
+  const actions = {
+    noDownload,
+    canChange: stopped && !held,
+    canMakeMain: knownLevel && !update.isPending,
+    canSave: !!meta?.snapshots,
+    onReplace: openFor,
+    onDelete: (w: ServerWorld) => setDeleting({ main: w.main, level: w.level, label: worldLabel(w) }),
+    onSave: setSaving,
+    onMakeMain: (w: ServerWorld) => update.mutate({ env: withLevel(server, w.level) }),
+  };
+
   return (
     <>
-      <WorldNow server={server} library={back} />
+      <WorldNow server={server} library={!origin?.level || origin.level === mainLevel ? back : null} mainLevel={mainLevel} />
       <div className="flex flex-wrap items-center gap-3">
         {noDownload ? (
           <Button icon={<Download className="size-3.5" />} disabled>
@@ -204,7 +278,7 @@ export function ReplaceWorld({ server }: { server: Server }) {
             Put back {back.name}
           </Button>
         )}
-        <Button variant="danger" icon={<Trash2 className="size-3.5" />} onClick={() => setDeleting(true)} disabled={!stopped || !!held}>
+        <Button variant="danger" icon={<Trash2 className="size-3.5" />} onClick={() => setDeleting({ main: true, level: mainLevel, label: title })} disabled={!stopped || !!held}>
           Delete the world
         </Button>
       </div>
@@ -215,15 +289,26 @@ export function ReplaceWorld({ server }: { server: Server }) {
           {held && <p>{held}</p>}
         </div>
       )}
+      {worlds.length > 0 && (
+        <>
+          <ServerWorlds server={server} worlds={worlds} actions={actions} />
+          <div>
+            <Button onClick={() => openFor("")} disabled={!stopped || !!held}>
+              Add a world
+            </Button>
+          </div>
+        </>
+      )}
+      {saving && <SaveWorld org={server.org} server={server} level={saving.main ? undefined : saving.level} named={worldLabel(saving)} onClose={() => setSaving(null)} />}
       <Confirm
-        open={deleting}
+        open={!!deleting}
         onOpenChange={(o) => {
           if (removing) return;
-          setDeleting(o);
+          if (!o) setDeleting(null);
           setDeleteError(null);
         }}
-        title={`Delete the world of ${title}?`}
-        description="A snapshot is taken first, so it can be put back from Backups. The next start makes a new world."
+        title={deletingMain ? `Delete the world of ${title}?` : `Delete ${deleting?.label ?? "the world"}?`}
+        description={deletingMain ? "A snapshot is taken first, so it can be put back from Backups. The next start makes a new world." : "A snapshot is taken first, so it can be put back from Backups."}
         action="Delete the world"
         loading={removing}
         onConfirm={() => void deleteWorld()}
@@ -233,8 +318,8 @@ export function ReplaceWorld({ server }: { server: Server }) {
       <Modal
         open={open}
         onOpenChange={close}
-        title={puttingBack && picked ? `Put back ${picked.name}?` : "Replace the world?"}
-        description="A snapshot is taken first. The server's other files stay as they are."
+        title={puttingBack && picked ? `Put back ${picked.name}?` : adding ? "Add a world" : isMain ? "Replace the world?" : `Replace ${targetWorld ? worldLabel(targetWorld) : target}?`}
+        description={adding ? "It goes beside the server's other worlds. A snapshot is taken first." : "A snapshot is taken first. The server's other files stay as they are."}
       >
         <form
           className="flex flex-col gap-4"
@@ -248,9 +333,11 @@ export function ReplaceWorld({ server }: { server: Server }) {
         >
           {meta?.snapshots && !puttingBack && (
             <div role="group" aria-label="World" className="flex w-fit flex-wrap gap-1 rounded-md border border-line bg-bg p-0.5">
-              <button type="button" aria-pressed={from === "new"} className={segment(from === "new")} disabled={busy} onClick={() => setFrom("new")}>
-                New world
-              </button>
+              {isMain && (
+                <button type="button" aria-pressed={from === "new"} className={segment(from === "new")} disabled={busy} onClick={() => setFrom("new")}>
+                  New world
+                </button>
+              )}
               <button type="button" aria-pressed={from === "library"} className={segment(from === "library")} disabled={busy} onClick={() => setFrom("library")}>
                 Library world
               </button>
@@ -298,7 +385,7 @@ export function ReplaceWorld({ server }: { server: Server }) {
                 )}
               </div>
             ) : (
-              <WorldPicker org={server.org} onPick={setPicked} />
+              <WorldPicker org={server.org} onPick={pickLibrary} />
             )
           ) : (
           <>
@@ -327,6 +414,41 @@ export function ReplaceWorld({ server }: { server: Server }) {
               label="Use the world's resource pack"
               hint={`${packTitle(picked.resourcePack)}.${server.spec.resourcePack?.url ? " Replaces the server's resource pack." : ""}`}
             />
+          )}
+          {from !== "new" && !puttingBack && worlds.length > 0 && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="In place of">
+                {(id) => (
+                  <Select id={id} value={target} disabled={busy} onChange={(e) => setInto(e.target.value)}>
+                    {worlds.map((w) => (
+                      <option key={w.level} value={w.level}>
+                        {worldLabel(w)}
+                        {w.main ? " (main)" : ""}
+                      </option>
+                    ))}
+                    <option value="">None, add it</option>
+                  </Select>
+                )}
+              </Field>
+              {adding && (
+                <Field label="Folder" hint={folder ? folderProblem : null}>
+                  {(id) => (
+                    <Input
+                      id={id}
+                      value={folder}
+                      disabled={busy}
+                      maxLength={100}
+                      onChange={(e) => {
+                        setFolder(e.target.value);
+                        setFolderTouched(true);
+                      }}
+                      className="font-mono"
+                      spellCheck={false}
+                    />
+                  )}
+                </Field>
+              )}
+            </div>
           )}
           {newer && given && <Notice tone="warn">{newerWorldWarning(given, version)}</Notice>}
           {error && <Notice tone="danger">{error}</Notice>}

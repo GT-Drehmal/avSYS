@@ -16,7 +16,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pkg/sftp"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	avsysv1 "github.com/GT-Drehmal/avSYS/api/v1alpha1"
@@ -137,11 +136,11 @@ func (s *Server) getServerWorld(w http.ResponseWriter, r *http.Request, u *store
 	if restoreUnfinished(mc) || importUnfinished(mc) {
 		return &Error{Status: http.StatusConflict, Code: "busy", Message: "The server's files are being put in."}
 	}
-	sc, err := s.workspaces.get(r.Context(), a.Namespace, mc.Name)
+	files, err := s.serverFiles(r.Context(), a.Namespace, mc.Name)
 	if err != nil {
 		return s.unreachable(mc.Name, err)
 	}
-	facts, err := readWorldFacts(r.Context(), sc, levelOf(&mc.Spec))
+	facts, err := readWorldFacts(r.Context(), files, levelOf(&mc.Spec))
 	if err != nil {
 		return fileError(err)
 	}
@@ -152,7 +151,7 @@ func (s *Server) getServerWorld(w http.ResponseWriter, r *http.Request, u *store
 // readWorldFacts reads what a world says of itself out of a server's files.
 // fallback is the world's folder as the server's settings say, for when
 // server.properties does not.
-func readWorldFacts(ctx context.Context, sc *sftp.Client, fallback string) (worldFacts, error) {
+func readWorldFacts(ctx context.Context, sc ServerFiles, fallback string) (worldFacts, error) {
 	level := worldLevel(levelInProperties(sc), fallback)
 	facts := worldFacts{Level: level}
 	f, err := sc.Open(path.Join(dataRoot, level, "level.dat"))
@@ -189,7 +188,7 @@ func worldLevel(named, fallback string) string {
 
 // levelInProperties is the world's folder as server.properties names it, or
 // "" where it does not, or names no plain folder.
-func levelInProperties(sc *sftp.Client) string {
+func levelInProperties(sc ServerFiles) string {
 	f, err := sc.Open(path.Join(dataRoot, "server.properties"))
 	if err != nil {
 		return ""
@@ -217,7 +216,7 @@ func levelNamed(r io.Reader) string {
 
 // folderSize counts the bytes in folders and all they hold. One that takes
 // too long, or holds too many folders, is not counted: false.
-func folderSize(ctx context.Context, sc *sftp.Client, roots []string) (int64, bool) {
+func folderSize(ctx context.Context, sc ServerFiles, roots []string) (int64, bool) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	var total int64

@@ -347,6 +347,10 @@ type WorldOrigin struct {
 	Library *WorldRef `json:"library,omitempty"`
 	// Seed is what a new world was made with; empty for a random one.
 	Seed string `json:"seed,omitempty"`
+	// Level is the world's folder, for a server that keeps several: the
+	// one it was put in as the server's main world. Empty for the main
+	// world as the server's settings name it.
+	Level string `json:"level,omitempty"`
 	// File is the archive's name, for kinds upload and archive.
 	File string `json:"file,omitempty"`
 	// Server, Snapshot and Template say what the world came by way of: the

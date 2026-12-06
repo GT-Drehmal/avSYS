@@ -143,6 +143,8 @@ func TestWorldLibrary(t *testing.T) {
 		"data/.avsys/snapshot.json":                 record,
 		"data/.avsys/resource-pack-" + sha + ".zip": string(pack),
 		"data/plugins/LuckPerms.jar":                "a plugin",
+		"data/hub/level.dat":                        "the hub",
+		"data/hub_nether/DIM-1/r":                   "the hub's nether",
 	} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(root, path)), 0o755); err != nil {
 			t.Fatal(err)
@@ -200,6 +202,31 @@ func TestWorldLibrary(t *testing.T) {
 	// With the server's picture.
 	if code, _ := call("viewer", "GET", "/orgs/alpha/worlds/"+savedID+"/icon", ""); code != http.StatusOK {
 		t.Errorf("its picture: %d", code)
+	}
+	// Another of its worlds, named by its folder: that one and its Nether,
+	// and nothing of the main one.
+	code, raw = call("operator", "POST", "/orgs/alpha/worlds?wait=true", `{"name":"Hub","snapshot":"`+src+`","level":"hub"}`)
+	if code != http.StatusCreated {
+		t.Fatalf("saved by its folder: %d %s", code, raw)
+	}
+	hub := object(raw)
+	if hub["root"] != "hub" || hub["size"] != float64(len("the hub")+len("the hub's nether")) {
+		t.Errorf("hub saved as %v", hub)
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest("GET", "/api/v1/orgs/alpha/worlds/"+hub["id"].(string)+"/archive", nil)
+	req.Header.Set("Authorization", "Bearer "+p.tokens["operator"])
+	p.h.ServeHTTP(rec, req)
+	if files := unzipped(t, rec.Body.Bytes()); files["Hub/level.dat"] != "the hub" || files["Hub/DIM-1/r"] != "the hub's nether" || len(files) != 3 {
+		t.Errorf("hub's archive holds %v", keysOf(files))
+	}
+	if code, _ := call("admin", "DELETE", "/orgs/alpha/worlds/"+hub["id"].(string), ""); code != http.StatusNoContent {
+		t.Errorf("hub deleted: %d", code)
+	}
+	for _, bad := range []string{".avsys", "a/b", ".."} {
+		if code, _ := call("operator", "POST", "/orgs/alpha/worlds?wait=true", `{"name":"Bad","snapshot":"`+src+`","level":"`+bad+`"}`); code != http.StatusBadRequest {
+			t.Errorf("level %q: %d", bad, code)
+		}
 	}
 
 	// One whose world is not among its files: waited on, it is told and not

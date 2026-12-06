@@ -8,11 +8,12 @@ import { NotesField } from "./Notes";
 
 /**
  * Puts a server's world in the organization's library, as it is now (a
- * snapshot is taken first), or a snapshot's.
+ * snapshot is taken first), or a snapshot's: its main one, or another by its
+ * folder.
  */
-export function SaveWorld({ org, server, snapshot, onClose }: { org: string; server?: Server; snapshot?: Snapshot; onClose: () => void }) {
+export function SaveWorld({ org, server, snapshot, level, named: given, onClose }: { org: string; server?: Server; snapshot?: Snapshot; level?: string; named?: string; onClose: () => void }) {
   const qc = useQueryClient();
-  const named = server ? server.spec.displayName || server.name : (snapshot?.server ?? "");
+  const named = given || (server ? server.spec.displayName || server.name : (snapshot?.server ?? ""));
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState(false);
@@ -21,7 +22,7 @@ export function SaveWorld({ org, server, snapshot, onClose }: { org: string; ser
     setBusy(true);
     setError(null);
     try {
-      const made = await api.post<LibraryWorld>(`/orgs/${org}/worlds`, { name: name.trim() || named, description, ...(server ? { server: server.name } : { snapshot: snapshot?.id }) });
+      const made = await api.post<LibraryWorld>(`/orgs/${org}/worlds`, { name: name.trim() || named, description, ...(server ? { server: server.name } : { snapshot: snapshot?.id }), ...(level ? { level } : {}) });
       await qc.invalidateQueries({ queryKey: keys.worlds(org) });
       if (server) void qc.invalidateQueries({ queryKey: keys.snapshots(org) });
       toast.info(`Saving ${made.name} to Worlds`);

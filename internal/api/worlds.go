@@ -422,7 +422,9 @@ func (s *Server) saveWorld(w http.ResponseWriter, r *http.Request, u *store.User
 	if !s.Backups.Available() {
 		return errNoBackups
 	}
-	var in struct{ Name, Description, Server, Snapshot string }
+	// Level is the folder of the world to save, for a server with several:
+	// the main one where none is named.
+	var in struct{ Name, Description, Server, Snapshot, Level string }
 	if err := decode(r, &in); err != nil {
 		return err
 	}
@@ -485,6 +487,12 @@ func (s *Server) saveWorld(w http.ResponseWriter, r *http.Request, u *store.User
 			}
 			return snap, err
 		}
+	}
+	if in.Level = strings.TrimSpace(in.Level); in.Level != "" {
+		if !worldFolderName(in.Level) {
+			return errBadRequest("%q is not a folder a world can be in.", in.Level)
+		}
+		level = in.Level
 	}
 	if level == "" {
 		return errBadRequest("Which folder the world is in could not be told from the server's settings, so the world cannot be saved here.")

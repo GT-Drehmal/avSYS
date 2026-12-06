@@ -994,8 +994,9 @@ they are read.
 ### `POST /orgs/{org}/worlds`
 
 Save a server's world into the library. **Operator.** Body:
-`{name, description?, server | snapshot}`. From a server, a snapshot is
-taken first. The world, its nether and its end are kept, with the server's
+`{name, description?, server | snapshot, level?}`. `level` is the folder of
+another of its [worlds](#get-orgsorgserversserverworlds) than the main one.
+From a server, a snapshot is taken first. The world, its nether and its end are kept, with the server's
 resource pack and icon. Returns `202` with the world (`saving: true`);
 with `?wait=true`, `201` once saved.
 
@@ -1265,8 +1266,12 @@ The `spec` of a server, as in `kubectl get mcs -o yaml`:
 
 #### Where a world came from
 
-`spec.worldOrigin` is `{kind, library?, seed?, file?, server?, snapshot?, template?, time}`,
-written by the panel whenever it puts a world in. `time` is when. `kind` is:
+`spec.worldOrigin` is `{kind, library?, seed?, file?, server?, snapshot?, template?, time, level?}`,
+written by the panel whenever it puts a world in. `time` is when. `level`
+is the world's folder once another has become the server's main world (by
+`LEVEL` in `spec.env`); it is left out while it is the main one. A world
+put in another folder with `import?level=` is noted here only when it
+replaces the one this names. `kind` is:
 
 | `kind` | |
 | --- | --- |
@@ -1404,6 +1409,7 @@ Put files into a server from an archive: a whole server folder, or a world.
 | --- | --- |
 | `world` | Empty: the archive is a server folder, for a server with no files yet. `true`: it is a world. `new`: no archive; the game makes a new world, with `{"properties": {"level-seed", "level-type", "generate-structures", "hardcore"}}` as the body. `none`: a server folder, leaving its world out. |
 | `replace=true` | Replace the world the server has. A snapshot is taken first. |
+| `level` | With `replace=true`: the folder of another of the server's [worlds](#get-orgsorgserversserverworlds) to replace, or of a new one to add beside them, instead of the main one. Refused (`409 not_a_world`) for a folder with other files in it, or the Nether or End of another world. |
 | `root` | The folder in the archive to take. |
 | `template=<id>`, `library=<id>` | No archive: the world of a template or of the library. `pack=true` also takes its resource pack. |
 | `from=upload`, `upload`, `size` | The archive was sent in parts with [`PUT .../import/upload`](#put-orgsorgserversserverimportupload). |
@@ -1422,7 +1428,9 @@ library world back is this with `world=true&replace=true&library=<id>`.
 Deleting the world is `world=new&replace=true` with no body: the server's
 settings stay as they are, and the next start makes a new world from them;
 `spec.worldOrigin` is then `new`, with the seed `server.properties` sets,
-if any.
+if any. With `level`, the same deletes another world, all of it (its
+datapacks too), and no settings may be given; whatever opens it next makes
+it again, as Multiverse does for a world it loads.
 
 ### `GET /orgs/{org}/servers/{server}/world`
 
@@ -1435,9 +1443,32 @@ and when it was last played, and its folders' size in bytes, left out if
 counting them takes too long. `502 workspace` when the files cannot be
 reached; `409 busy` while files are being put in.
 
+### `GET /orgs/{org}/servers/{server}/worlds`
+
+Every world in the server's folder. **Viewer.** Returns a list, the main
+world first and the rest by folder, of `{level, exists, name?, seed?,
+version?, lastPlayed?, size?, main, with?, alias?, environment?, loads?}`:
+as for [the world](#get-orgsorgserversserverworld) above, for each folder
+with a `level.dat` at the top of the server's folder, and for the main one
+(`main: true`, the folder the server's settings name, `LEVEL` in its
+environment, else `world`) whether or not the game has made it yet. Hidden
+folders and the panel's own are left out. `with` are the folders kept with
+a world as part of it, its Nether and End beside it (`world_nether`,
+`world_the_end`), which are not listed on their own. `alias`,
+`environment` (`normal`, `nether`, `the_end`) and `loads` are as
+Multiverse-Core's `plugins/Multiverse-Core/worlds.yml` has them (its alias
+with `&` codes as `§`, and whether it loads the world at start), where it
+says. Sizes not counted within 15 seconds in all are left out. Errors as
+above.
+
+A world is made the main one by setting `LEVEL` in `spec.env` with
+[`PATCH`](#patch-orgsorgserversserver), which applies at the next start.
+
 ### `GET /orgs/{org}/servers/{server}/world/archive`
 
-Download the server's world as it is now. **Operator**, as for the
+Download the server's world as it is now. `?level=` names another of its
+[worlds](#get-orgsorgserversserverworlds) by its folder; that zip is named
+`<server> <folder> world.zip`. **Operator**, as for the
 server's files. A zip of a single-player save named `<server> world.zip`,
 made as it is sent: the world (the folder `server.properties` names) in a
 folder named after the server, with a Nether and End kept beside it, as
