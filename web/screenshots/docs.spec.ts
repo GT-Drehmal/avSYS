@@ -167,13 +167,15 @@ test("completing a command", async ({ page }) => {
   await shot(page, "console-completion");
 });
 
-// The console in a server's terminal (mc console), recorded from a real
-// server (screenshots/terminal-console.ans, a screen as the program drew
-// it) and played into the panel's terminal.
+// The console in a server's terminal (mc console): the screen the program
+// draws (screenshots/terminal-console.ans, written by cmd/mc's
+// TestDocsScreen for the size the terminal has here), played into the
+// panel's terminal, a little taller than the other pictures.
 test("the console in a terminal", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 820 });
   const screen = readFileSync(join("screenshots", "terminal-console.ans"));
+  let drawn = false;
   await page.routeWebSocket(/\/terminal$/, (ws) => {
-    let drawn = false;
     ws.onMessage((message) => {
       if (drawn || typeof message !== "string" || !message.includes("resize")) return;
       drawn = true;
@@ -182,7 +184,9 @@ test("the console in a terminal", async ({ page }) => {
     });
   });
   await page.goto("/o/friends/s/survival/terminal");
-  await expect(page.locator(".xterm-rows")).toContainText("Set the time to 1000");
+  // Drawn on a canvas, where the browser can, so not read back as text.
+  await expect.poll(() => drawn).toBe(true);
+  await page.waitForTimeout(500);
   await shot(page, "terminal-console");
 });
 

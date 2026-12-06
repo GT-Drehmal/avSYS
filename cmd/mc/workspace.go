@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bufio"
+	"io"
 	"os"
 	"time"
 
@@ -32,10 +34,33 @@ func (workspace) state(since time.Time) status {
 		st.starting = console.IsPipe(pipe)
 	}
 	st.players = console.KnownPlayers(dataDir, st.online.Names)
+	// What runs, and since when: from the first lines of this run's log.
+	if head := logHead(400); len(head) > 0 && (st.running || st.starting) {
+		st.software = console.Software(head)
+		if l, ok := console.ParseLog(head[0]); ok {
+			st.started, _ = console.At(l.Time, time.Now())
+		}
+	}
 	if info, err := os.Stat(treeFile); err == nil && info.ModTime().After(since) {
 		if tree, err := console.LoadTree(treeFile); err == nil {
 			st.tree, st.treeAt = tree, info.ModTime()
 		}
 	}
 	return st
+}
+
+// logHead is the first lines of the log, up to n.
+func logHead(n int) []string {
+	f, err := os.Open(logFile)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	var lines []string
+	s := bufio.NewScanner(io.LimitReader(f, 256*1024))
+	s.Buffer(make([]byte, 64*1024), 256*1024)
+	for s.Scan() && len(lines) < n {
+		lines = append(lines, s.Text())
+	}
+	return lines
 }

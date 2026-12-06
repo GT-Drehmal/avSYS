@@ -256,7 +256,7 @@ func ping() (console.Online, error) {
 	if err != nil {
 		return console.Online{}, err
 	}
-	o := console.Online{Count: st.Players.Online, Max: st.Players.Max}
+	o := console.Online{Count: st.Players.Online, Max: st.Players.Max, Version: console.StripCodes(st.Version.Name)}
 	for _, p := range st.Players.Sample {
 		// Servers that hide who is on fill the list with an anonymous
 		// player or with text.

@@ -1,4 +1,5 @@
 import { FitAddon } from "@xterm/addon-fit";
+import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal as Xterm } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { RotateCw } from "lucide-react";
@@ -66,6 +67,24 @@ const theme = () => {
   };
 };
 
+/**
+ * Whether the browser draws WebGL on a graphics card. Drawn in software
+ * instead (no card, or it is turned off), the terminal comes out at the
+ * wrong scale on a high-density screen.
+ */
+const graphicsCard = () => {
+  try {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    if (!gl) return false;
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    const name = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "";
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return !/swiftshader|llvmpipe|softpipe|software/i.test(name);
+  } catch {
+    return false;
+  }
+};
+
 /** A shell in the server's workspace, the same one SSH reaches. */
 export default function Terminal() {
   const { server } = useServerContext();
@@ -86,6 +105,18 @@ export default function Terminal() {
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(container.current!);
+    // Drawn on the graphics card where the browser has one: lines and boxes
+    // join up from row to row, as full-screen programs such as mc console
+    // draw them. Without one, or when it is lost, the plain way.
+    if (graphicsCard()) {
+      try {
+        const gl = new WebglAddon();
+        gl.onContextLoss(() => gl.dispose());
+        term.loadAddon(gl);
+      } catch {
+        // The plain way.
+      }
+    }
     fit.fit();
     setClosed(false);
 

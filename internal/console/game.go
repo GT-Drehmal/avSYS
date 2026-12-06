@@ -42,6 +42,8 @@ const HeldMessage = "The world is being copied, which holds the game's saves unt
 type Online struct {
 	Count, Max int
 	Names      []string
+	// Version is the game's version as the server list shows it.
+	Version string
 }
 
 // KnownPlayers are the players a server's files name: those who have

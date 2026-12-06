@@ -9,17 +9,17 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/GT-Drehmal/avSYS/internal/console"
 )
 
-// The console on a terminal: the server's name, whether it runs and who is
-// on at the top, its log in the middle, scrolling on its own, and the line
-// commands are typed on at the bottom, which the log never breaks into,
-// with what the game would take next below it.
+// The console on a terminal: a bar with the server, whether it runs, what
+// it runs and for how long; its log in a pane of its own, with who is on
+// beside it where there is room; the line commands are typed on in a box
+// at the bottom, which the log never breaks into, with what can be typed
+// next in a list above it; and the keys at the foot. view.go draws it.
 
-// keep is how many lines of the log are kept to scroll back through.
+// keep is how many entries of the log are kept to scroll back through.
 const keep = 5000
 
 // backend is what the console reaches outside itself, so that tests can
@@ -37,17 +37,45 @@ type backend interface {
 type status struct {
 	running, starting bool
 	online            console.Online
-	tree              *console.Node
-	treeAt            time.Time
-	players           console.Players
+	// software is the game and its loader, "Fabric 1.21.1"; started when
+	// this run of it began.
+	software string
+	started  time.Time
+	tree     *console.Node
+	treeAt   time.Time
+	players  console.Players
 }
 
-type line struct {
-	text string
-	tone console.Tone
-	// rows are the line as shown, wrapped to width.
-	rows  []string
-	width int
+// entry is one entry of the log: a line, and the lines that go on from it
+// without a time of their own, as a stack trace's do.
+type entry struct {
+	text  string
+	extra []string
+	tone  console.Tone
+	// open: its extra lines are all shown, not folded.
+	open bool
+
+	// rows are the entry as shown, for the width, folding and search they
+	// were drawn for.
+	rows    []string
+	drawnAt drawKey
+}
+
+type drawKey struct {
+	width  int
+	open   bool
+	query  string
+	extra  int
+	colour bool
+}
+
+// menu is a completion being chosen: the line as it was typed, and which
+// of what it can become is in it now.
+type menu struct {
+	base   []rune
+	cursor int
+	comp   console.Completion
+	index  int
 }
 
 type search struct {
@@ -57,25 +85,33 @@ type search struct {
 	match string
 }
 
+// finding is a search of the log.
+type finding struct {
+	query []rune
+	// at is the entry of the match in view, -1 for none yet.
+	at int
+}
+
 type model struct {
 	b      backend
 	name   string
 	colour bool
 	width  int
 	height int
+	now    func() time.Time
 
-	lines []*line
+	entries []*entry
 	// scroll is how many rows up from the end the log is shown; unseen
-	// lines came while it was.
+	// entries came while it was.
 	scroll, unseen int
 
 	input  []rune
 	cursor int
 
-	st       status
-	tree     *console.Node
-	comp     *console.Completion
-	selected int
+	st   status
+	tree *console.Node
+	comp *console.Completion
+	menu *menu
 	// quiet: the suggestions were put away (Esc), until the line changes.
 	quiet bool
 
@@ -85,10 +121,17 @@ type model struct {
 	histAt int
 	draft  []rune
 	find   *search
+	look   *finding
+
+	// joined is when each player on joined, as the log says.
+	joined map[string]time.Time
 
 	// queue are commands typed while one before them is still being sent.
 	queue   []string
 	sending bool
+
+	// rowEntry is the entry drawn on each row of the screen, for clicks.
+	rowEntry map[int]*entry
 
 	logs <-chan []string
 }
@@ -96,13 +139,19 @@ type model struct {
 type linesMsg []string
 type stateMsg status
 type tickMsg struct{}
+
+// clockMsg redraws what counts time: how long the server and its players
+// have been on.
+type clockMsg struct{}
+
 type sentMsg struct {
 	output string
 	err    error
 }
 
 func newModel(b backend, name string, colour bool, hist *console.History, logs <-chan []string) *model {
-	return &model{b: b, name: name, colour: colour, hist: hist, histAt: len(hist.Lines), logs: logs, width: 80, height: 24}
+	return &model{b: b, name: name, colour: colour, hist: hist, histAt: len(hist.Lines), logs: logs,
+		width: 80, height: 24, now: time.Now, joined: map[string]time.Time{}}
 }
 
 func runTUI() int {
@@ -119,7 +168,7 @@ func runTUI() int {
 }
 
 func (m *model) Init() tea.Cmd {
-	return tea.Batch(m.waitLines(), m.poll())
+	return tea.Batch(m.waitLines(), m.poll(), tea.Tick(30*time.Second, func(time.Time) tea.Msg { return clockMsg{} }))
 }
 
 func (m *model) waitLines() tea.Cmd {
@@ -150,7 +199,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if console.RCONNoise.MatchString(l) {
 				continue
 			}
-			m.add(l, console.ToneLog)
+			m.addLog(l)
 		}
 		return m, m.waitLines()
 	case stateMsg:
@@ -166,6 +215,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Tick(3*time.Second, func(time.Time) tea.Msg { return tickMsg{} })
 	case tickMsg:
 		return m, m.poll()
+	case clockMsg:
+		return m, tea.Tick(30*time.Second, func(time.Time) tea.Msg { return clockMsg{} })
 	case sentMsg:
 		m.sending = false
 		if msg.err != nil {
@@ -184,7 +235,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case tea.MouseWheelDown:
 			m.scrollBy(-3)
 		}
+	case tea.MouseClickMsg:
+		if e := m.rowEntry[msg.Y]; e != nil && msg.Button == tea.MouseLeft && len(e.extra) > foldAfter {
+			e.open = !e.open
+			m.scroll = min(m.scroll, m.maxScroll())
+		}
 	case tea.PasteMsg:
+		m.menu = nil
 		m.typeText(strings.ReplaceAll(strings.ReplaceAll(msg.Content, "\r", ""), "\n", " "))
 	case tea.KeyPressMsg:
 		return m, m.key(msg)
@@ -192,42 +249,66 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// add puts a line at the end of the log, keeping the view where it is when
-// it is scrolled back.
+// addLog puts a line of the log at the end: an entry of its own, or the
+// next line of the one before, where it has no time of its own.
+func (m *model) addLog(line string) {
+	if last := m.last(); last != nil && last.tone == console.ToneLog && !console.Stamped(line) {
+		before := m.entryRows(last)
+		if len(last.extra) < 2000 {
+			last.extra = append(last.extra, line)
+		}
+		if m.scroll > 0 {
+			m.scroll = min(m.scroll+m.entryRows(last)-before, m.maxScroll())
+		}
+		return
+	}
+	if l, ok := console.ParseLog(line); ok {
+		if name, joined, ok := console.JoinOrLeave(l.Message); ok {
+			if at, ok := console.At(l.Time, m.now()); ok && joined {
+				m.joined[name] = at
+			} else if !joined {
+				delete(m.joined, name)
+			}
+		}
+	}
+	m.add(line, console.ToneLog)
+}
+
+func (m *model) last() *entry {
+	if len(m.entries) == 0 {
+		return nil
+	}
+	return m.entries[len(m.entries)-1]
+}
+
+// add puts an entry at the end of the log, keeping the view where it is
+// when it is scrolled back.
 func (m *model) add(text string, tone console.Tone) {
-	l := &line{text: text, tone: tone}
-	m.lines = append(m.lines, l)
-	if len(m.lines) > keep {
-		m.lines = m.lines[len(m.lines)-keep:]
+	e := &entry{text: text, tone: tone}
+	m.entries = append(m.entries, e)
+	if len(m.entries) > keep {
+		m.entries = m.entries[len(m.entries)-keep:]
 	}
 	if m.scroll > 0 {
 		// No further back than what is kept.
-		m.scroll = min(m.scroll+len(m.rowsOf(l)), m.maxScroll())
+		m.scroll = min(m.scroll+m.entryRows(e), m.maxScroll())
 		m.unseen++
 	}
 }
 
-func (m *model) rowsOf(l *line) []string {
-	if l.rows == nil || l.width != m.width {
-		styled := m.paint(console.Style(l.text, l.tone))
-		l.rows = strings.Split(ansi.Wrap(styled, max(m.width, 1), ""), "\n")
-		l.width = m.width
-	}
-	return l.rows
-}
-
-func (m *model) paint(s string) string { return paint(s, m.colour) }
-
-// pane is how many rows the log has.
-func (m *model) pane() int { return max(m.height-4, 1) }
-
 func (m *model) maxScroll() int {
-	rows := 0
-	for _, l := range m.lines {
-		rows += len(m.rowsOf(l))
-	}
-	return max(rows-m.pane(), 0)
+	return max(m.totalRows()-m.layout().logH, 0)
 }
+
+func (m *model) totalRows() int {
+	n := 0
+	for _, e := range m.entries {
+		n += m.entryRows(e)
+	}
+	return n
+}
+
+func (m *model) entryRows(e *entry) int { return len(m.draw(e)) }
 
 func (m *model) scrollBy(n int) {
 	m.scroll = max(0, min(m.scroll+n, m.maxScroll()))
@@ -240,22 +321,37 @@ func (m *model) toEnd() { m.scroll, m.unseen = 0, 0 }
 
 // complete works out what can be typed at the cursor.
 func (m *model) complete() {
-	m.comp, m.selected = nil, 0
+	m.comp = nil
 	if m.tree == nil || len(m.input) == 0 {
 		return
 	}
-	text := string(m.input)
-	c := console.Complete(m.tree, text, len(string(m.input[:m.cursor])), m.st.players)
+	c := console.Complete(m.tree, string(m.input), len(string(m.input[:m.cursor])), m.st.players)
 	m.comp = &c
 }
 
-// suggesting says whether the suggestions are shown.
-func (m *model) suggesting() bool {
-	return m.comp != nil && len(m.comp.Suggestions) > 0 && !m.quiet && m.histAt == len(m.hist.Lines) && m.find == nil
+// choices is the completion whose suggestions are listed: the one being
+// chosen from, or the one for the line as it is.
+func (m *model) choices() *console.Completion {
+	if m.menu != nil {
+		return &m.menu.comp
+	}
+	if m.comp != nil && len(m.comp.Suggestions) > 0 && !m.quiet && m.histAt == len(m.hist.Lines) && m.find == nil && m.look == nil {
+		return m.comp
+	}
+	return nil
+}
+
+// chosen is which of the choices is marked.
+func (m *model) chosen() int {
+	if m.menu != nil {
+		return m.menu.index
+	}
+	return 0
 }
 
 func (m *model) edited() {
 	m.quiet = false
+	m.menu = nil
 	m.histAt = len(m.hist.Lines)
 	m.complete()
 }
@@ -272,11 +368,69 @@ func (m *model) setLine(s string) {
 	m.cursor = len(m.input)
 }
 
+// pick moves through the choices, putting each in the line in turn, as a
+// shell's completion menu does: the line as typed is kept, to go back to.
+func (m *model) pick(step int) {
+	c := m.choices()
+	if c == nil {
+		return
+	}
+	n := len(c.Suggestions)
+	if m.menu == nil {
+		// The first Tab takes the first, as its ghost shows; the first
+		// Shift-Tab the last.
+		m.menu = &menu{base: append([]rune{}, m.input...), cursor: m.cursor, comp: *c, index: -1}
+		if step < 0 {
+			m.menu.index = 0
+		}
+	}
+	m.menu.index = ((m.menu.index+step)%n + n) % n
+	value, cursor := console.Insert(string(m.menu.base), len(string(m.menu.base[:m.menu.cursor])), m.menu.comp, m.menu.comp.Suggestions[m.menu.index])
+	m.input = []rune(value)
+	m.cursor = utf8.RuneCountInString(value[:cursor])
+}
+
+// take puts a suggestion in place of the word being typed, and goes on.
+func (m *model) take(s string) {
+	value, cursor := console.Insert(string(m.input), len(string(m.input[:m.cursor])), *m.comp, s)
+	m.input = []rune(value)
+	m.cursor = utf8.RuneCountInString(value[:cursor])
+	m.edited()
+}
+
 func (m *model) key(k tea.KeyPressMsg) tea.Cmd {
 	if m.find != nil {
 		return m.searchKey(k)
 	}
+	if m.look != nil {
+		return m.lookKey(k)
+	}
 	key := k.String()
+	// A choice being made goes on with Tab and the arrows; anything else
+	// keeps what is in the line and goes on from there.
+	switch key {
+	case "tab", "down":
+		if m.choices() != nil {
+			m.pick(1)
+			return nil
+		}
+	case "shift+tab", "up":
+		if m.choices() != nil {
+			m.pick(-1)
+			return nil
+		}
+	case "esc":
+		if m.menu != nil {
+			m.input, m.cursor = m.menu.base, m.menu.cursor
+			m.menu = nil
+			m.quiet = true
+			return nil
+		}
+	}
+	if m.menu != nil {
+		m.menu = nil
+		m.complete()
+	}
 	switch key {
 	case "ctrl+c":
 		return tea.Quit
@@ -290,52 +444,47 @@ func (m *model) key(k tea.KeyPressMsg) tea.Cmd {
 		}
 	case "enter":
 		return m.submit()
-	case "tab":
-		if m.suggesting() {
-			m.take(m.comp.Suggestions[m.selected])
-		}
-	case "shift+tab":
-		if m.suggesting() {
-			n := len(m.comp.Suggestions)
-			m.selected = (m.selected + n - 1) % n
-		}
 	case "up", "down":
-		if m.suggesting() {
-			n := len(m.comp.Suggestions)
-			if key == "down" {
-				m.selected = (m.selected + 1) % n
-			} else {
-				m.selected = (m.selected + n - 1) % n
-			}
-			return nil
-		}
 		m.recall(key == "up")
 	case "esc":
 		switch {
-		case m.suggesting():
+		case m.choices() != nil:
 			m.quiet = true
 		case m.scroll > 0:
 			m.toEnd()
 		}
 	case "pgup":
-		m.scrollBy(m.pane() - 1)
+		m.scrollBy(m.layout().logH - 1)
 	case "pgdown":
-		m.scrollBy(-(m.pane() - 1))
-	case "ctrl+end", "ctrl+home":
-		if key == "ctrl+end" {
-			m.toEnd()
-		} else {
-			m.scroll = m.maxScroll()
+		m.scrollBy(-(m.layout().logH - 1))
+	case "ctrl+end":
+		m.toEnd()
+	case "ctrl+home":
+		m.scroll = m.maxScroll()
+	case "ctrl+o":
+		// Every stack trace in the log, open, or all folded again.
+		open := true
+		for _, e := range m.entries {
+			if len(e.extra) > foldAfter && e.open {
+				open = false
+				break
+			}
 		}
+		for _, e := range m.entries {
+			e.open = open
+		}
+		m.scroll = min(m.scroll, m.maxScroll())
 	case "ctrl+r":
 		m.find = &search{at: len(m.hist.Lines)}
 		m.draft = append([]rune{}, m.input...)
+	case "ctrl+f":
+		m.look = &finding{at: -1}
 	case "left", "ctrl+b":
 		m.cursor = max(m.cursor-1, 0)
 		m.complete()
-	case "right", "ctrl+f":
-		if m.cursor == len(m.input) && m.suggesting() {
-			m.take(m.comp.Suggestions[m.selected])
+	case "right":
+		if c := m.choices(); c != nil && m.cursor == len(m.input) {
+			m.take(c.Suggestions[0])
 			return nil
 		}
 		m.cursor = min(m.cursor+1, len(m.input))
@@ -404,15 +553,6 @@ func wordRight(r []rune, at int) int {
 		at++
 	}
 	return at
-}
-
-// take puts a suggestion in place of the word being typed.
-func (m *model) take(s string) {
-	text := string(m.input)
-	value, cursor := console.Insert(text, len(string(m.input[:m.cursor])), *m.comp, s)
-	m.input = []rune(value)
-	m.cursor = utf8.RuneCountInString(value[:cursor])
-	m.edited()
 }
 
 // recall shows the line before (or after) in the history.
@@ -493,6 +633,95 @@ func (m *model) research() {
 	}
 }
 
+// lookKey is a key while the log is searched: what is typed is looked
+// for, and Enter goes to the match before.
+func (m *model) lookKey(k tea.KeyPressMsg) tea.Cmd {
+	f := m.look
+	switch k.String() {
+	case "ctrl+c", "ctrl+g", "esc":
+		m.look = nil
+	case "enter", "ctrl+f", "up":
+		m.goToMatch(-1)
+	case "down":
+		m.goToMatch(1)
+	case "backspace", "ctrl+h":
+		if len(f.query) > 0 {
+			f.query = f.query[:len(f.query)-1]
+			f.at = -1
+			m.goToMatch(-1)
+		}
+	case "pgup":
+		m.scrollBy(m.layout().logH - 1)
+	case "pgdown":
+		m.scrollBy(-(m.layout().logH - 1))
+	default:
+		if k.Text != "" && k.Mod&(tea.ModCtrl|tea.ModAlt|tea.ModSuper) == 0 {
+			f.query = append(f.query, []rune(k.Text)...)
+			f.at = -1
+			m.goToMatch(-1)
+		}
+	}
+	m.scroll = min(m.scroll, m.maxScroll())
+	return nil
+}
+
+// matches says whether an entry has what the log is searched for.
+func (m *model) matches(e *entry) bool {
+	q := m.query()
+	if q == "" {
+		return false
+	}
+	if strings.Contains(strings.ToLower(console.StripCodes(e.text)), q) {
+		return true
+	}
+	for _, x := range e.extra {
+		if strings.Contains(strings.ToLower(x), q) {
+			return true
+		}
+	}
+	return false
+}
+
+// query is what the log is searched for, in lower case; "" for nothing.
+func (m *model) query() string {
+	if m.look == nil {
+		return ""
+	}
+	return strings.ToLower(string(m.look.query))
+}
+
+// matchCount is how many entries have what the log is searched for.
+func (m *model) matchCount() int {
+	n := 0
+	for _, e := range m.entries {
+		if m.matches(e) {
+			n++
+		}
+	}
+	return n
+}
+
+// goToMatch scrolls to the entry before (-1) or after (1) the one in view
+// that has what is looked for, and puts it in the middle of the pane.
+func (m *model) goToMatch(dir int) {
+	f := m.look
+	i := f.at
+	if i < 0 || i >= len(m.entries) {
+		i = len(m.entries)
+	}
+	for i += dir; i >= 0 && i < len(m.entries); i += dir {
+		if m.matches(m.entries[i]) {
+			f.at = i
+			after := 0
+			for _, e := range m.entries[i+1:] {
+				after += m.entryRows(e)
+			}
+			m.scroll = max(0, min(after-m.layout().logH/2+m.entryRows(m.entries[i]), m.maxScroll()))
+			return
+		}
+	}
+}
+
 // submit types the line at the console.
 func (m *model) submit() tea.Cmd {
 	text := strings.TrimPrefix(strings.TrimSpace(string(m.input)), "/")
@@ -527,206 +756,4 @@ func (m *model) sendNext() tea.Cmd {
 		out, err := b.send(text)
 		return sentMsg{out, err}
 	}
-}
-
-func (m *model) View() tea.View {
-	v := tea.NewView(m.screen())
-	v.AltScreen = true
-	v.MouseMode = tea.MouseModeCellMotion
-	v.WindowTitle = m.name + " console"
-	x, y := m.cursorAt()
-	v.Cursor = tea.NewCursor(x, y)
-	v.Cursor.Shape = tea.CursorBar
-	return v
-}
-
-// screen is everything on the screen, a row a line.
-func (m *model) screen() string {
-	rows := make([]string, 0, m.height)
-	rows = append(rows, m.header(), m.paint(faint+strings.Repeat("─", m.width)+reset))
-	pane := m.pane()
-	shown := m.logRows(pane)
-	if m.scroll > 0 && len(shown) > 0 {
-		shown[len(shown)-1] = m.scrolled()
-	}
-	rows = append(rows, shown...)
-	rows = append(rows, m.inputRow(), m.below())
-	for i, r := range rows {
-		rows[i] = ansi.Truncate(r, m.width, "")
-	}
-	return strings.Join(rows[:min(len(rows), max(m.height, 0))], "\n")
-}
-
-// logRows are the rows of the log in view, pane of them, blank above where
-// the log is shorter.
-func (m *model) logRows(pane int) []string {
-	want := pane + m.scroll
-	var rows []string
-	for i := len(m.lines) - 1; i >= 0 && len(rows) < want; i-- {
-		r := m.rowsOf(m.lines[i])
-		rows = append(append([]string{}, r...), rows...)
-	}
-	end := max(len(rows)-m.scroll, 0)
-	start := max(end-pane, 0)
-	out := append([]string{}, rows[start:end]...)
-	for len(out) < pane {
-		out = append([]string{""}, out...)
-	}
-	return out
-}
-
-const (
-	faint   = "\x1b[2m"
-	reset   = "\x1b[0m"
-	bold    = "\x1b[1m"
-	reverse = "\x1b[7m"
-	accent  = "\x1b[38;5;141m"
-	green   = "\x1b[38;5;114m"
-	yellow  = "\x1b[33m"
-)
-
-func (m *model) header() string {
-	state := m.paint(faint + "○ not running" + reset)
-	switch {
-	case m.st.running:
-		state = m.paint(green+"● running"+reset) + m.players()
-	case m.st.starting:
-		state = m.paint(yellow + "● starting" + reset)
-	}
-	return m.paint(bold+accent+m.name+reset) + "  " + state
-}
-
-func (m *model) players() string {
-	o := m.st.online
-	s := fmt.Sprintf("%d of %d online", o.Count, o.Max)
-	if len(o.Names) > 0 {
-		s += ": " + strings.Join(o.Names, ", ")
-		if o.Count > len(o.Names) {
-			s += fmt.Sprintf(" and %d more", o.Count-len(o.Names))
-		}
-	}
-	return m.paint(faint+"  ·  "+reset) + s
-}
-
-func (m *model) scrolled() string {
-	s := " Scrolled back · Esc to go to the end "
-	if m.unseen > 0 {
-		word := "lines"
-		if m.unseen == 1 {
-			word = "line"
-		}
-		s = fmt.Sprintf(" ↓ %d new %s · Esc to go to the end ", m.unseen, word)
-	}
-	return reverse + s + strings.Repeat(" ", max(m.width-ansi.StringWidth(s), 0)) + reset
-}
-
-const prompt = "> "
-
-// inputRow is the line being typed, with the rest of the suggestion
-// chosen, or the argument expected, faint after it; scrolled sideways to
-// keep the cursor in view.
-func (m *model) inputRow() string {
-	if f := m.find; f != nil {
-		s := "search: " + string(f.query)
-		if f.match != "" {
-			s += m.paint(faint+"  → "+reset) + f.match
-		} else if len(f.query) > 0 {
-			s += m.paint(faint + "  nothing found" + reset)
-		}
-		return m.paint(accent+"(history) "+reset) + s
-	}
-	text, _ := m.visibleInput()
-	ghost := ""
-	if m.comp != nil && m.cursor == len(m.input) && m.histAt == len(m.hist.Lines) && !m.quiet {
-		chosen := ""
-		if m.suggesting() {
-			chosen = m.comp.Suggestions[m.selected]
-		}
-		ghost = console.Ghost(*m.comp, chosen)
-	}
-	return m.paint(accent+prompt+reset) + text + m.paint(faint+ghost+reset)
-}
-
-// visibleInput is the part of the line in view and the first rune of it.
-func (m *model) visibleInput() (string, int) {
-	room := max(m.width-ansi.StringWidth(prompt)-1, 1)
-	from := 0
-	for ansi.StringWidth(string(m.input[from:m.cursor])) > room {
-		from++
-	}
-	text := string(m.input[from:])
-	return ansi.Truncate(text, room, ""), from
-}
-
-func (m *model) cursorAt() (int, int) {
-	y := min(m.height-2, 2+m.pane())
-	if f := m.find; f != nil {
-		return ansi.StringWidth("(history) search: " + string(f.query)), y
-	}
-	_, from := m.visibleInput()
-	return ansi.StringWidth(prompt) + ansi.StringWidth(string(m.input[from:m.cursor])), y
-}
-
-// below is what goes under the line: the suggestions, the chosen one
-// marked; or the arguments that go where the cursor is; or the keys.
-func (m *model) below() string {
-	if m.find != nil {
-		return m.paint(faint + "Ctrl-R older · Enter runs · Esc back" + reset)
-	}
-	if m.suggesting() {
-		return m.suggestionRow()
-	}
-	if m.comp != nil && len(m.comp.Hints) > 0 && m.histAt == len(m.hist.Lines) {
-		var parts []string
-		for _, h := range m.comp.Hints {
-			p := console.HintText(h)
-			if h.Type != "" {
-				p += " " + m.paint(faint+h.Type+reset)
-			}
-			parts = append(parts, p)
-		}
-		return strings.Join(parts, m.paint(faint+"  or  "+reset))
-	}
-	keys := "Tab completes · ↑↓ history · Ctrl-R search · PgUp/PgDn scroll · Ctrl-D leaves"
-	if m.tree == nil {
-		keys = "↑↓ history · Ctrl-R search · PgUp/PgDn scroll · Ctrl-D leaves"
-	}
-	return m.paint(faint + keys + reset)
-}
-
-func (m *model) suggestionRow() string {
-	s := m.comp.Suggestions
-	// From the first that keeps the chosen one in view.
-	start := 0
-	for {
-		w := 0
-		for i := start; i <= m.selected; i++ {
-			w += ansi.StringWidth(s[i]) + 2
-		}
-		if w <= m.width-6 || start == m.selected {
-			break
-		}
-		start++
-	}
-	var b strings.Builder
-	w := 0
-	if start > 0 {
-		b.WriteString(m.paint(faint + "… " + reset))
-		w += 2
-	}
-	for i := start; i < len(s); i++ {
-		item := s[i]
-		if w+ansi.StringWidth(item)+2 > m.width-6 && i > m.selected {
-			b.WriteString(m.paint(faint + fmt.Sprintf("+%d", len(s)-i) + reset))
-			break
-		}
-		if i == m.selected {
-			b.WriteString(reverse + item + reset)
-		} else {
-			b.WriteString(item)
-		}
-		b.WriteString("  ")
-		w += ansi.StringWidth(item) + 2
-	}
-	return b.String()
 }

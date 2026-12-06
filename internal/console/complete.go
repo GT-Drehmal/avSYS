@@ -43,6 +43,9 @@ type Completion struct {
 	Hints []Hint `json:"hints"`
 	// Profile: any player, by name, can go here.
 	Profile bool `json:"profile,omitempty"`
+	// Details say what each suggestion is, in a few words: what follows a
+	// command, or what kind of value it is.
+	Details []string `json:"-"`
 }
 
 func none(start int, word string) Completion {
@@ -448,7 +451,7 @@ func Complete(root *Node, text string, cursor int, p Players) Completion {
 		if e.pos != pos {
 			continue
 		}
-		suggestions, hints := offer(e.node, word, p.Online, profiles)
+		suggestions, details, hints := offer(root, e.node, word, p.Online, profiles)
 		if !strings.Contains(word, " ") {
 			for _, c := range e.node.Children {
 				if c.Node.Parser == "minecraft:game_profile" {
@@ -456,9 +459,10 @@ func Complete(root *Node, text string, cursor int, p Players) Completion {
 				}
 			}
 		}
-		for _, s := range suggestions {
+		for i, s := range suggestions {
 			if !contains(out.Suggestions, s) {
 				out.Suggestions = append(out.Suggestions, s)
+				out.Details = append(out.Details, details[i])
 			}
 		}
 		for _, h := range hints {
@@ -480,8 +484,9 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-// offer is what can come at a node, for the word typed so far there.
-func offer(n *Node, word string, players, profiles []string) ([]string, []Hint) {
+// offer is what can come at a node, for the word typed so far there, and
+// what each suggestion is.
+func offer(root, n *Node, word string, players, profiles []string) ([]string, []string, []Hint) {
 	var args Children
 	var literals []string
 	for _, c := range n.Children {
@@ -504,29 +509,93 @@ func offer(n *Node, word string, players, profiles []string) ([]string, []Hint) 
 				going = append(going, hints[i])
 			}
 		}
-		return []string{}, going
+		return []string{}, []string{}, going
 	}
-	suggestions := []string{}
-	add := func(s string) {
+	suggestions, details := []string{}, []string{}
+	add := func(s, detail string) {
 		if startsWith(s, word) && s != word && !contains(suggestions, s) {
 			suggestions = append(suggestions, s)
+			details = append(details, detail)
 		}
 	}
 	sort.Strings(literals)
 	for _, l := range literals {
-		add(l)
+		add(l, Usage(root, n.Children.Get(l)))
 	}
 	for _, a := range args {
+		kind := TypeOf(a.Node)
 		for _, v := range valuesOf(a.Node, players, profiles) {
-			add(v)
+			add(v, detailOf(v, kind, players, profiles))
 		}
 	}
 	// A word that is nothing here, with no argument it could be, is past
 	// what is known.
 	if len(args) == 0 && len(suggestions) == 0 {
-		return []string{}, []Hint{}
+		return []string{}, []string{}, []Hint{}
 	}
-	return suggestions, hints
+	return suggestions, details, hints
+}
+
+// selectors say whom they pick.
+var selectors = map[string]string{
+	"@a": "all players", "@e": "all entities", "@p": "nearest player",
+	"@r": "random player", "@s": "yourself", "@n": "nearest entity",
+}
+
+// detailOf says what a value is: whom a selector picks, a player on or
+// known, or what kind of value it is.
+func detailOf(v, kind string, players, profiles []string) string {
+	switch {
+	case selectors[v] != "":
+		return selectors[v]
+	case contains(players, v):
+		return "online"
+	case contains(profiles, v):
+		return "player"
+	}
+	return kind
+}
+
+// Usage is what can follow a command or subcommand, in short: its
+// subcommands, a|b|c, or the argument it takes, <name>; in brackets where
+// it runs without them.
+func Usage(root, n *Node) string {
+	if n == nil {
+		return ""
+	}
+	if n.Redirect != nil {
+		n = follow(root, n)
+	} else if len(n.Children) == 0 && !n.Executable && n.Type != "root" {
+		return "<command>"
+	}
+	var lits, args []string
+	for _, c := range n.Children {
+		if c.Node.Type == "literal" {
+			lits = append(lits, c.Name)
+		} else {
+			args = append(args, "<"+c.Name+">")
+		}
+	}
+	var parts []string
+	if len(lits) > 0 {
+		sort.Strings(lits)
+		if len(lits) > 3 {
+			lits = append(lits[:3], "…")
+		}
+		parts = append(parts, strings.Join(lits, "|"))
+	}
+	if len(args) > 0 {
+		a := args[0]
+		if len(args) > 1 {
+			a += "|…"
+		}
+		parts = append(parts, a)
+	}
+	u := strings.Join(parts, "|")
+	if u != "" && n.Executable {
+		u = "[" + u + "]"
+	}
+	return u
 }
 
 // Ghost is the rest of a suggestion, after what is typed of it, shown faded

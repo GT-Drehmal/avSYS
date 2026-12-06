@@ -641,24 +641,36 @@ $ mc logs        # follow the log
 $ mc restart     # restart the game, keeping this shell
 ```
 
-`mc console` fills the terminal: the server's name, whether it is running
-and who is on at the top, its log in the middle, and the line you type on
-at the bottom, which new log lines never break into. It completes commands
-as the **Console** tab does, from the same list of commands: what can come
-next shows under the line; **Tab** puts in the one chosen, **↑**/**↓**
-choose another, **Esc** puts them away. The log keeps the game's colours,
-with warnings yellow and errors red.
+`mc console` fills the terminal. At the top: the server's name, whether it
+is running, what it runs, how many are on and how long it has been up. In
+the middle, its log, with who is on and for how long beside it on a wide
+enough terminal. At the bottom, the box you type in, which new log lines
+never break into, and the keys you can press.
+
+The log shows each line's time and level, with warnings yellow and errors
+red, the game's own colours, and players' chat with their names set apart.
+A long stack trace is folded to its first lines: click it, or press
+**Ctrl-O** for all of them, to open it.
+
+It completes commands as the **Console** tab does, from the same list of
+commands: what can come next pops up above the box, each with what follows
+it, and the first shows faintly after what you typed. **Tab** and **↑**/**↓**
+go through them, putting each in the line; **→** takes the first; **Esc**
+puts them away.
 
 - **↑**/**↓** go back through what you typed before, kept for each server
   between sessions; **Ctrl-R** searches it.
-- **PgUp**/**PgDn** or the mouse wheel scroll the log; **Esc** goes back to
-  the end. To select text with the mouse, hold **Shift** (**Option** on a
-  Mac).
+- **Ctrl-F** finds text in the log, marking where it is; **Enter** goes to
+  the one before.
+- **PgUp**/**PgDn** or the mouse wheel scroll the log; while you are
+  scrolled back, it counts the new lines, and **Esc** goes back to the end.
+  To select text with the mouse, hold **Shift** (**Option** on a Mac).
 - **Ctrl-D** or **Ctrl-C** leaves; the server keeps running.
 
 Completion needs the panel to have put the server's list of commands in
 the terminal, which it does while one is open; until then, everything
-else works. With `NO_COLOR` set there are no colours. Fed from a script
+else works. On a small terminal the boxes go, to leave room for the log.
+With `NO_COLOR` set there are no colours. Fed from a script
 (`echo list | mc console`), it types each line it reads and prints the
 log, as before. `mc logs` shows the log in colour too.
 
