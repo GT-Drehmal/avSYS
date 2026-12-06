@@ -51,8 +51,12 @@ const expectFaces = (page: Page, count: number) =>
     .poll(() => page.locator('main img[src*="/players/"]').evaluateAll((imgs) => imgs.filter((i) => (i as HTMLImageElement).naturalWidth > 0).length))
     .toBe(count);
 
-test.beforeEach(async ({ as, page }) => {
+test.beforeEach(async ({ as, api, page }) => {
   await as("owner");
+  // The setup steps have a picture of their own: the seeded organization's
+  // are hidden, as their owner would have them, so no other picture has them.
+  const me = await api("owner").get<{ user: { id: string } }>("/me");
+  await page.addInitScript((user) => localStorage.setItem(`avsys.setup.hidden.${user}.friends`, "1"), me.user.id);
   await page.route("**/api/v1/players/*/head?*", (route) =>
     route.fulfill({ body: faceOf(new URL(route.request().url()).pathname.split("/").at(-2) ?? ""), contentType: "image/png" }),
   );
@@ -84,8 +88,6 @@ test.beforeEach(async ({ as, page }) => {
 
 test("servers", async ({ page }) => {
   await page.goto("/o/friends");
-  // The setup steps have a picture of their own.
-  await page.getByRole("region", { name: "Finish setting up" }).getByRole("button", { name: "Hide" }).click();
   await expect(page.getByRole("listitem").filter({ hasText: "Lobby" })).toContainText("Asleep");
   await shot(page, "servers");
 });
