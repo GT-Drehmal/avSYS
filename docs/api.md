@@ -340,7 +340,7 @@ Add the keys a GitHub account publishes. Body: `{githubUsername}`. Returns
 
 ### `DELETE /me/ssh-keys/{id}`
 
-Remove one. Returns `204`.
+Remove one, ending SSH connections open with it. Returns `204`.
 
 ### `GET /me/sessions`
 
