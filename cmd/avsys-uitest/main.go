@@ -42,6 +42,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	storagev1 "k8s.io/api/storage/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -109,6 +110,12 @@ func run(listen, webDir, upstreamDir, readyFile string, withMetrics, withOffsite
 		WithScheme(scheme).
 		WithIndex(&avsysv1.MinecraftServer{}, router.HostnameIndex, router.IndexHostname).
 		WithStatusSubresource(&avsysv1.MinecraftServer{}).
+		// Storage classes as k3s has, its default, and one more, as a
+		// pool of disks would be.
+		WithObjects(
+			&storagev1.StorageClass{ObjectMeta: metav1.ObjectMeta{Name: "local-path", Annotations: map[string]string{"storageclass.kubernetes.io/is-default-class": "true"}}, Provisioner: "rancher.io/local-path"},
+			&storagev1.StorageClass{ObjectMeta: metav1.ObjectMeta{Name: "pool"}, Provisioner: "rancher.io/local-path"},
+		).
 		// A cluster notes when each thing in it was made; the fake one
 		// does not unless told.
 		WithInterceptorFuncs(interceptor.Funcs{Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {

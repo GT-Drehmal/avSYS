@@ -113,6 +113,11 @@ rules:
   - apiGroups: [""]
     resources: ["nodes", "persistentvolumes"]
     verbs: ["get", "list"]
+  # The cluster's storage classes, for the one new servers are made on,
+  # chosen in Instance settings. Read only.
+  - apiGroups: ["storage.k8s.io"]
+    resources: ["storageclasses"]
+    verbs: ["get", "list"]
   # What servers' games and nodes use of memory and CPU, for the graphs and
   # the Nodes page, where the cluster has a metrics API. Read only.
   - apiGroups: ["metrics.k8s.io"]

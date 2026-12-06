@@ -468,8 +468,17 @@ administrator, each node also has `players` and
 ### `GET /panel`
 
 The panel itself, for Instance settings. **Instance admin.** Returns
-`{panel: {version, canUpdate, autoUpdate, updating?, curseforge, accent, binDays}, update?}`,
+`{panel: {version, canUpdate, autoUpdate, updating?, curseforge, accent, binDays, storageClass}, update?}`,
 where `update` is a newer release: `{version, notes, command?, manifest?}`.
+
+### `GET /storage-classes`
+
+The cluster's storage classes, to pick the one new servers are made on.
+**Instance admin.** Returns `{classes: [{name, provisioner, default?}],
+storageClass}`, by name, where `default` marks the cluster's default class
+and `storageClass` is the one picked (`""` for the cluster's default).
+`cannot_list` (409) where the panel's ClusterRole may not list storage
+classes.
 
 ### `GET /nodes/usage`
 
@@ -511,14 +520,19 @@ while a measurement runs.
 
 The panel's own settings. **Instance admin.**
 
-Body: any of `{autoUpdate, curseforgeKey, accent, binDays}`. `autoUpdate` has the
+Body: any of `{autoUpdate, curseforgeKey, accent, binDays, storageClass}`. `autoUpdate` has the
 panel install fix releases by itself. `curseforgeKey` sets the CurseForge
 API key (checked with CurseForge first), and `""` removes the one entered
 in the panel. `accent` is the accent of everyone who has not picked their
 own: `amethyst` (the default), `gold`, `teal`, `blue` or `rose`. `binDays`
 is how many days a deleted snapshot is kept before it is removed for good,
-0 to 90 (default 7); 0 removes deleted snapshots at once. Returns
-`{version, canUpdate, autoUpdate, updating?, curseforge, accent, binDays}`, where
+0 to 90 (default 7); 0 removes deleted snapshots at once. `storageClass`
+is the storage class new servers' volumes are asked for with: one the
+cluster has (`invalid`, 400, otherwise), or `""` for the cluster's default.
+It is written into each server made from then on (new, copied, from a
+snapshot or a template) that does not name its own class or come from one
+that did; servers made before keep theirs. Returns
+`{version, canUpdate, autoUpdate, updating?, curseforge, accent, binDays, storageClass}`, where
 `curseforge` is `panel`, `install` or `""` for where the key comes from.
 The key itself is never returned. An empty body is a `400`.
 
@@ -1253,7 +1267,7 @@ The `spec` of a server, as in `kubectl get mcs -o yaml`:
 | `whitelistLists`, `opLists` | IDs of saved player lists, up to 50. |
 | `resources` | `{memory, cpu?}`. Memory is the limit; the game's heap is sized under it. At least 512Mi. |
 | `jvm` | `{aikarFlags, extraFlags}`. Extra flags may not set the heap. |
-| `storage` | `{size, storageClassName?}`. Can grow, not shrink. At least 1Gi. |
+| `storage` | `{size, storageClassName?}`. Can grow, not shrink. At least 1Gi. A new server without `storageClassName` takes the panel's (see [`PATCH /panel`](#patch-panel)), where one is set. |
 | `expose` | `{type: Router\|LoadBalancer\|NodePort\|None, hostname, loadBalancerIP, nodePort, serviceAnnotations}`. |
 | `ports` | Extra ports, up to 8: `[{name, port, protocol: TCP\|UDP, for?}]`. Not 25565 or 25575. |
 | `sleep` | `{enabled, idleMinutes}` (default 15). Only with the router. |

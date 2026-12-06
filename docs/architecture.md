@@ -815,8 +815,9 @@ The panel's service account has a ClusterRole for what it manages:
 `MinecraftServer` resources, namespaces (one per organization), pods,
 services, PVCs, endpoint slices, the secrets it makes (read one at a time,
 never listed), node labels it sets, metrics, each node's kubelet stats
-summary (`get` on `nodes/proxy`, for how full the disks are), pod logs and
-port forwards, and the CRD. To update itself it has, in its own namespace only, `get` and
+summary (`get` on `nodes/proxy`, for how full the disks are), the
+cluster's storage classes (`get` and `list`, to pick the one new servers
+are made on), pod logs and port forwards, and the CRD. To update itself it has, in its own namespace only, `get` and
 `patch` on its own Deployment by name (`selfUpdate`).
 
 ### One organization, one trust boundary

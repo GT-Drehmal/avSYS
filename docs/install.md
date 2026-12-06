@@ -14,6 +14,7 @@ something is wrong. For what the panel does once it runs, see the
 - [CurseForge](#curseforge)
 - [Snapshots and the offsite copy](#snapshots-and-the-offsite-copy)
 - [Which node a server runs on](#which-node-a-server-runs-on)
+- [Servers on several disks](#servers-on-several-disks)
 - [Server images](#server-images)
 - [Updating](#updating)
 - [Every setting](#every-setting)
@@ -540,6 +541,118 @@ may do; a cluster that would rather not grant it can remove the rule, and
 then the Storage bar is not shown and nothing else changes. The disk counted is the
 kubelet's own (`/var/lib/kubelet`), and the images' where that is a disk of
 another size; volumes a storage class keeps on yet another disk are not.
+
+## Servers on several disks
+
+Each server's files are on a volume the panel asks the cluster for, of the
+storage class picked in **Instance settings → Storage** (the cluster's
+default class unless one is picked there). Where that volume lives is the
+storage class's to say. k3s's `local-path` puts every volume in one
+directory on one disk, `/var/lib/rancher/k3s/storage`; to use a node's
+other disks too, give the cluster a class that spreads volumes over them,
+then pick it for new servers. Servers already made keep their volumes
+where they are: the class is written into each server when it is made.
+
+The ways to do it, simplest first:
+
+1. **Pool the disks with mergerfs, and point `local-path` at the pool**
+   (below). Nothing else to install in the cluster. Each server is kept
+   whole on one disk, and new ones go to the disk with the most free
+   space. mergerfs runs in FUSE, which costs some speed: try a server on
+   it and watch world saves and chunk loading before moving to it.
+2. **A provisioner that knows each disk's free space**:
+   [OpenEBS LVM LocalPV](https://openebs.io/docs/user-guides/local-storage-user-guide/local-pv-lvm/lvm-overview)
+   or [ZFS LocalPV](https://openebs.io/docs/user-guides/local-storage-user-guide/local-pv-zfs/zfs-overview),
+   or [TopoLVM](https://github.com/topolvm/topolvm). Volumes are their real
+   size, and the scheduler sees how much room each node has left. More to
+   install and run. An LVM volume group or ZFS pool over several disks
+   without redundancy (no mirror or RAID) loses every volume on it when one
+   disk dies. Install it as its docs say, then pick its class in Instance
+   settings.
+3. **`local-path` with several paths per node** (`nodePathMap`) is built
+   in, but it picks one of the paths at random for each volume, whatever
+   is free on it, so one disk fills while others are empty. Not enough on
+   its own.
+
+### A mergerfs pool on a k3s node
+
+On the node, as root. The disks here are mounted at `/mnt/ssd1`,
+`/mnt/ssd2` and `/mnt/nvme1`; use yours.
+
+1. Install mergerfs (`apt install mergerfs`, or a release from
+   [its site](https://github.com/trapexit/mergerfs/releases)), and make a
+   directory for volumes on each disk, and the pool's mount point:
+
+   ```sh
+   mkdir -p /mnt/ssd1/avsys /mnt/ssd2/avsys /mnt/nvme1/avsys /mnt/pool
+   ```
+
+2. Mount the pool at boot, with a line in `/etc/fstab`:
+
+   ```
+   /mnt/ssd1/avsys:/mnt/ssd2/avsys:/mnt/nvme1/avsys  /mnt/pool  fuse.mergerfs  category.create=epmfs,cache.files=partial,dropcacheonclose=true,moveonenospc=true,minfreespace=20G,fsname=pool  0 0
+   ```
+
+   then `mount /mnt/pool`. `epmfs` makes each new volume's directory on
+   the disk with the most free space, and everything in it after on that
+   same disk, so a server is never split over disks and one disk failing
+   takes only its own servers. `cache.files=partial` lets programs map
+   files into memory, which some mods' databases do. `minfreespace` keeps
+   that much free on each disk before it is passed over.
+
+3. Add the pool to `local-path` as a class of its own, `pool`, keeping
+   `local-path` as it is. k3s puts its own `local-path` settings back each
+   time it starts, so first tell it to leave them to you:
+
+   ```sh
+   touch /var/lib/rancher/k3s/server/manifests/local-storage.yaml.skip
+   ```
+
+   Then set each class's directory. This needs `local-path-provisioner`
+   v0.0.27 or newer; `kubectl -n kube-system get deploy
+   local-path-provisioner -o jsonpath='{..image}'` says which it is.
+
+   ```sh
+   kubectl -n kube-system patch configmap local-path-config --type merge -p '{"data":{"config.json":"{\"nodePathMap\":[],\"storageClassConfigs\":{\"local-path\":{\"nodePathMap\":[{\"node\":\"DEFAULT_PATH_FOR_NON_LISTED_NODES\",\"paths\":[\"/var/lib/rancher/k3s/storage\"]}]},\"pool\":{\"nodePathMap\":[{\"node\":\"DEFAULT_PATH_FOR_NON_LISTED_NODES\",\"paths\":[\"/mnt/pool\"]}]}}}"}}'
+   kubectl apply -f - <<'YAML'
+   apiVersion: storage.k8s.io/v1
+   kind: StorageClass
+   metadata:
+     name: pool
+   provisioner: rancher.io/local-path
+   volumeBindingMode: WaitForFirstConsumer
+   reclaimPolicy: Delete
+   YAML
+   ```
+
+   The provisioner reads the new settings by itself within a minute or two. With
+   the `.skip` file, k3s upgrades no longer update `local-path`; remove
+   the file to go back to k3s's own, which forgets the `pool` class.
+
+   A node with nothing on its root disk to keep can do without a second
+   class: set `default-local-storage-path: /mnt/pool` in
+   `/etc/rancher/k3s/config.yaml` and restart k3s. Every new volume of the
+   default class then goes to the pool, and those made before stay where
+   they are.
+
+4. Try it with a throwaway server: in **Instance settings → Storage**,
+   pick `pool`, make a server, start it, and look for its directory under
+   one of the disks (`ls /mnt/*/avsys`). Its **Settings** tab shows its
+   storage class under **Storage**. Delete the server once it works; new
+   servers go to the pool from then on.
+
+The snapshots volume (`avsys-backups`) and the database volume are the
+panel's own, and their class is set when avSYS is installed, with the
+chart's `persistence.backups.storageClass` and
+`persistence.data.storageClass` (see [Chart values](#chart-values)), not in
+Instance settings. A volume's class cannot change once it is made: to move
+the snapshots to the pool, copy them to a new volume of that class and
+point `persistence.backups.existingClaim` at it.
+
+The panel lists the cluster's storage classes with `get` and `list` on
+`storageclasses` (`storage.k8s.io`) in its ClusterRole. A panel installed
+before this rule was added shows an error in place of the list until it is
+upgraded with the new chart.
 
 ## Server images
 
