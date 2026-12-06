@@ -89,3 +89,9 @@
   border: 1px solid var(--vp-c-divider);
   border-radius: 8px;
 }
+
+/* A page opened at a section shows its heading below the top bar, as a
+   jump within the site does, not under it. */
+html {
+  scroll-padding-top: 110px;
+}

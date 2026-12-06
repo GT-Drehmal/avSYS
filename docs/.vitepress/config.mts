@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { defineConfig, type DefaultTheme } from "vitepress";
 
 const repo = "https://github.com/GT-Drehmal/avSYS";
@@ -13,6 +13,13 @@ function slugify(text: string) {
     .toLowerCase()
     .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "")
     .replace(/ /g, "-");
+}
+
+// A PNG's width and height, from its header.
+function pngSize(file: string) {
+  const b = readFileSync(file);
+  if (b.toString("latin1", 12, 16) !== "IHDR") return null;
+  return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
 }
 
 // A guide in the sidebar, with its sections under it.
@@ -67,6 +74,21 @@ export default defineConfig({
           if (inlines.length > 2 && sections) t.splice(i, end - i + 1);
         }
       });
+      // Each picture carries its size, so its room is kept before it loads:
+      // else a jump to a section further down ends short of it.
+      md.core.ruler.push("image_size", (state) => {
+        const dir = dirname(state.env.path ?? resolve(docs, state.env.relativePath ?? ""));
+        for (const t of state.tokens) {
+          for (const img of t.children ?? []) {
+            const src = img.type === "image" && img.attrGet("src");
+            if (!src || !/^[^:]+\.png$/i.test(src) || img.attrGet("width")) continue;
+            const size = pngSize(src.startsWith("/") ? resolve(docs, "public", src.slice(1)) : resolve(dir, src));
+            if (!size) continue;
+            img.attrSet("width", String(size.width));
+            img.attrSet("height", String(size.height));
+          }
+        }
+      });
       // ```mermaid blocks are drawn in the browser (theme/Mermaid.vue).
       const fence = md.renderer.rules.fence!;
       md.renderer.rules.fence = (tokens, idx, options, env, self) => {
@@ -107,7 +129,22 @@ export default defineConfig({
     outline: { level: [2, 3], label: "On this page" },
     socialLinks: [{ icon: "github", link: repo }],
     editLink: { pattern: `${repo}/edit/main/docs/:path`, text: "Edit this page on GitHub" },
-    search: { provider: "local" },
+    search: {
+      provider: "local",
+      options: {
+        miniSearch: {
+          searchOptions: {
+            // The user guide first, the reference last: the API reference
+            // names every feature, and would else come first for most words.
+            // Sent to the browser as its source, so it is self-contained.
+            boostDocument: (id: string) =>
+              ({ "user-guide": 3, install: 2, "": 2, "long-actions": 1.5, development: 1.5 })[
+                id.replace(/^\/avSYS\//, "").split("#")[0]
+              ] ?? 1,
+          },
+        },
+      },
+    },
     footer: { message: "Apache-2.0. Built for GT Drehmal; not affiliated with Primordial Team." },
   },
 });

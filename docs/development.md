@@ -80,7 +80,10 @@ make docs-screenshots                   # takes the pictures in docs/images agai
 
 The pictures are of the test panel (`cmd/avsys-uitest`), taken by
 `web/screenshots/docs.spec.ts`. After a change to a page they show, run
-`make docs-screenshots` and commit the pictures that changed. CI builds
+`make docs-screenshots` and commit the pictures that changed. Keep them
+PNG: the build reads each one's size and writes it on the page, so a jump to
+a section lands on it before the pictures above it load. Search lists the
+user guide first and the API reference and architecture last. CI builds
 the site on every pull request and publishes it from `main`.
 
 ## How changes get in
