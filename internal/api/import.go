@@ -735,6 +735,13 @@ func (s *Server) importInto(r *http.Request, w http.ResponseWriter, mc *avsysv1.
 			}
 		}
 	}
+	// A game with online-mode off makes UUIDs of its own: its players are
+	// given to it by name.
+	if offlineFiles(sc) && len(mc.Spec.PlayerUUIDs) > 0 {
+		if err := s.patchSpec(ctx, key, func(spec *avsysv1.MinecraftServerSpec) { spec.PlayerUUIDs = nil }); err != nil {
+			return undo, err
+		}
+	}
 	// The new world is made with the settings asked for.
 	if fresh && len(made) > 0 {
 		if err := s.setWorldSettings(ctx, key, made); err != nil {

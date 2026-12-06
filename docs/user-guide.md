@@ -626,7 +626,12 @@ someone linking an account, joining, leaving, or changing role.
 - **Whitelisted players** and **Operators**: players who are not members,
   one name or UUID per line. These stay. As you type a name, players the
   organization knows are offered with their heads. See
-  [Typing a player's name](#typing-a-players-name).
+  [Typing a player's name](#typing-a-players-name). Each stays the same
+  player when they change their Minecraft name: the panel keeps their
+  account, shows the new name within a few hours, and never gives the old
+  name's next owner their place, in a copy, a restore or a server made from
+  a template either. On a server with **Account check** off, players go by
+  name.
 - **Saved lists**: tick lists from the **Players** page to use them on this
   server. See below.
 - **Added in game**: players someone added with `/whitelist add` or `/op`.

@@ -311,6 +311,27 @@ test("a template of settings alone is changed in the same form", async ({ page, 
   expect(now).toMatchObject({ name: "Modded plus", settingsOnly: true, spec: { loader: "fabric", resources: { memory: "8Gi" }, properties: { pvp: "false" } } });
 });
 
+test("a server made from a template of settings has its players by the accounts the template keeps", async ({ page, as, org, api }) => {
+  const slug = await org([]);
+  const stefan = "8667ba71-b85a-4004-af54-457a9734eed7";
+  await api("owner").post(`/orgs/${slug}/templates`, {
+    name: "Friends",
+    description: "",
+    spec: { loader: "paper", version: "1.21.4", resources: { memory: "4Gi" }, storage: { size: "10Gi" }, properties: { "white-list": "true" }, whitelist: ["Stefan"], ops: ["Stefan"], playerUUIDs: { stefan, gone: "ec561538-f3fd-461d-aff5-086b22154bce" } },
+  });
+  await as("owner");
+  await page.goto(`/o/${slug}/templates`);
+  await page.getByRole("listitem", { name: "Friends" }).getByRole("button", { name: "New server" }).click();
+  await expect(page.getByLabel("Whitelisted players")).toHaveValue("Stefan");
+  await page.getByLabel("Short name").fill("friends");
+  await page.getByRole("checkbox", { name: /End User License Agreement/ }).check();
+  await page.getByRole("button", { name: "Create server" }).click();
+  await expect(page).toHaveURL(new RegExp(`/o/${slug}/s/friends$`));
+  const { spec } = await api("owner").get(`/orgs/${slug}/servers/friends`);
+  // Of the players it names, as the template has them: not looked up by name again.
+  expect(spec.playerUUIDs).toEqual({ stefan });
+});
+
 test("the new-server form starts from a template picked in it", async ({ page, as }) => {
   await as("owner");
   await lobby(page);

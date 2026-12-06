@@ -190,6 +190,9 @@ type Server struct {
 	// listNameChecks is when each player on a saved list was last looked
 	// up for a new name, by UUID.
 	listNameChecks sync.Map
+	// keptNameChecks is the same for each player a server's own lists
+	// name by account, by UUID.
+	keptNameChecks sync.Map
 	// memberNameChecks is when each member's linked account was last
 	// looked up for a new name, by UUID.
 	memberNameChecks sync.Map

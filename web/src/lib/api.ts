@@ -467,6 +467,8 @@ export interface ServerSpec {
   properties?: Record<string, string>;
   ops?: string[];
   whitelist?: string[];
+  /** The account of each player ops and whitelist name, by name lowercased: filled in by the panel. */
+  playerUUIDs?: Record<string, string>;
   resources: { memory: string; cpu?: string | null };
   /** How its Java is started. A server made before these were offered has neither. */
   jvm?: { aikarFlags?: boolean | null; extraFlags?: string };

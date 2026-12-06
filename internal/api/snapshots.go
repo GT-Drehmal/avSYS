@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -1005,6 +1006,9 @@ func restoreSoftware(dst, src *avsysv1.MinecraftServerSpec) {
 	dst.Modpack, dst.Mods, dst.ResourcePack = src.Modpack, src.Mods, src.ResourcePack
 	dst.DependenciesListed = src.DependenciesListed
 	dst.Properties, dst.Ops, dst.Whitelist = src.Properties, src.Ops, src.Whitelist
+	// The accounts of those players too, as the snapshot has them: a name
+	// changed since is brought up to date by the panel, by account.
+	dst.PlayerUUIDs = maps.Clone(src.PlayerUUIDs)
 	// The world is the one it was then, from where it came then.
 	dst.WorldOrigin = src.WorldOrigin.DeepCopy()
 }

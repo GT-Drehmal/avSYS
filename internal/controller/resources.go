@@ -451,10 +451,10 @@ func minecraftEnv(mc *avsysv1.MinecraftServer, cfg Config) []corev1.EnvVar {
 		}
 		env["CUSTOM_SERVER_PROPERTIES"] = b.String()
 	}
-	if ops := forImage(mc.Spec.Ops); len(ops) > 0 {
+	if ops := forImage(&mc.Spec, mc.Spec.Ops); len(ops) > 0 {
 		env["OPS"] = strings.Join(ops, "\n")
 	}
-	if whitelist := forImage(mc.Spec.Whitelist); len(whitelist) > 0 {
+	if whitelist := forImage(&mc.Spec, mc.Spec.Whitelist); len(whitelist) > 0 {
 		env["WHITELIST"] = strings.Join(whitelist, "\n")
 	}
 
@@ -1423,11 +1423,17 @@ func addressFor(mc *avsysv1.MinecraftServer, svc *corev1.Service, cfg Config) st
 // looks a name it does not find in the game's file up with Mojang, which
 // has no such account, and the server would not start. A Bedrock player
 // goes by the UUID Floodgate gives them, which the image takes as it is.
-func forImage(players []string) []string {
+//
+// A player whose account the settings know goes by its UUID too: their name
+// may have changed since, and the old one may be someone else's now.
+func forImage(spec *avsysv1.MinecraftServerSpec, players []string) []string {
 	out := make([]string, 0, len(players))
 	for _, p := range players {
 		if p != "" && strings.ContainsRune(".*!~+-", rune(p[0])) {
 			continue
+		}
+		if uuid := spec.PlayerUUID(p); uuid != "" {
+			p = uuid
 		}
 		out = append(out, p)
 	}

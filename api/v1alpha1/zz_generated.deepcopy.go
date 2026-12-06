@@ -257,6 +257,13 @@ func (in *MinecraftServerSpec) DeepCopyInto(out *MinecraftServerSpec) {
 		*out = make([]string, len(*in))
 		copy(*out, *in)
 	}
+	if in.PlayerUUIDs != nil {
+		in, out := &in.PlayerUUIDs, &out.PlayerUUIDs
+		*out = make(map[string]string, len(*in))
+		for key, val := range *in {
+			(*out)[key] = val
+		}
+	}
 	in.Resources.DeepCopyInto(&out.Resources)
 	in.JVM.DeepCopyInto(&out.JVM)
 	in.Storage.DeepCopyInto(&out.Storage)
