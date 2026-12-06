@@ -78,7 +78,8 @@ export const useMe = () =>
     staleTime: 60_000,
   });
 
-export const useGroups = (org: string) => useQuery({ queryKey: keys.groups(org), queryFn: () => api.get<Group[]>(`/orgs/${org}/groups`), enabled: !!org });
+// Looked at again on coming back to the tab: another admin may have changed them.
+export const useGroups = (org: string) => useQuery({ queryKey: keys.groups(org), queryFn: () => api.get<Group[]>(`/orgs/${org}/groups`), enabled: !!org, refetchOnWindowFocus: true });
 
 export const useServers = (org: string) =>
   useQuery({ queryKey: keys.servers(org), queryFn: () => api.get<Server[]>(`/orgs/${org}/servers`) });
@@ -177,7 +178,13 @@ export function useLiveServers() {
       qc.setQueryData(presenceKey(v.org), v.people);
     });
     source.addEventListener("cluster", (e) => qc.setQueryData<Cluster>(keys.cluster, JSON.parse(e.data)));
-    source.addEventListener("server.updated", (e) => applyServer(qc, JSON.parse(e.data)));
+    source.addEventListener("server.updated", (e) => {
+      const server: Server = JSON.parse(e.data);
+      applyServer(qc, server);
+      // Put in a group made elsewhere since this tab read them.
+      const groups = qc.getQueryData<Group[]>(keys.groups(server.org));
+      if (server.group && groups && !groups.some((g) => g.id === server.group)) void qc.invalidateQueries({ queryKey: keys.groups(server.org) });
+    });
     source.addEventListener("server.deleted", (e) => {
       const gone: Server = JSON.parse(e.data);
       qc.setQueryData<Server[]>(keys.servers(gone.org), (list) => list?.filter((s) => s.name !== gone.name));

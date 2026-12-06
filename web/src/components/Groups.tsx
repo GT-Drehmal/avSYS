@@ -213,6 +213,8 @@ function GroupDialog({ org, group, onDone }: { org: string; group: Group | null;
         className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
+          // Opened from within another form, as React sees it: that one is not sent with it.
+          e.stopPropagation();
           void save();
         }}
       >
