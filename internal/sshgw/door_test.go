@@ -105,8 +105,10 @@ func TestDoorFailuresTogether(t *testing.T) {
 	d, c := testDoor(testLimits)
 	together := func() {
 		t.Helper()
-		if !d.enter("a") || !d.enter("a") {
-			t.Fatal("turned away")
+		for i := 0; i < 2; i++ {
+			if !d.enter("a") {
+				t.Fatal("turned away")
+			}
 		}
 		d.left("a", false)
 		d.left("a", false)
@@ -126,8 +128,10 @@ func TestDoorFailuresTogether(t *testing.T) {
 // Only so many connections wait to sign in, from one address and in all.
 func TestDoorWaiting(t *testing.T) {
 	d, _ := testDoor(testLimits)
-	if !d.enter("a") || !d.enter("a") {
-		t.Fatal("a turned away")
+	for i := 0; i < 2; i++ {
+		if !d.enter("a") {
+			t.Fatal("a turned away")
+		}
 	}
 	if d.enter("a") {
 		t.Fatal("a third from one address let in")
