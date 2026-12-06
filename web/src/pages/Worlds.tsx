@@ -53,8 +53,9 @@ export function Worlds() {
   const options = useMemo(() => ({ ...worldList, filters: [...(worldList.filters ?? []), groupFilter<LibraryWorld>(groups.list, (w) => w.group)] }), [groups.list]);
   const listed = useList(worlds.data ?? [], options);
   const sections = useSections(org, "worlds", listed.shown, groups.list, (w) => w.group);
-  // In the order they are shown, those folded away not at all.
-  const shown = sections.shown ? sections.sections.flatMap((p) => (sections.folded(p.key) ? [] : p.items)) : listed.shown;
+  // In the order they are shown: each group's in turn where they are in groups.
+  // Those in a folded group are still there to tick; only a search hides any.
+  const shown = sections.shown ? sections.sections.flatMap((p) => p.items) : listed.shown;
   const [grouping, setGrouping] = useState(false);
   const move = async (chosen: LibraryWorld[], to: Group | null) => {
     setGrouping(true);
@@ -110,13 +111,13 @@ export function Worlds() {
         <Empty title="No worlds yet">Upload a map, or save a server's world.</Empty>
       ) : (
         <>
-          <ListBar list={listed} label="Search worlds" grouping={sections.available ? { on: sections.on, toggle: sections.toggle } : undefined} />
+          <ListBar list={listed} label="Search worlds" grouping={sections.available || canDelete ? { on: sections.on, toggle: sections.available ? sections.toggle : undefined, onNew: canDelete ? () => groupDialog.open(null) : undefined } : undefined} />
           {listed.shown.length === 0 ? (
             <p className="rounded-lg border border-line bg-surface px-4 py-8 text-center text-[13px] text-muted">No worlds match.</p>
           ) : (
             <div className="overflow-hidden rounded-lg border border-line bg-surface">
               {canDelete && shown.length > 1 && <SelectAllRow selection={selection} ids={shownIds} noun="world" />}
-              <GroupedRows label="Worlds" sections={sections} items={shown} idOf={(w) => w.id} selection={canDelete ? selection : undefined} row={(w) => (
+              <GroupedRows label="Worlds" sections={sections} items={shown} idOf={(w) => w.id} onEdit={canDelete ? (g) => groupDialog.open(g) : undefined} selection={canDelete ? selection : undefined} row={(w) => (
                 <li key={w.id} className={cx("group flex items-center gap-3 px-4 py-3", selection.has(w.id) && "bg-accent-wash")} aria-label={w.name}>
                   {canDelete && <RowCheckbox checked={selection.has(w.id)} quiet={selection.count === 0} label={`Select ${w.name}`} onChange={(range) => selection.toggle(w.id, range)} className="mr-1" />}
                   <PictureZoom name={w.name} url={worldIcon(org, w.id)} retryKey={w.updatedAt} size={36} path={canAdd ? `/orgs/${org}/worlds/${w.id}/icon` : undefined} />

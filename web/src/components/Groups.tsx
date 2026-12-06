@@ -133,12 +133,15 @@ export function SectionHeading({
   folded,
   onFold,
   select,
+  onEdit,
   className,
 }: {
   group: Group | null;
   count: number;
   folded: boolean;
   onFold: () => void;
+  /** For an admin: the group's dialog, to rename, recolour or delete it. */
+  onEdit?: () => void;
   /** Its things' ticks, where they can be ticked. */
   select?: { all: boolean; some: boolean; quiet: boolean; toggle: () => void };
   className?: string;
@@ -147,12 +150,26 @@ export function SectionHeading({
   return (
     <div className={cx("group flex h-9 items-center gap-3 border-b border-line bg-raised/60 px-4 text-xs", className)}>
       {select && <RowCheckbox checked={select.all} partial={select.some} quiet={select.quiet} label={`Select every one in ${name}`} onChange={select.toggle} />}
-      <button type="button" onClick={onFold} aria-expanded={!folded} className="flex min-w-0 flex-1 items-center gap-2 text-left font-medium text-fg hover:text-accent">
+      <button type="button" onClick={onFold} aria-expanded={!folded} className="flex min-w-0 items-center gap-2 text-left font-medium text-fg hover:text-accent">
         {folded ? <ChevronRight className="size-3.5 shrink-0 text-muted" /> : <ChevronDown className="size-3.5 shrink-0 text-muted" />}
         <GroupSwatch group={group} />
         <span className="truncate">{name}</span>
         <span className="font-mono text-muted tabular-nums">{count}</span>
       </button>
+      {group && onEdit && (
+        // Faint on a touch screen; where there is a pointer, there on hover or focus.
+        <button
+          type="button"
+          onClick={onEdit}
+          aria-label={`Edit ${name}`}
+          title={`Edit ${name}`}
+          className="-ml-1.5 grid size-6 shrink-0 place-items-center rounded-sm text-muted opacity-60 hover:bg-raised hover:text-fg focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
+        >
+          <Pencil className="size-3" />
+        </button>
+      )}
+      {/* The rest of the heading folds it too. */}
+      <div aria-hidden onClick={onFold} className="h-full min-w-0 flex-1 cursor-pointer" />
     </div>
   );
 }
@@ -193,6 +210,21 @@ function GroupDialog({ org, group, onDone }: { org: string; group: Group | null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const colorLabel = useId();
+  const [deleting, setDeleting] = useState(false);
+  const remove = async () => {
+    if (!group) return;
+    setBusy(true);
+    try {
+      await api.del(`/orgs/${org}/groups/${group.id}`);
+      await Promise.all([keys.groups(org), keys.servers(org), keys.worlds(org), keys.templates(org)].map((queryKey) => qc.invalidateQueries({ queryKey })));
+      setDeleting(false);
+      onDone(null);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Could not delete the group.");
+    } finally {
+      setBusy(false);
+    }
+  };
   const save = async () => {
     setBusy(true);
     setError(null);
@@ -238,7 +270,13 @@ function GroupDialog({ org, group, onDone }: { org: string; group: Group | null;
           </div>
         </div>
         {error && <Notice tone="danger">{error}</Notice>}
-        <div className="flex justify-end gap-2">
+        <div className="flex gap-2">
+          {group && (
+            <Button variant="danger" icon={<Trash2 className="size-4" />} onClick={() => setDeleting(true)} disabled={busy}>
+              Delete
+            </Button>
+          )}
+          <span className="flex-1" />
           <Button onClick={() => onDone(null)} disabled={busy}>
             Cancel
           </Button>
@@ -247,6 +285,17 @@ function GroupDialog({ org, group, onDone }: { org: string; group: Group | null;
           </Button>
         </div>
       </form>
+      {group && (
+        <Confirm
+          open={deleting}
+          onOpenChange={(o) => !o && !busy && setDeleting(false)}
+          title={`Delete ${group.name}?`}
+          description="What is in it stays, in no group."
+          action="Delete group"
+          loading={busy}
+          onConfirm={() => void remove()}
+        />
+      )}
     </Modal>
   );
 }
@@ -404,6 +453,7 @@ export function GroupedRows<T>({
   row,
   idOf,
   selection,
+  onEdit,
 }: {
   label: string;
   sections: ReturnType<typeof useSections<T>>;
@@ -413,6 +463,8 @@ export function GroupedRows<T>({
   idOf: (item: T) => string;
   /** The list's ticks, where its rows can be ticked. */
   selection?: { has: (id: string) => boolean; count: number; toggleSome: (ids: string[]) => void };
+  /** For an admin: a group's dialog, from its heading. */
+  onEdit?: (group: Group) => void;
 }) {
   const rows = "flex flex-col divide-y divide-line";
   if (!sections.shown) {
@@ -435,7 +487,8 @@ export function GroupedRows<T>({
               count={part.items.length}
               folded={folded}
               onFold={() => sections.fold(part.key)}
-              select={selection && !folded ? { all: ticked === ids.length, some: ticked > 0, quiet: selection.count === 0, toggle: () => selection.toggleSome(ids) } : undefined}
+              onEdit={onEdit && part.group ? () => part.group && onEdit(part.group) : undefined}
+              select={selection ? { all: ticked === ids.length, some: ticked > 0, quiet: selection.count === 0, toggle: () => selection.toggleSome(ids) } : undefined}
               className={folded ? "border-b-0" : ""}
             />
             {!folded && <ul className={rows}>{part.items.map(row)}</ul>}

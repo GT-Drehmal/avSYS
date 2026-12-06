@@ -224,8 +224,9 @@ export function Servers() {
   const options = useMemo(() => ({ ...serverList, filters: [...(serverList.filters ?? []), groupFilter<Server>(groups.list, (s) => s.group)] }), [groups.list]);
   const list = useList(servers.data ?? [], options);
   const sections = useSections(org, "servers", list.shown, groups.list, (s) => s.group);
-  // In the order they are shown: each group's in turn where they are in groups, and those folded away not at all.
-  const shown = sections.shown ? sections.sections.flatMap((p) => (sections.folded(p.key) ? [] : p.items)) : list.shown;
+  // In the order they are shown: each group's in turn where they are in groups.
+  // Those in a folded group are still there to tick; only a search hides any.
+  const shown = sections.shown ? sections.sections.flatMap((p) => p.items) : list.shown;
   // Only what is shown can be ticked: a search hides none of what is acted on.
   const selection = useSelection(shown.map((s) => s.name), org);
   const chosen = servers.data?.filter((s) => selection.has(s.name)) ?? [];
@@ -329,7 +330,7 @@ export function Servers() {
         // Room for the bar that the selection brings up, so it covers nothing.
         // On a narrow screen its buttons wrap onto a second row.
         <div className="flex flex-col gap-3">
-        <ListBar list={list} label="Search servers" grouping={sections.available ? { on: sections.on, toggle: sections.toggle } : undefined} />
+        <ListBar list={list} label="Search servers" grouping={sections.available || canCreate ? { on: sections.on, toggle: sections.available ? sections.toggle : undefined, onNew: canCreate ? () => groupDialog.open(null) : undefined } : undefined} />
         {list.shown.length === 0 ? (
           <p className="rounded-lg border border-line bg-surface px-4 py-8 text-center text-[13px] text-muted">No servers match.</p>
         ) : (
@@ -358,8 +359,9 @@ export function Servers() {
                     count={part.items.length}
                     folded={folded}
                     onFold={() => sections.fold(part.key)}
-                    select={canOperate && !folded ? { all: ticked === ids.length, some: ticked > 0, quiet: selection.count === 0, toggle: () => selection.toggleSome(ids) } : undefined}
-                    className={`md:col-span-full ${canOperate && !folded ? "pl-3" : ""}`}
+                    onEdit={canCreate && part.group ? () => part.group && groupDialog.open(part.group) : undefined}
+                    select={canOperate ? { all: ticked === ids.length, some: ticked > 0, quiet: selection.count === 0, toggle: () => selection.toggleSome(ids) } : undefined}
+                    className={`md:col-span-full ${canOperate ? "pl-3" : ""}`}
                   />
                   {!folded && <ul className={`${shared} border-b border-line last:border-b-0`}>{part.items.map(row)}</ul>}
                 </section>

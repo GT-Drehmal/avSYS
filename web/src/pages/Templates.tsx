@@ -63,8 +63,9 @@ export function Templates() {
   const options = useMemo(() => ({ ...templateList, filters: [...(templateList.filters ?? []), groupFilter<Template>(groups.list, (t) => t.group)] }), [groups.list]);
   const listed = useList(templates.data ?? [], options);
   const sections = useSections(org, "templates", listed.shown, groups.list, (t) => t.group);
-  // In the order they are shown, those folded away not at all.
-  const shown = sections.shown ? sections.sections.flatMap((p) => (sections.folded(p.key) ? [] : p.items)) : listed.shown;
+  // In the order they are shown: each group's in turn where they are in groups.
+  // Those in a folded group are still there to tick; only a search hides any.
+  const shown = sections.shown ? sections.sections.flatMap((p) => p.items) : listed.shown;
   const shownIds = shown.map((t) => t.id);
   const [grouping, setGrouping] = useState(false);
   const move = async (chosen: Template[], to: Group | null) => {
@@ -113,13 +114,13 @@ export function Templates() {
         <Empty title="No templates yet">Make one from settings, a server or a snapshot.</Empty>
       ) : (
         <>
-        <ListBar list={listed} label="Search templates" grouping={sections.available ? { on: sections.on, toggle: sections.toggle } : undefined} />
+        <ListBar list={listed} label="Search templates" grouping={sections.available || canAdmin ? { on: sections.on, toggle: sections.available ? sections.toggle : undefined, onNew: canAdmin ? () => groupDialog.open(null) : undefined } : undefined} />
         {listed.shown.length === 0 ? (
           <p className="rounded-lg border border-line bg-surface px-4 py-8 text-center text-[13px] text-muted">No templates match.</p>
         ) : (
         <div className="overflow-hidden rounded-lg border border-line bg-surface">
           {canAdmin && shown.length > 1 && <SelectAllRow selection={selection} ids={shownIds} noun="template" />}
-          <GroupedRows label="Templates" sections={sections} items={shown} idOf={(t) => t.id} selection={canAdmin ? selection : undefined} row={(t) => (
+          <GroupedRows label="Templates" sections={sections} items={shown} idOf={(t) => t.id} onEdit={canAdmin ? (g) => groupDialog.open(g) : undefined} selection={canAdmin ? selection : undefined} row={(t) => (
             <li key={t.id} className={cx("group flex items-center gap-3 px-4 py-3", selection.has(t.id) && "bg-accent-wash")} aria-label={t.name}>
               {canAdmin && <RowCheckbox checked={selection.has(t.id)} quiet={selection.count === 0} label={`Select ${t.name}`} onChange={(range) => selection.toggle(t.id, range)} className="mr-1" />}
               <PictureZoom name={t.name} url={t.current ? snapshotIcon(org, t.current.id) : undefined} size={36} />
