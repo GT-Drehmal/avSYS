@@ -6,6 +6,7 @@ the panel itself is in [Install and operate](install.md).
 - [Signing in](#signing-in)
 - [Your account](#your-account)
 - [Organizations and roles](#organizations-and-roles)
+- [Setup steps](#setup-steps)
 - [Making a server](#making-a-server)
 - [The World choice](#the-world-choice)
 - [A server's page](#a-servers-page)
@@ -116,6 +117,28 @@ organization**).
 The **Servers** page lists them newest activity first: the last time each
 was up, or when it was made if that is later. **Sort** puts them by name,
 status or players instead.
+
+### Setup steps
+
+At the top of the **Servers** page, **Finish setting up** lists what you
+have yet to do, with a button that goes straight to where you do it. A
+step goes away once it is done, and the list goes for good once all are.
+
+- **Link your Minecraft account**, on your account page.
+- **Turn on two-factor**, unless everyone in your role already has to.
+- **Add an SSH key**, once you have opened a server's terminal.
+
+Admins and owners also see:
+
+- **Make your first server**, while the organization has none.
+- **Invite people to this organization**, while you are its only member and
+  no invite link is open.
+- **Turn on daily snapshots**, when they are off.
+
+**Hide** puts the list away for you in that organization, in this browser.
+**Help** › **Setup steps** brings it back.
+
+![Finish setting up, in an organization just made](images/setup-steps.png)
 
 ### Roles
 

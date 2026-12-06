@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui";
 import { serverPath } from "../../lib/api";
 import { currentLook, onLook } from "../../lib/look";
+import { useMe } from "../../lib/queries";
+import { sawTerminal } from "../../lib/setupsteps";
 import { useServerContext } from "./ServerPage";
 
 /** The panel's own colour, from its stylesheet. */
@@ -73,6 +75,10 @@ export default function Terminal() {
   const [closed, setClosed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const path = serverPath(server.org, server.name);
+  const me = useMe().data?.user.id;
+  useEffect(() => {
+    if (me) sawTerminal(me);
+  }, [me]);
 
   useEffect(() => {
     const term = new Xterm({

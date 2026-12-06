@@ -39,7 +39,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   icon?: ReactNode;
 }
 
-const buttonClass = (variant: ButtonVariant, size: "sm" | "md", labelled: boolean, className?: string) =>
+export const buttonClass = (variant: ButtonVariant, size: "sm" | "md", labelled: boolean, className?: string) =>
   cx(
     "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors select-none disabled:opacity-50",
     size === "sm" ? "h-7 text-xs" : "h-8 text-[13px]",
@@ -970,9 +970,9 @@ export function PageHeader({ title, description, actions }: { title: ReactNode; 
 }
 
 /** A settings block: what it is on the left, the controls on the right. */
-export function Section({ title, description, region, children }: { title: string; description?: ReactNode; region?: boolean; children: ReactNode }) {
+export function Section({ title, description, region, id, children }: { title: string; description?: ReactNode; region?: boolean; id?: string; children: ReactNode }) {
   return (
-    <section aria-label={region ? title : undefined} className="grid gap-x-10 gap-y-4 border-t border-line py-7 first:border-t-0 first:pt-0 md:grid-cols-[220px_minmax(0,1fr)]">
+    <section id={id} aria-label={region ? title : undefined} className="grid scroll-mt-6 gap-x-10 gap-y-4 border-t border-line py-7 first:border-t-0 first:pt-0 md:grid-cols-[220px_minmax(0,1fr)]">
       <div>
         <h2 className="text-[13px] font-semibold">{title}</h2>
         {description && <p className="mt-1 text-xs leading-relaxed text-muted">{description}</p>}

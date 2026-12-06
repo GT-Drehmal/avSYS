@@ -145,7 +145,8 @@ export function ServerSchedule({ server, canAdmin }: { server: Server; canAdmin:
 
   return (
     <form
-      className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4"
+      id="schedule"
+      className="flex scroll-mt-6 flex-col gap-4 rounded-lg border border-line bg-surface p-4"
       onSubmit={(e) => {
         e.preventDefault();
         save({ enabled: true, minute: shown.minute, keep: shown.keep }, () => setDraft(null));

@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, BookOpen, Check, ChevronsUpDown, Cpu, Globe, LayoutTemplate, ListChecks, LogOut, Plus, Server, Settings, SlidersHorizontal, UserRound, Users } from "lucide-react";
+import { Archive, BookOpen, Check, ListTodo, ChevronsUpDown, Cpu, Globe, LayoutTemplate, ListChecks, LogOut, Plus, Server, Settings, SlidersHorizontal, UserRound, Users } from "lucide-react";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate } from "react-router";
 import { orgIcon, api, atLeast, type Meta, type Org } from "../lib/api";
 import { keys, useAction, useCluster, useLiveServers, useMe, useMeta } from "../lib/queries";
 import { clearSetups } from "../lib/setups";
+import { setSetupHidden, useSetupHidden, useSetupSteps } from "../lib/setupsteps";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { LookMenu } from "./Look";
 import { Picture } from "./Picture";
@@ -206,8 +207,74 @@ function ClusterNotice() {
   );
 }
 
+/**
+ * Goes to the part of a page a link names after its #, once it is drawn:
+ * a page is fetched, and its parts loaded, after the link is followed.
+ */
+function useScrollToHash() {
+  const { pathname, hash } = useLocation();
+  useEffect(() => {
+    const id = decodeURIComponent(hash.slice(1));
+    if (!id) return;
+    let frame = 0;
+    const until = Date.now() + 3000;
+    const look = () => {
+      const el = document.getElementById(id);
+      if (el) el.scrollIntoView({ block: "start" });
+      else if (Date.now() < until) frame = requestAnimationFrame(look);
+    };
+    look();
+    return () => cancelAnimationFrame(frame);
+  }, [pathname, hash]);
+}
+
+/** Help: the guide, and the setup steps again once they have been hidden, while some are left. */
+function Help({ org }: { org?: Org }) {
+  const me = useMe().data!;
+  const navigate = useNavigate();
+  const slug = org?.slug ?? "";
+  const hidden = useSetupHidden(me.user.id, slug);
+  const steps = useSetupSteps(slug, org?.role, hidden);
+  const className =
+    "order-last flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] font-medium text-muted transition-colors hover:bg-raised/60 hover:text-fg md:order-first [&>svg]:size-4";
+  if (!hidden || steps.length === 0) {
+    return (
+      // The documentation, in a tab of its own: what is open here stays.
+      <a href={docsURL} target="_blank" rel="noreferrer" className={className}>
+        <BookOpen />
+        Help
+      </a>
+    );
+  }
+  return (
+    <Menu>
+      <MenuTrigger asChild>
+        <button className={className}>
+          <BookOpen />
+          Help
+        </button>
+      </MenuTrigger>
+      <MenuContent align="start">
+        <MenuItem icon={<BookOpen />} onSelect={() => window.open(docsURL, "_blank", "noreferrer")}>
+          User guide
+        </MenuItem>
+        <MenuItem
+          icon={<ListTodo />}
+          onSelect={() => {
+            setSetupHidden(me.user.id, slug, false);
+            navigate(`/o/${slug}`);
+          }}
+        >
+          Setup steps
+        </MenuItem>
+      </MenuContent>
+    </Menu>
+  );
+}
+
 export function Shell() {
   const { pathname } = useLocation();
+  useScrollToHash();
   const me = useMe().data!;
   const meta = useMeta().data;
   const org = useOrg();
@@ -272,16 +339,7 @@ export function Shell() {
         )}
         <div className="flex items-center gap-2 md:mt-auto md:flex-col md:items-stretch">
           <UsageBars admin={me.user.isAdmin} />
-          {/* The documentation, in a tab of its own: what is open here stays. */}
-          <a
-            href={docsURL}
-            target="_blank"
-            rel="noreferrer"
-            className="order-last flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium text-muted transition-colors hover:bg-raised/60 hover:text-fg md:order-first [&>svg]:size-4"
-          >
-            <BookOpen />
-            Help
-          </a>
+          <Help org={navOrg} />
           <Menu>
             <MenuTrigger asChild>
               <button className="flex h-10 w-full min-w-0 flex-1 items-center md:flex-none gap-2.5 rounded-md px-1.5 text-left hover:bg-raised">

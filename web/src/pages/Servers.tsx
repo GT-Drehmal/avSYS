@@ -7,6 +7,7 @@ import { Faces } from "../components/Faces";
 import { Picture } from "../components/Picture";
 import { ListBar } from "../components/ListBar";
 import { ServerActions } from "../components/ServerActions";
+import { SetupSteps } from "../components/SetupSteps";
 import { SoftwareLogo } from "../components/SoftwareLogo";
 import { useOrg } from "../components/Shell";
 import { Button, Confirm, CopyText, Empty, PageHeader, RowCheckbox, LinkStatusDot, SelectionBar, Loading, Toggle } from "../components/ui";
@@ -205,6 +206,7 @@ export function Servers() {
   return (
     <>
       <PageHeader title="Servers" description={membership?.name} actions={newButton} />
+      <SetupSteps />
       {servers.isPending ? (
         <Loading />
       ) : servers.isError ? (

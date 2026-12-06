@@ -84,8 +84,19 @@ test.beforeEach(async ({ as, page }) => {
 
 test("servers", async ({ page }) => {
   await page.goto("/o/friends");
+  // The setup steps have a picture of their own.
+  await page.getByRole("region", { name: "Finish setting up" }).getByRole("button", { name: "Hide" }).click();
   await expect(page.getByRole("listitem").filter({ hasText: "Lobby" })).toContainText("Asleep");
   await shot(page, "servers");
+});
+
+test("setup steps", async ({ page, org }) => {
+  // An organization just made, as its owner finds it.
+  await page.goto(`/o/${await org([])}`);
+  const card = page.getByRole("region", { name: "Finish setting up" });
+  await expect(card.locator("[data-step]")).toHaveCount(4);
+  await page.waitForLoadState("networkidle").catch(() => {});
+  await card.screenshot({ path: "../docs/images/setup-steps.png", animations: "disabled" });
 });
 
 test("new server", async ({ page }) => {

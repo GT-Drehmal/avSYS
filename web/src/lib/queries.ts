@@ -76,8 +76,8 @@ export const useMe = () =>
     staleTime: 60_000,
   });
 
-export const useServers = (org: string) =>
-  useQuery({ queryKey: keys.servers(org), queryFn: () => api.get<Server[]>(`/orgs/${org}/servers`) });
+export const useServers = (org: string, enabled = true) =>
+  useQuery({ queryKey: keys.servers(org), queryFn: () => api.get<Server[]>(`/orgs/${org}/servers`), enabled });
 
 /** One server, read from the organization's list so both views share a cache entry. */
 export function useServer(org: string, name: string) {
@@ -289,8 +289,8 @@ export const useOrgSnapshots = (org: string) =>
 /** An organization's recently deleted snapshots. */
 export const useBin = (org: string, enabled = true) => useQuery({ queryKey: keys.bin(org), queryFn: () => api.get<BinList>(`/orgs/${org}/bin`), enabled });
 
-export const useBackupPolicy = (org: string) =>
-  useQuery({ queryKey: keys.backupPolicy(org), queryFn: () => api.get<BackupPolicy>(`/orgs/${org}/backup-policy`) });
+export const useBackupPolicy = (org: string, enabled = true) =>
+  useQuery({ queryKey: keys.backupPolicy(org), queryFn: () => api.get<BackupPolicy>(`/orgs/${org}/backup-policy`), enabled });
 
 /** What an organization's New server form starts with: none for who may not make servers. */
 export const useServerDefaults = (org: string, enabled = true) =>

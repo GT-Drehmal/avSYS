@@ -87,6 +87,7 @@ function Minecraft() {
   }, [check]);
   return (
     <Section
+      id="minecraft"
       title="Minecraft accounts"
       description="The accounts you play as. Your main one is shown beside your name. Viewers can only join with verified accounts."
     >
@@ -201,7 +202,7 @@ function SSHKeys() {
   const importKeys = useAction(() => api.post<{ added: number }>("/me/ssh-keys/import", { githubUsername: githubUser }), [sshKeys]);
 
   return (
-    <Section title="SSH keys" description="For SSH and VS Code access to servers.">
+    <Section id="ssh-keys" title="SSH keys" description="For SSH and VS Code access to servers.">
       {keysQuery.data && keysQuery.data.length > 0 ? (
         <ul className="overflow-hidden rounded-md border border-line bg-surface">
           {keysQuery.data.map((k) => (
