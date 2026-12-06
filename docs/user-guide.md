@@ -155,8 +155,8 @@ Each is in one group at most, or none.
 | Role | Can |
 | --- | --- |
 | Viewer | See servers, their status, console and snapshots |
-| Operator | Also start, stop and restart servers, run commands, use files, the terminal and SSH, take snapshots, and save worlds to the library |
-| Admin | Also make, change, copy and delete servers; restore, name and delete snapshots; make servers from them; set the backup schedule; manage templates and player lists; invite people and change their roles |
+| Operator | Also start, stop and restart servers, run commands, use files, the terminal and SSH, take snapshots, save worlds to the library, and move worlds between groups |
+| Admin | Also make, change, copy and delete servers; restore, name and delete snapshots; make servers from them; set the backup schedule; manage templates, groups and player lists; invite people and change their roles |
 | Owner | Also make and change other owners, change the organization's name and picture, and delete it |
 
 The panel's administrator acts as an owner in every organization they are
