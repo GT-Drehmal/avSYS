@@ -198,7 +198,8 @@ test("the library saves the world picked from a server's, or a snapshot's", asyn
   await page.getByRole("button", { name: "Add world" }).first().click();
   dialog = page.getByRole("dialog", { name: "Add a world" });
   await dialog.getByRole("group", { name: "From" }).getByRole("button", { name: "Snapshot" }).click();
-  await dialog.getByRole("button", { name: /survival/ }).first().click();
+  await dialog.getByRole("list", { name: "Servers with snapshots" }).getByRole("button", { name: /survival/i }).click();
+  await dialog.getByRole("list", { name: "Snapshots" }).getByRole("button").first().click();
   await expect(dialog.getByRole("list", { name: "Its worlds" }).getByRole("button", { name: /^Hub/ })).toContainText("hub · 300 KB");
 });
 
@@ -214,18 +215,17 @@ test("a snapshot's details list its worlds and their sizes", async ({ page }) =>
   await expect(list.getByRole("listitem").nth(1)).toContainText("Lava Risingarena_lava · 600 KB");
 });
 
-test("a template's own world is put in place of one of a server's", async ({ page, org, api }) => {
+test("a template's own world is put in place of one of a server's", async ({ page, org }) => {
   const slug = await org(["maps"]);
   await stopped(page, slug, "maps");
   const asked = await imports(page, slug, "maps");
   const island = {
     id: "t9", name: "Island", description: "", createdBy: "owner", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), current: null, versions: [],
-    settingsOnly: false, spec: { loader: "paper", version: "1.21.4", resources: { memory: "2Gi" }, storage: { size: "5Gi" } },
+    settingsOnly: true, spec: { loader: "paper", version: "1.21.4", resources: { memory: "2Gi" }, storage: { size: "5Gi" } },
     world: "own", ownWorld: { root: "world", name: "Island", version: "1.21.4", size: 4096 },
   };
   const plain = { ...island, id: "t8", name: "Plain", world: "new", ownWorld: undefined };
   await page.route(new RegExp(`/api/v1/orgs/${slug}/templates$`), (route) => route.fulfill({ json: [island, plain] }));
-  void api;
   await page.goto(`/o/${slug}/s/maps/settings`);
   await row(page, "Hub").getByRole("button", { name: "Actions for Hub" }).click();
   await page.getByRole("menuitem", { name: "Replace" }).click();

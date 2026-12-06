@@ -396,7 +396,7 @@ export function ReplaceWorld({ server }: { server: Server }) {
                 </Button>
               </div>
             ) : (
-              <TemplatePicker org={server.org} onPick={pickTemplate} only={(t) => !!t.ownWorld && !t.settingsOnly} />
+              <TemplatePicker org={server.org} onPick={pickTemplate} only={(t) => !!t.ownWorld} />
             )
           ) : from === "library" ? (
             picked ? (
