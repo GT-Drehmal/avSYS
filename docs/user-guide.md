@@ -127,9 +127,10 @@ Admins sort the organization's servers, library worlds and templates into
 three, so a group can hold an event's server, its maps and its template.
 Each is in one group at most, or none.
 
-- **Make groups** in **Settings → Groups**: a name and, if you like, a
-  colour. Rename, recolour or delete them there. Deleting a group leaves
-  what was in it in no group.
+- **Make groups** in **Settings → Groups**, or with **Sort → New group**
+  on a list: a name and, if you like, a colour. Rename, recolour or delete
+  one from **Settings → Groups**, or with the pencil by its name in a list
+  (admins and owners). Deleting a group leaves what was in it in no group.
 - **Put something in a group** from its row's **⋯** menu (**Group**),
   for several at once with the **Group** button that shows when they are
   selected, or on its form: a server's **Settings → General**, the New
@@ -138,7 +139,8 @@ Each is in one group at most, or none.
   admins' to move.
 - **The lists** show each group as a part of its own, with how many are in
   it, in order of the groups' names and those in no group last. Press a
-  group's name to fold it away; it stays folded in this browser. The
+  group's name to fold it away; it stays folded in this browser, and its
+  tick still selects all of it. What is ticked stays ticked when folded. The
   search, **Filter** and **Sort** work inside the groups. **Filter → Group**
   shows only some groups. **Sort → Show groups** switches the parts off, and
   each row then says its group.

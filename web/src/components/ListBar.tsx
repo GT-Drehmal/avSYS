@@ -1,7 +1,7 @@
-import { ArrowUpDown, ListFilter, SlidersHorizontal, X } from "lucide-react";
+import { ArrowUpDown, ListFilter, Plus, SlidersHorizontal, X } from "lucide-react";
 import type { ReactNode } from "react";
 import type { List } from "../lib/list";
-import { Button, Menu, MenuCheck, MenuContent, MenuLabel, MenuRadio, MenuRadioGroup, MenuSeparator, MenuTrigger, SearchBox } from "./ui";
+import { Button, Menu, MenuCheck, MenuContent, MenuItem, MenuLabel, MenuRadio, MenuRadioGroup, MenuSeparator, MenuTrigger, SearchBox } from "./ui";
 
 /** What goes above a list: its search, and how it is put in order and narrowed. */
 export function ListBar<T>({
@@ -15,13 +15,14 @@ export function ListBar<T>({
   label: string;
   /** The search alone. */
   plain?: boolean;
-  /** Whether the list is shown in its groups, where it has any. */
-  grouping?: { on: boolean; toggle: () => void };
+  /** Whether the list is shown in its groups, where it has any, and for an admin, a new group. */
+  grouping?: { on: boolean; toggle?: () => void; onNew?: () => void };
   children?: ReactNode;
 }) {
   const filters = list.filters.filter((f) => f.choices.length > 1 || f.choices.some((c) => c.on));
   const chips = filters.flatMap((f) => f.choices.filter((c) => c.on).map((c) => ({ ...c, key: f.key, filter: f.label })));
-  const sorting = list.total > 1 && list.sorts.length > 1;
+  // Where there is little to sort, the menu is still there to make a group from.
+  const sorting = (list.total > 1 && list.sorts.length > 1) || !!grouping?.onNew;
   const current = list.sorts.find((s) => s.key === list.sort)?.label;
 
   const sortItems = (
@@ -34,13 +35,16 @@ export function ListBar<T>({
           </MenuRadio>
         ))}
       </MenuRadioGroup>
-      {grouping && (
-        <>
-          <MenuSeparator />
-          <MenuCheck checked={grouping.on} onChange={grouping.toggle}>
-            Show groups
-          </MenuCheck>
-        </>
+      {grouping && (grouping.toggle || grouping.onNew) && <MenuSeparator />}
+      {grouping?.toggle && (
+        <MenuCheck checked={grouping.on} onChange={grouping.toggle}>
+          Show groups
+        </MenuCheck>
+      )}
+      {grouping?.onNew && (
+        <MenuItem icon={<Plus />} onSelect={grouping.onNew}>
+          New group
+        </MenuItem>
       )}
     </>
   );
