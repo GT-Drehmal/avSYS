@@ -355,6 +355,20 @@ interface Values {
 }
 
 /** Whether two choices of saved lists are the same lists, in any order. */
+/**
+ * The accounts known of the players a new server's lists name, so that each
+ * stays the player it was though their name has changed: none for a name
+ * typed in, which the panel looks up.
+ */
+function playerUUIDsFor(names: string[], known: Record<string, string>): Pick<ServerSpec, "playerUUIDs"> {
+  const out: Record<string, string> = {};
+  for (const name of names) {
+    const uuid = known[name.toLowerCase()];
+    if (uuid) out[name.toLowerCase()] = uuid;
+  }
+  return Object.keys(out).length > 0 ? { playerUUIDs: out } : {};
+}
+
 const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
 
 /** The server.properties entries the form has a control of its own for. The rest are "other properties". */
@@ -1122,6 +1136,7 @@ export function ServerForm({
       ...(v.autoOp !== "operator" ? { autoOp: v.autoOp as ServerSpec["autoOp"] } : {}),
       ...(lines(v.whitelist).length > 0 ? { whitelist: lines(v.whitelist) } : {}),
       ...(lines(v.ops).length > 0 ? { ops: lines(v.ops) } : {}),
+      ...playerUUIDsFor([...lines(v.whitelist), ...lines(v.ops)], { ...base?.playerUUIDs, ...(found && found.properties["online-mode"]?.toLowerCase() !== "false" ? found.playerUUIDs : {}) }),
       ...(v.whitelistLists.length > 0 ? { whitelistLists: v.whitelistLists } : {}),
       ...(v.opLists.length > 0 ? { opLists: v.opLists } : {}),
       ...(v.sleep && routed ? { sleep: { enabled: true, idleMinutes: Number(v.idleMinutes) || 15 } } : {}),

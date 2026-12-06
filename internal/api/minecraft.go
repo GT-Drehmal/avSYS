@@ -733,6 +733,21 @@ func (s *Server) syncOps(ctx context.Context, mc *avsysv1.MinecraftServer, membe
 	var failed error
 	fg := s.floodgateOf(ctx, fresh)
 	uuids := knownUUIDs(members, saved, fg)
+	// The players its settings name by account: put on and taken off by
+	// it, wherever the game lets them be.
+	byAccount := s.byAccount(ctx, fresh)
+	if !byAccount && fresh.Spec.ByAccount() && len(fresh.Spec.PlayerUUIDs) > 0 {
+		// Its server.properties has online-mode off, which its settings do
+		// not say: the game makes UUIDs of its own, and is given names.
+		fresh.Spec.PlayerUUIDs = nil
+		changed = true
+	}
+	account := func(name string) string {
+		if !byAccount {
+			return ""
+		}
+		return fresh.Spec.PlayerUUID(name)
+	}
 	for _, list := range roleLists {
 		made := splitNames(fresh.Annotations[list.note])
 		wanted := withKept(wantedOn(list, &fresh.Spec, members, saved, fg), list.kept(&fresh.Spec))
@@ -743,6 +758,20 @@ func (s *Server) syncOps(ctx context.Context, mc *avsysv1.MinecraftServer, membe
 		known := err == nil
 		if !known {
 			s.Log.Debug("could not read a server's list", "server", key.String(), "list", list.what, "error", err)
+		}
+		if known && byAccount {
+			// Who the game put on it for a name in the settings that has no
+			// account noted yet is that name's.
+			if fillFromGame(&fresh.Spec, players) {
+				changed = true
+			}
+			// One on it by the name they had is on it by the one they have.
+			players = followRenames(&fresh.Spec, notedNames(fresh), players)
+		}
+		for name, uuid := range fresh.Spec.PlayerUUIDs {
+			if byAccount {
+				uuids[name] = uuid
+			}
 		}
 		on := playerNames(players)
 		// A player named in the settings by UUID, as Settings keeps a
@@ -778,6 +807,30 @@ func (s *Server) syncOps(ctx context.Context, mc *avsysv1.MinecraftServer, membe
 		// the UUID Floodgate gives them, and come off it so: the game cannot
 		// look up their names (see bedrock.go).
 		var fileAdd, fileRemove []listedPlayer
+		// Those named in the settings by account go on and off the
+		// whitelist by its file and UUID: the game would look a name up,
+		// and an old one may be someone else's now. An operator is made by
+		// name, once it is known to be theirs (see opsByAccount).
+		if list.key == "whitelist" {
+			add = slices.DeleteFunc(add, func(name string) bool {
+				if uuid := account(name); uuid != "" && hasName(list.kept(&fresh.Spec), name) {
+					fileAdd = append(fileAdd, listedPlayer{Name: name, UUID: uuid})
+					return true
+				}
+				return false
+			})
+			remove = slices.DeleteFunc(remove, func(name string) bool {
+				if uuid := account(name); uuid != "" {
+					fileRemove = append(fileRemove, listedPlayer{Name: name, UUID: uuid})
+					return true
+				}
+				return false
+			})
+		} else {
+			var renamed bool
+			add, renamed = s.opsByAccount(ctx, fresh, listKey, add, account)
+			changed = changed || renamed
+		}
 		if list.key == "whitelist" {
 			add = slices.DeleteFunc(add, func(name string) bool {
 				ps, ok := bedrock[strings.ToLower(name)]
@@ -805,6 +858,12 @@ func (s *Server) syncOps(ctx context.Context, mc *avsysv1.MinecraftServer, membe
 		// comes off once the game has it on.
 		hold := list.key == "whitelist" && s.gameWhitelistOff(ctx, fresh)
 		if hold {
+			// Put on by the file once the whitelist is on.
+			for _, p := range fileAdd {
+				if account(p.Name) != "" {
+					s.autoOps.leaveOut(listKey, p.Name, missingSoon)
+				}
+			}
 			remove, fileAdd, fileRemove = nil, nil, nil
 		}
 		if len(add) == 0 && len(remove) == 0 && len(fileAdd) == 0 && len(fileRemove) == 0 && sameNames(from, made) {
@@ -885,12 +944,67 @@ func (s *Server) syncOps(ctx context.Context, mc *avsysv1.MinecraftServer, membe
 			s.Log.Info(list.what+" brought in step with roles", "server", key.String(), "added", add, "removed", remove)
 		}
 	}
+	// The accounts of players no longer on its lists, nor noted as put on
+	// them by the panel, are not kept.
+	if tidyPlayerUUIDs(&fresh.Spec, notedNames(fresh)) {
+		changed = true
+	}
 	if changed {
 		if err := s.Client.Patch(ctx, fresh, client.MergeFrom(orig)); err != nil {
 			return err
 		}
 	}
 	return failed
+}
+
+// opsByAccount readies the operators to add to a running server for the
+// players its settings name by account: each is made one by the name the
+// account has now, as Mojang says. The game looks the name up itself, and
+// an old one may be someone else's by now. One whose name is someone
+// else's is renamed in the settings first; one Mojang cannot say of now is
+// left for a little while. account is the UUID of a name in the settings.
+func (s *Server) opsByAccount(ctx context.Context, mc *avsysv1.MinecraftServer, listKey string, add []string, account func(string) string) (out []string, renamed bool) {
+	var check []string
+	for _, name := range add {
+		if account(name) != "" && hasName(mc.Spec.Ops, name) {
+			check = append(check, name)
+		}
+	}
+	if len(check) == 0 {
+		return add, false
+	}
+	lookup, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	found, _, _ := s.minecraftProfiles(lookup, check)
+	names := map[string]string{}
+	for _, name := range add {
+		uuid := account(name)
+		if uuid == "" || !hasName(check, name) {
+			out = append(out, name)
+			continue
+		}
+		if a, ok := found[strings.ToLower(name)]; ok && bareUUID(a.UUID) == bareUUID(uuid) {
+			out = append(out, name)
+			continue
+		}
+		// Another's, nobody's, or not known now: by the account's name now.
+		now, err := s.currentName(lookup, bareUUID(uuid))
+		if err != nil {
+			s.autoOps.leaveOut(listKey, name, missingSoon)
+			s.Log.Warn("could not look up an operator's name; trying again soon", "server", mc.Namespace+"/"+mc.Name, "player", name)
+			continue
+		}
+		s.keptNameChecks.Store(bareUUID(uuid), time.Now())
+		if !strings.EqualFold(now, name) {
+			names[bareUUID(uuid)] = now
+		}
+		out = append(out, now)
+	}
+	if len(names) > 0 && renameKept(mc, names) {
+		renamed = true
+		s.Log.Info("players in a server's settings were renamed", "server", mc.Namespace+"/"+mc.Name, "now", names)
+	}
+	return out, renamed
 }
 
 // bedrockByUUID is who of a list's Bedrock players are on a whitelist by
@@ -1214,6 +1328,9 @@ func (s *Server) opsTick(ctx context.Context) {
 		// changed. A name changed here is acted on with the next look.
 		s.refreshListNames(ctx, org.ID, &names)
 	}
+	// And players named in servers' own lists, of every server: one that
+	// is not running is given them as it starts.
+	s.refreshKeptNames(ctx, all.Items, &names)
 }
 
 // noteRoleLists sets a server's notes of which players the panel put on

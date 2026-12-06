@@ -547,9 +547,23 @@ spec:
                     type: array
                 type: object
               ops:
+                description: Ops and Whitelist are players by name, or by UUID.
                 items:
                   type: string
                 type: array
+              playerUUIDs:
+                additionalProperties:
+                  type: string
+                description: |-
+                  PlayerUUIDs is the account of each player Ops and Whitelist name, by
+                  the name lowercased, so that an entry follows the player through a
+                  change of name: the server is given them by UUID, and the panel keeps
+                  the names current. The panel fills it in as names are added, from the
+                  game's files, the accounts it knows or Mojang. A name with none, as
+                  one written by hand is until then, is given to the game by name. Not
+                  used where online-mode is false.
+                maxProperties: 2000
+                type: object
               ports:
                 description: |-
                   Ports are what mods and plugins listen on beside the game: voice
