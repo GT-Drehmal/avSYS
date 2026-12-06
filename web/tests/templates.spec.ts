@@ -317,7 +317,7 @@ test("a server made from a template of settings has its players by the accounts 
   await api("owner").post(`/orgs/${slug}/templates`, {
     name: "Friends",
     description: "",
-    spec: { loader: "paper", version: "1.21.4", resources: { memory: "4Gi" }, storage: { size: "10Gi" }, whitelist: ["Stefan"], ops: ["Stefan"], playerUUIDs: { stefan, gone: "ec561538-f3fd-461d-aff5-086b22154bce" } },
+    spec: { loader: "paper", version: "1.21.4", resources: { memory: "4Gi" }, storage: { size: "10Gi" }, properties: { "white-list": "true" }, whitelist: ["Stefan"], ops: ["Stefan"], playerUUIDs: { stefan, gone: "ec561538-f3fd-461d-aff5-086b22154bce" } },
   });
   await as("owner");
   await page.goto(`/o/${slug}/templates`);
