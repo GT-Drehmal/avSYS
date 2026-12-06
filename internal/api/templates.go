@@ -87,6 +87,10 @@ type templateView struct {
 	// ExtraFlags are the launch flags it was given itself, for one template
 	// asked for: those its version's files brought are not said apart.
 	ExtraFlags string `json:"extraFlags,omitempty"`
+	// Group is the ID of the organization's group it is in, "" for none.
+	Group string `json:"group"`
+	// ArchivedAt is when it was archived, for one that is.
+	ArchivedAt *time.Time `json:"archivedAt,omitempty"`
 }
 
 // versionsOf are a template's versions among an organization's snapshots,
@@ -104,7 +108,7 @@ func versionsOf(list []backup.Snapshot, id string) []backup.Snapshot {
 // templateOf is a template as it is shown, with its versions found among
 // the organization's snapshots.
 func templateOf(t *store.Template, list []backup.Snapshot) templateView {
-	v := templateView{ID: t.ID, Name: t.Name, Description: t.Description, CreatedBy: t.CreatedBy, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, Versions: versionsOf(list, t.ID)}
+	v := templateView{ID: t.ID, Name: t.Name, Description: t.Description, CreatedBy: t.CreatedBy, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, Versions: versionsOf(list, t.ID), Group: t.Group, ArchivedAt: archivedAt(t.Archived)}
 	for i := range v.Versions {
 		if v.Versions[i].Lineage == t.Current {
 			v.Current = &v.Versions[i]
@@ -264,6 +268,9 @@ func (s *Server) createTemplate(w http.ResponseWriter, r *http.Request, u *store
 		// Changes are what it has other than the server, snapshot or
 		// template it is made from, as a copy's request asks for them.
 		Changes json.RawMessage
+		// Group is the group it is in, "" for none. Left out, it is in the
+		// group of the server or template it is made from.
+		Group *string
 	}
 	if err := decode(r, &in); err != nil {
 		return err
@@ -271,6 +278,18 @@ func (s *Server) createTemplate(w http.ResponseWriter, r *http.Request, u *store
 	name, description, err := templateWords(in.Name, in.Description)
 	if err != nil {
 		return err
+	}
+	if in.Group != nil {
+		group, err := s.checkGroup(r.Context(), a, *in.Group)
+		if err != nil {
+			return err
+		}
+		in.Group = &group
+	}
+	// Puts one made in its group: the one given, or otherwise.
+	grouped := func(t *store.Template, otherwise string) {
+		s.keepGroup(r.Context(), a, store.GroupTemplate, t.ID, in.Group, otherwise)
+		t.Group, _ = s.Store.GroupOf(r.Context(), a.Org.ID, store.GroupTemplate, t.ID)
 	}
 	sources := 0
 	for _, given := range []bool{len(in.Spec) > 0, in.Server != "", in.Snapshot != "", in.Template != ""} {
@@ -314,6 +333,15 @@ func (s *Server) createTemplate(w http.ResponseWriter, r *http.Request, u *store
 		} else if err != nil {
 			return err
 		}
+		// In the group of the template it is a copy of, or of the server the
+		// snapshot is of.
+		otherwise := ""
+		if in.Template != "" {
+			otherwise, _ = s.Store.GroupOf(r.Context(), a.Org.ID, store.GroupTemplate, in.Template)
+		} else if snap, err := s.Backups.Get(r.Context(), a.Org.Slug, id); err == nil && !isTemplate(snap) {
+			otherwise = s.serverGroupByName(r.Context(), a, snap.Server)
+		}
+		grouped(t, otherwise)
 		return s.copyTemplateVersion(w, r, u, a, t, id, changes, true)
 	}
 	if len(in.Spec) > 0 {
@@ -327,6 +355,7 @@ func (s *Server) createTemplate(w http.ResponseWriter, r *http.Request, u *store
 		} else if err != nil {
 			return err
 		}
+		grouped(t, "")
 		s.audit(r.Context(), u, a.Org, "template.create", t.Name, "")
 		writeJSON(w, http.StatusCreated, templateOf(t, nil))
 		return nil
@@ -345,6 +374,7 @@ func (s *Server) createTemplate(w http.ResponseWriter, r *http.Request, u *store
 	} else if err != nil {
 		return err
 	}
+	grouped(t, s.groupOfServer(r.Context(), mc))
 	return s.saveTemplateVersion(w, r, u, a, t, mc, changes, true)
 }
 
@@ -758,9 +788,20 @@ func (s *Server) updateTemplate(w http.ResponseWriter, r *http.Request, u *store
 		// Changes are more for one saved from a server, laid over those it
 		// has, as a copy's request asks for them.
 		Changes json.RawMessage
+		// Group is the group it is in, "" for none.
+		Group *string
+		// Archived archives it, or takes it out of the archive.
+		Archived *bool
 	}
 	if err := decode(r, &in); err != nil {
 		return err
+	}
+	if in.Group != nil {
+		group, err := s.checkGroup(r.Context(), a, *in.Group)
+		if err != nil {
+			return err
+		}
+		in.Group = &group
 	}
 	if len(in.Changes) > 0 {
 		if v.SettingsOnly || v.Current == nil {
@@ -811,6 +852,16 @@ func (s *Server) updateTemplate(w http.ResponseWriter, r *http.Request, u *store
 		return templateNameTaken(t.Name)
 	} else if err != nil {
 		return err
+	}
+	if in.Group != nil && *in.Group != t.Group {
+		if err := s.setGroupOf(r.Context(), u, a, store.GroupTemplate, t.ID, t.Name, *in.Group); err != nil {
+			return err
+		}
+	}
+	if in.Archived != nil && *in.Archived != !t.Archived.IsZero() {
+		if err := s.setArchived(r.Context(), u, a, store.GroupTemplate, t.ID, t.Name, *in.Archived); err != nil {
+			return err
+		}
 	}
 	s.audit(r.Context(), u, a.Org, "template.edit", t.Name, "")
 	_, v, err = s.template(r.Context(), a, t.ID)

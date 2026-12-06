@@ -91,6 +91,12 @@ const (
 	// ports of a server that shares the router's address, as name=port,...
 	// They are the server's for as long as it has those ports.
 	AnnotationPublicPorts = "avsys.dev/public-ports"
+	// AnnotationArchived is set on a server put away: it is stopped and has
+	// no pod, so it takes no memory, and cannot be started or woken until it
+	// is taken off. "kept" keeps its volume; "freed" removed it, and the
+	// server's files are only in its snapshots, the newest of which is put
+	// back when it is unarchived.
+	AnnotationArchived = "avsys.dev/archived"
 	// AnnotationRestart is copied to the pod template; changing it rolls the pod.
 	AnnotationRestart = "avsys.dev/restarted-at"
 )

@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, MoreHorizontal, Pencil, Plus, Trash2, Upload } from "lucide-react";
-import { useRef, useState } from "react";
+import { Archive, ArchiveRestore, Download, MoreHorizontal, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { ArchivedSwitch, archiveItems, useArchivedView } from "../components/Archive";
+import { useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { PictureChange, PictureZoom } from "../components/Picture";
 import { useOrg } from "../components/Shell";
@@ -11,9 +12,10 @@ import { ProjectIcon } from "../components/ModrinthSearch";
 import { Button, Confirm, cx, Empty, Field, Input, Loading, Menu, MenuContent, MenuItem, MenuTrigger, Modal, Notice, PageHeader, RowCheckbox, SelectAllRow, SelectionBar, Spinner, Toggle } from "../components/ui";
 import { NotesField } from "../components/Notes";
 import { ListBar } from "../components/ListBar";
+import { GroupButton, GroupField, groupFilter, GroupedRows, GroupSubmenu, GroupTag, moveToGroup, useGroupDialog, useGroupList, useSections } from "../components/Groups";
 import { McText } from "../components/McText";
 import { cancelled, UploadProgress, useUpload } from "../components/Uploading";
-import { api, ApiError, atLeast, qs, type LibraryWorld, type ResourcePack, type Server, type Snapshot, type WorldDatapack, worldDatapackIcon, worldIcon } from "../lib/api";
+import { api, ApiError, atLeast, qs, type Group, type LibraryWorld, type ResourcePack, type Server, type Snapshot, type WorldDatapack, worldDatapackIcon, worldIcon } from "../lib/api";
 import { ArchiveError } from "../lib/archive";
 import { ago, bytes } from "../lib/format";
 import { keys, useMeta, useWorlds } from "../lib/queries";
@@ -47,8 +49,32 @@ export function Worlds() {
   const membership = useOrg();
   const meta = useMeta().data;
   const worlds = useWorlds(org);
-  const listed = useList(worlds.data ?? [], worldList);
-  const { shown } = listed;
+  const groups = useGroupList(org);
+  const groupDialog = useGroupDialog(org);
+  const qc = useQueryClient();
+  const options = useMemo(() => ({ ...worldList, filters: [...(worldList.filters ?? []), groupFilter<LibraryWorld>(groups.list, (w) => w.group)] }), [groups.list]);
+  // Archived ones are listed apart.
+  const [archivedView, setArchivedView] = useArchivedView();
+  const archivedCount = worlds.data?.filter((w) => w.archivedAt).length ?? 0;
+  const inView = useMemo(() => (worlds.data ?? []).filter((w) => !!w.archivedAt === archivedView), [worlds.data, archivedView]);
+  const listed = useList(inView, options);
+  const sections = useSections(org, "worlds", listed.shown, groups.list, (w) => w.group);
+  // In the order they are shown: each group's in turn where they are in groups.
+  // Those in a folded group are still there to tick; only a search hides any.
+  const shown = sections.shown ? sections.sections.flatMap((p) => p.items) : listed.shown;
+  const [grouping, setGrouping] = useState(false);
+  const move = async (chosen: LibraryWorld[], to: Group | null) => {
+    setGrouping(true);
+    await moveToGroup(org, "world", chosen.map((w) => ({ id: w.id, name: w.name })), to);
+    await qc.invalidateQueries({ queryKey: keys.worlds(org) });
+    setGrouping(false);
+  };
+  const archive = async (chosen: LibraryWorld[], on: boolean) => {
+    setGrouping(true);
+    await archiveItems(org, "world", chosen.map((w) => ({ id: w.id, name: w.name })), on);
+    await qc.invalidateQueries({ queryKey: keys.worlds(org) });
+    setGrouping(false);
+  };
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<LibraryWorld | null>(null);
   const [looking, setLooking] = useState<LibraryWorld | null>(null);
@@ -97,14 +123,17 @@ export function Worlds() {
         <Empty title="No worlds yet">Upload a map, or save a server's world.</Empty>
       ) : (
         <>
-          <ListBar list={listed} label="Search worlds" />
-          {shown.length === 0 ? (
-            <p className="rounded-lg border border-line bg-surface px-4 py-8 text-center text-[13px] text-muted">No worlds match.</p>
+          <ListBar list={listed} label="Search worlds" grouping={sections.available || canDelete ? { on: sections.on, toggle: sections.available ? sections.toggle : undefined, onNew: canDelete ? () => groupDialog.open(null) : undefined } : undefined}>
+            <ArchivedSwitch on={archivedView} count={archivedCount} onChange={setArchivedView} />
+          </ListBar>
+          {listed.shown.length === 0 ? (
+            <p className="rounded-lg border border-line bg-surface px-4 py-8 text-center text-[13px] text-muted">
+              {listed.total > 0 ? "No worlds match." : archivedView ? "No archived worlds." : "Every world is archived."}
+            </p>
           ) : (
             <div className="overflow-hidden rounded-lg border border-line bg-surface">
               {canDelete && shown.length > 1 && <SelectAllRow selection={selection} ids={shownIds} noun="world" />}
-              <ul className="flex flex-col divide-y divide-line" aria-label="Worlds">
-              {shown.map((w) => (
+              <GroupedRows label="Worlds" sections={sections} items={shown} idOf={(w) => w.id} onEdit={canDelete ? (g) => groupDialog.open(g) : undefined} selection={canDelete ? selection : undefined} row={(w) => (
                 <li key={w.id} className={cx("group flex items-center gap-3 px-4 py-3", selection.has(w.id) && "bg-accent-wash")} aria-label={w.name}>
                   {canDelete && <RowCheckbox checked={selection.has(w.id)} quiet={selection.count === 0} label={`Select ${w.name}`} onChange={(range) => selection.toggle(w.id, range)} className="mr-1" />}
                   <PictureZoom name={w.name} url={worldIcon(org, w.id)} retryKey={w.updatedAt} size={36} path={canAdd ? `/orgs/${org}/worlds/${w.id}/icon` : undefined} />
@@ -114,6 +143,7 @@ export function Worlds() {
                       <button type="button" onClick={() => setLooking(w)} className="max-w-full rounded-sm text-left hover:text-accent" aria-label={`About ${w.name}`} title={w.name}>
                         <span className="line-clamp-2 break-words">{w.name}</span>
                       </button>
+                      {!sections.shown && <GroupTag group={groups.byId.get(w.group)} className="ml-2 align-middle font-normal max-sm:hidden" />}
                     </p>
                     {w.description && <p className="line-clamp-2 text-xs text-muted">{w.description}</p>}
                     <p className={cx("mt-0.5 text-xs", w.error ? "text-danger" : "text-faint", w.saving && "flex items-center gap-1.5")}>
@@ -154,6 +184,10 @@ export function Worlds() {
                         <MenuItem icon={<Download />} disabled={!w.ready} onSelect={() => window.location.assign(`/api/v1/orgs/${org}/worlds/${w.id}/archive`)}>
                           Download
                         </MenuItem>
+                        <GroupSubmenu groups={groups.list} current={w.group} onPick={(g) => void move([w], g)} onNew={canDelete ? () => groupDialog.open(null, (made) => void move([w], made)) : undefined} />
+                        <MenuItem icon={w.archivedAt ? <ArchiveRestore /> : <Archive />} onSelect={() => void archive([w], !w.archivedAt)}>
+                          {w.archivedAt ? "Unarchive" : "Archive"}
+                        </MenuItem>
                         {canDelete && (
                           <MenuItem icon={<Trash2 />} danger disabled={w.saving} onSelect={() => setDeleting(w)}>
                             Delete
@@ -163,8 +197,7 @@ export function Worlds() {
                     </Menu>
                   )}
                 </li>
-              ))}
-            </ul>
+              )} />
             </div>
           )}
         </>
@@ -174,7 +207,21 @@ export function Worlds() {
       {latest(editing) && <EditWorld key={editing?.id} org={org} world={latest(editing)!} onClose={() => setEditing(null)} />}
       {latest(looking) && <WorldDetails org={org} world={latest(looking)!} onClose={() => setLooking(null)} />}
       <DeleteWorld org={org} world={deleting} onClose={() => setDeleting(null)} />
-      {canDelete && <DeleteWorlds org={org} chosen={list.filter((w) => selection.has(w.id))} selection={selection} />}
+      {canDelete && (
+        <DeleteWorlds org={org} chosen={list.filter((w) => selection.has(w.id))} selection={selection}>
+          <GroupButton
+            groups={groups.list}
+            chosen={list.filter((w) => selection.has(w.id)).map((w) => w.group)}
+            busy={grouping}
+            onPick={(g) => void move(list.filter((w) => selection.has(w.id)), g).then(selection.clear)}
+            onNew={() => groupDialog.open(null, (made) => void move(list.filter((w) => selection.has(w.id)), made).then(selection.clear))}
+          />
+          <Button size="sm" icon={archivedView ? <ArchiveRestore className="size-3.5" /> : <Archive className="size-3.5" />} disabled={grouping} onClick={() => void archive(list.filter((w) => selection.has(w.id)), !archivedView).then(selection.clear)}>
+            {archivedView ? "Unarchive" : "Archive"}
+          </Button>
+        </DeleteWorlds>
+      )}
+      {groupDialog.dialog}
     </div>
   );
 }
@@ -243,6 +290,10 @@ function AddWorld({ org, onClose }: { org: string; onClose: () => void }) {
   const itsWorlds = (picked?.server ? serverWorlds.data : picked?.snapshot ? snapshotWorlds.data : undefined) ?? [];
   const [level, setLevel] = useState<string | null>(null);
   const itsWorld = itsWorlds.find((w) => w.level === level) ?? itsWorlds.find((w) => w.main);
+  // Left alone, one saved from a server is in that server's group.
+  const [group, setGroup] = useState<string | null>(null);
+  const membership = useOrg();
+  const canManage = !!membership && atLeast(membership.role, "admin");
   const [name, setName] = useState("");
   // A name typed in is kept; one filled in follows what is picked.
   const typed = useRef(false);
@@ -307,7 +358,7 @@ function AddWorld({ org, onClose }: { org: string; onClose: () => void }) {
         // got to if the connection drops.
         const uploads = (q: Record<string, string | number | undefined>) => `/orgs/${org}/uploads?${qs(q)}`;
         made = await sendStaged(file.name, file, uploads, uploads, (upload) =>
-          api.post<LibraryWorld>(`/orgs/${org}/worlds/upload?${qs({ name, description, root: found.root, version: found.version, file: file.name, upload, size: file.size })}`, undefined),
+          api.post<LibraryWorld>(`/orgs/${org}/worlds/upload?${qs({ name, description, root: found.root, version: found.version, file: file.name, upload, size: file.size, group: group ?? "" })}`, undefined),
         );
       } else {
         if (!picked) return setError(from === "server" ? "Pick a server." : "Pick a snapshot.");
@@ -316,6 +367,7 @@ function AddWorld({ org, onClose }: { org: string; onClose: () => void }) {
           description,
           ...(picked.server ? { server: picked.server.name } : { snapshot: picked.snapshot?.id }),
           ...(itsWorld && !itsWorld.main ? { level: itsWorld.level } : {}),
+          ...(group !== null ? { group } : {}),
         });
       }
       if (from === "upload" && picture.kind === "file") await api.putRaw(`/orgs/${org}/worlds/${made.id}/icon`, picture.file).catch(() => undefined);
@@ -466,6 +518,7 @@ function AddWorld({ org, onClose }: { org: string; onClose: () => void }) {
           )}
         </Field>
         <NotesField value={description} onChange={setDescription} />
+        <GroupField org={org} value={group ?? picked?.server?.group ?? ""} onChange={setGroup} canManage={canManage} />
         {from === "upload" && <PictureChange name={name} value={picture} onChange={setPicture} optional="Optional. Shown in the library." />}
         {error && <Notice tone="danger">{error}</Notice>}
         {sending && <UploadProgress sending={sending} onCancel={cancel} />}
@@ -490,6 +543,9 @@ function EditWorld({ org, world, onClose }: { org: string; world: LibraryWorld; 
   const qc = useQueryClient();
   const [name, setName] = useState(world.name);
   const [description, setDescription] = useState(world.description);
+  const [group, setGroup] = useState(world.group);
+  const membership = useOrg();
+  const canManage = !!membership && atLeast(membership.role, "admin");
   const [picture, setPicture] = useState<PictureChange>({ kind: "keep" });
   const [pack, setPack] = useState<PackDraft>({ kind: "keep" });
   const [required, setRequired] = useState(!!world.resourcePack?.enforce);
@@ -523,7 +579,7 @@ function EditWorld({ org, world, onClose }: { org: string; world: LibraryWorld; 
             : pack.kind === "file" || (had && settingsChanged)
               ? { resourcePack: settings }
               : {};
-      await api.patch(`/orgs/${org}/worlds/${world.id}`, { name, description, ...resourcePack });
+      await api.patch(`/orgs/${org}/worlds/${world.id}`, { name, description, ...(group !== world.group ? { group } : {}), ...resourcePack });
       if (picture.kind === "file") await api.putRaw(`/orgs/${org}/worlds/${world.id}/icon`, picture.file);
       else if (picture.kind === "none") await api.del(`/orgs/${org}/worlds/${world.id}/icon`);
       await qc.invalidateQueries({ queryKey: keys.worlds(org) });
@@ -548,6 +604,7 @@ function EditWorld({ org, world, onClose }: { org: string; world: LibraryWorld; 
         <PictureChange name={name} current={worldIcon(org, world.id)} value={picture} onChange={setPicture} optional="Optional. Shown in the library." kept="" />
         <Field label="Name" missing="Give it a name.">{(id) => <Input id={id} required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
         <NotesField value={description} onChange={setDescription} />
+        <GroupField org={org} value={group} onChange={setGroup} canManage={canManage} />
         <section aria-label="Resource pack" className="flex flex-col gap-2.5">
           <p className="text-[13px] font-medium">Resource pack</p>
           {shown ? (
@@ -647,7 +704,7 @@ function DeleteWorld({ org, world, onClose }: { org: string; world: LibraryWorld
 }
 
 /** Deletes the worlds ticked, one after another. */
-function DeleteWorlds({ org, chosen, selection }: { org: string; chosen: LibraryWorld[]; selection: Selection }) {
+function DeleteWorlds({ org, chosen, selection, children }: { org: string; chosen: LibraryWorld[]; selection: Selection; children?: React.ReactNode }) {
   const qc = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -672,6 +729,7 @@ function DeleteWorlds({ org, chosen, selection }: { org: string; chosen: Library
   return (
     <>
       <SelectionBar count={selection.count} noun="world" onClear={selection.clear}>
+        {children}
         <Button size="sm" variant="danger" icon={<Trash2 className="size-3.5" />} onClick={() => setConfirming(true)}>
           Delete
         </Button>

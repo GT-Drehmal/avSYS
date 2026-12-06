@@ -55,7 +55,7 @@ const (
 // change made after its last snapshot would be lost with it. So does one
 // being moved, whose files are put back on another node.
 func rewrites(kind string) bool {
-	return kind == kindRestore || kind == kindCreate || kind == kindDeleteServer || kind == kindMove || kind == kindImport
+	return kind == kindRestore || kind == kindCreate || kind == kindDeleteServer || kind == kindMove || kind == kindImport || kind == kindArchive || kind == kindUnarchive
 }
 
 // operations decides who may touch a server or a snapshot at a time. One
@@ -310,7 +310,7 @@ func (s *Server) changing(mc *avsysv1.MinecraftServer, alsoDuringSnapshot bool) 
 // admit is changing without holding off a server whose move did not
 // finish, for what such a server may still have done to it: deleting it.
 func (s *Server) admit(mc *avsysv1.MinecraftServer, alsoDuringSnapshot bool) (release func(), err error) {
-	kinds := []string{kindRestore, kindCreate, kindDeleteServer, kindMove, kindImport}
+	kinds := []string{kindRestore, kindCreate, kindDeleteServer, kindMove, kindImport, kindArchive, kindUnarchive}
 	if alsoDuringSnapshot {
 		kinds = append(kinds, kindSnapshot, kindTemplate)
 	}
@@ -334,6 +334,10 @@ func heldBy(kind string) error {
 		return errMoving
 	case kindImport:
 		return errImporting
+	case kindArchive:
+		return errArchivingNow
+	case kindUnarchive:
+		return errUnarchivingNow
 	}
 	return errSnapshotting
 }
@@ -362,6 +366,8 @@ func unfinished(mc *avsysv1.MinecraftServer) error {
 		return errRestoreIncomplete
 	case importUnfinished(mc):
 		return errImportIncomplete
+	case controller.Archived(mc):
+		return errArchived
 	}
 	return nil
 }
@@ -674,7 +680,7 @@ func (s *Server) takeSnapshotAs(ctx context.Context, org string, mc *avsysv1.Min
 		// A scheduled snapshot of a server nothing has happened to is not
 		// taken, and neither is a final one or one to copy from: the last
 		// one is as good.
-		SkipUnchanged: trigger == backup.TriggerScheduled || trigger == backup.TriggerFinal || trigger == backup.TriggerCopy,
+		SkipUnchanged: trigger == backup.TriggerScheduled || trigger == backup.TriggerFinal || trigger == backup.TriggerCopy || trigger == backup.TriggerArchive,
 		// One that carries a server to another node is all there will be of
 		// its files, its workspace home among them, and is always taken.
 		Whole: trigger == backup.TriggerMove,
@@ -1037,6 +1043,9 @@ func (s *Server) restoreSnapshot(w http.ResponseWriter, r *http.Request, u *stor
 	}
 	if snap.Server != mc.Name {
 		return errBadRequest("That snapshot is of %s. A server can only be restored to its own snapshots.", snap.Server)
+	}
+	if controller.Archived(mc) {
+		return errArchived
 	}
 	// A move that did not finish is finished by its own snapshot, which has
 	// the workspace home too: any other would leave that out.

@@ -358,3 +358,29 @@ func TestRouterProvesAccounts(t *testing.T) {
 		t.Errorf("a ping: %+v, %v", st, err)
 	}
 }
+
+// An archived server is listed as such and is not woken by joining, even
+// one that went to sleep before it was archived.
+func TestRouterLeavesArchivedServersAlone(t *testing.T) {
+	r, addr, g := routed(t, server("old", "old.example.org", avsysv1.PhaseSleeping, func(mc *avsysv1.MinecraftServer) {
+		mc.Annotations = map[string]string{avsysv1.AnnotationArchived: "freed", avsysv1.AnnotationAsleep: "since"}
+	}))
+	if st, err := ping(t, addr, "old.example.org"); err != nil || lines(st) != "old\nArchived." || st.Version.Name != "Offline" {
+		t.Errorf("listed as %q, version %q (%v)", lines(st), st.Version.Name, err)
+	}
+	if got := join(t, addr, "old.example.org"); !strings.Contains(got, "Archived.") {
+		t.Errorf("joining it was answered %q", got)
+	}
+	mc := &avsysv1.MinecraftServer{}
+	if err := r.Client.Get(context.Background(), client.ObjectKey{Namespace: "mc-alpha", Name: "old"}, mc); err != nil {
+		t.Fatal(err)
+	}
+	if _, asleep := mc.Annotations[avsysv1.AnnotationAsleep]; !asleep {
+		t.Error("joining an archived server woke it")
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if len(g.dialed) > 0 {
+		t.Errorf("dialed %v", g.dialed)
+	}
+}

@@ -592,7 +592,7 @@ export interface ServerStatus {
   snapshots?: { lastTime?: string; lastID?: string; error?: string; /** When the daily snapshot last completed, whether or not anything had changed. */ lastRun?: string } | null;
 }
 
-export type SnapshotTrigger = "manual" | "scheduled" | "pre-restore" | "pre-replace" | "final" | "copy" | "move" | "template";
+export type SnapshotTrigger = "manual" | "scheduled" | "pre-restore" | "pre-replace" | "final" | "copy" | "move" | "template" | "archive";
 
 /** One saved state of a server. */
 export interface Snapshot {
@@ -616,6 +616,14 @@ export interface Snapshot {
   color?: SnapshotColor;
 }
 
+/** One of an organization's groups, which its servers, worlds and templates are sorted into. */
+export interface Group {
+  id: string;
+  name: string;
+  /** One of the panel's accents, or none. */
+  color?: SnapshotColor;
+}
+
 /** The colours a snapshot can be marked with, which are the panel's accents. */
 export type SnapshotColor = "amethyst" | "gold" | "teal" | "blue" | "rose";
 
@@ -635,6 +643,8 @@ export interface SnapshotDetail extends Snapshot {
   };
   /** The notes of the server it is of, as they are now. */
   notes: string;
+  /** The group that server is in, as it is now: "" for none. */
+  group: string;
 }
 
 /** A snapshot or restore under way on a server, or a new server receiving its files. */
@@ -674,11 +684,19 @@ export interface Template {
   extraFlags?: string;
   /** What a server made from it is: for one template asked for, and every one of settings alone. */
   spec?: ServerSpec;
+  /** The ID of the group it is in: "" for none. */
+  group: string;
+  /** When it was archived, for one that is. */
+  archivedAt?: string;
 }
 
 /** A world in an organization's library, kept to start servers from. */
 export interface LibraryWorld {
   id: string;
+  /** The ID of the group it is in: "" for none. */
+  group: string;
+  /** When it was archived, for one that is. */
+  archivedAt?: string;
   name: string;
   description: string;
   createdBy: string;
@@ -731,7 +749,7 @@ export const worldIcon = (org: string, id: string) => `/api/v1/orgs/${org}/world
 export const worldDatapackIcon = (org: string, id: string, name: string) => `/api/v1/orgs/${org}/worlds/${id}/datapacks/icon?${new URLSearchParams({ name })}`;
 
 export interface Operation {
-  kind: "snapshot" | "restore" | "create" | "delete-server" | "move" | "import" | "template";
+  kind: "snapshot" | "restore" | "create" | "delete-server" | "move" | "import" | "template" | "archive" | "unarchive";
   org: string;
   server: string;
   stage: string;
@@ -740,7 +758,7 @@ export interface Operation {
 }
 
 export interface OperationDone {
-  kind: "snapshot" | "restore" | "create" | "delete" | "delete-server" | "move" | "import" | "template";
+  kind: "snapshot" | "restore" | "create" | "delete" | "delete-server" | "move" | "import" | "template" | "archive" | "unarchive";
   org: string;
   server: string;
   error?: string;
@@ -920,6 +938,10 @@ export interface Server {
   unfinished?: string;
   /** What admins noted of it, in the panel only. */
   notes: string;
+  /** The ID of the group it is in: "" for none. */
+  group: string;
+  /** How it was archived: "kept" with its files, "freed" with only its snapshots. Absent when it is not. */
+  archived?: "kept" | "freed";
   /** Mods, plugins and datapacks in its folders that the panel did not add. */
   found?: FoundFile[] | null;
 }

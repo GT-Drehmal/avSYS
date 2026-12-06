@@ -241,6 +241,11 @@ func NodeUsage(ctx context.Context, reader client.Reader) ([]corev1.Node, map[st
 	}
 	for i := range servers.Items {
 		mc := &servers.Items[i]
+		// Archived, it has no pod to come: one still going is counted
+		// with the pods above.
+		if Archived(mc) {
+			continue
+		}
 		// Every server has a pod for its workspace, stopped or not; one
 		// that is to run has its game there too.
 		need := workspaceMemory.Value()
@@ -281,6 +286,10 @@ func NodeUsage(ctx context.Context, reader client.Reader) ([]corev1.Node, map[st
 // back until woken.
 func HoldsMemory(mc *avsysv1.MinecraftServer) bool {
 	if _, asleep := mc.Annotations[avsysv1.AnnotationAsleep]; asleep {
+		return false
+	}
+	// Archived, it is in no node's count.
+	if Archived(mc) {
 		return false
 	}
 	// Being moved, it is held stopped while its files are put back on the

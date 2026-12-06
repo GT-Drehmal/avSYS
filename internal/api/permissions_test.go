@@ -239,6 +239,12 @@ func TestOrganizationRoutes(t *testing.T) {
 		{"POST /orgs/{org}/backup-policy/run", "", "", store.RoleAdmin, 503},
 		{"GET /orgs/{org}/server-defaults", "", "", store.RoleAdmin, 200},
 		{"PUT /orgs/{org}/server-defaults", "", `{"memory":"6Gi"}`, store.RoleAdmin, 200},
+		// 400 and 404: allowed, and then refused for a group with no name,
+		// or one that is not there.
+		{"GET /orgs/{org}/groups", "", "", store.RoleViewer, 200},
+		{"POST /orgs/{org}/groups", "", `{"name":""}`, store.RoleAdmin, 400},
+		{"PATCH /orgs/{org}/groups/{group}", "/orgs/alpha/groups/none", `{"name":"Events"}`, store.RoleAdmin, 404},
+		{"DELETE /orgs/{org}/groups/{group}", "/orgs/alpha/groups/none", "", store.RoleAdmin, 404},
 		// 404: allowed, and it has no picture. 400: allowed, and what was
 		// sent is not one.
 		{"GET /orgs/{org}/icon", "", "", store.RoleViewer, 404},
@@ -328,6 +334,10 @@ func TestOrganizationRoutes(t *testing.T) {
 		{"POST " + server + "/{action}", "/orgs/alpha/servers/world/explode", "", store.RoleOperator, 404},
 		// 409: allowed, and then nothing waits for a restart to put back.
 		{"POST " + server + "/discard", "/orgs/alpha/servers/world/discard", "", store.RoleAdmin, 409},
+		// 503: allowed, and there are no snapshots to free its space into.
+		// 409: allowed, and it is not archived.
+		{"POST " + server + "/archive", "/orgs/alpha/servers/world/archive", `{"free":true}`, store.RoleAdmin, 503},
+		{"POST " + server + "/unarchive", "/orgs/alpha/servers/world/unarchive", "", store.RoleAdmin, 409},
 		// 409: allowed, and then refused because the server is not running.
 		{"POST " + server + "/console", "", `{"command":"list"}`, store.RoleOperator, 409},
 		{"GET " + server + "/console", "", "", store.RoleViewer, 0},

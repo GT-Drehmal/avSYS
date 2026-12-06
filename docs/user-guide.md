@@ -115,15 +115,78 @@ organization**).
 
 The **Servers** page lists them newest activity first: the last time each
 was up, or when it was made if that is later. **Sort** puts them by name,
-status or players instead.
+status or players instead. Servers, worlds and templates can be sorted
+into [groups](#groups), and put away by [archiving](#archiving) them.
+
+### Groups
+
+![The server list in groups](images/servers-groups.png)
+
+Admins sort the organization's servers, library worlds and templates into
+**groups**, such as *Events*, *Tests* or *Dev*: one set of groups for all
+three, so a group can hold an event's server, its maps and its template.
+Each is in one group at most, or none.
+
+- **Make groups** in **Settings → Groups**, or with **Sort → New group**
+  on a list: a name and, if you like, a colour. Rename, recolour or delete
+  one from **Settings → Groups**, or with the pencil by its name in a list
+  (admins and owners). Deleting a group leaves what was in it in no group.
+- **Put something in a group** from its row's **⋯** menu (**Group**),
+  for several at once with the **Group** button that shows when they are
+  selected, or on its form: a server's **Settings → General**, the New
+  server form, a template's form, a world's **Edit**. Each of those has
+  **New group** too. Operators can move worlds; servers and templates are
+  admins' to move.
+- **The lists** show each group as a part of its own, with how many are in
+  it, in order of the groups' names and those in no group last. Press a
+  group's name to fold it away; it stays folded in this browser, and its
+  tick still selects all of it. What is ticked stays ticked when folded. The
+  search, **Filter** and **Sort** work inside the groups. **Filter → Group**
+  shows only some groups. **Sort → Show groups** switches the parts off, and
+  each row then says its group.
+- **What is made from something starts in its group**: a copy of a server,
+  a server brought back from its snapshots, a server made from a template,
+  a template or world saved from a server or a snapshot, and a copy of a
+  template. Change it on the form before you make it.
+- Like [notes](#notes), groups are seen only in the panel, never in game.
+
+### Archiving
+
+![Archiving a server](images/archive-server.png)
+
+A server you are done with for now, such as last season's event, can be
+**archived** rather than deleted (admins). From its row's **⋯** menu, or
+**Settings → Archive**:
+
+- It is stopped, and a snapshot is taken first. It then takes no memory
+  on its node, and nothing starts it: not **Start**, not a player joining
+  (they are told it is archived), not starting several at once.
+- It leaves the server list for **Archived**, the button next to the
+  search, which shows how many there are. Its address, settings, group,
+  notes and snapshots stay; it keeps its address, so no other server can
+  take it. Scheduled snapshots pass it over, and let none of its own go.
+- **Archive and free space** also removes its files, keeping only its
+  snapshots. Use it for one you may never need again.
+- **Unarchive** (on its row, or **Settings → Archive**) brings it back,
+  stopped. One that kept its files is back at once. One whose space was
+  freed is made again from its **newest snapshot**, whose date and size
+  the confirmation shows; that takes a few minutes for a big world.
+- An archived server can't be copied, snapshotted, restored or moved, and
+  its files and console are closed. Copy it from one of its snapshots on
+  **Backups** instead. Deleting it takes no final snapshot: it has one.
+
+Library worlds and templates can be archived too, from their row's **⋯**
+menu or for several at once. They stay usable but move to their page's
+**Archived** list, and the New server form leaves them out of its choices
+unless you tick **Show archived**.
 
 ### Roles
 
 | Role | Can |
 | --- | --- |
 | Viewer | See servers, their status, console and snapshots |
-| Operator | Also start, stop and restart servers, run commands, use files, the terminal and SSH, take snapshots, and save worlds to the library |
-| Admin | Also make, change, copy and delete servers; restore, name and delete snapshots; make servers from them; set the backup schedule; manage templates and player lists; invite people and change their roles |
+| Operator | Also start, stop and restart servers, run commands, use files, the terminal and SSH, take snapshots, save worlds to the library, and move worlds between groups or archive them |
+| Admin | Also make, change, copy and delete servers; restore, name and delete snapshots; make servers from them; set the backup schedule; archive servers and templates; manage templates, groups and player lists; invite people and change their roles |
 | Owner | Also make and change other owners, change the organization's name and picture, and delete it |
 
 The panel's administrator acts as an owner in every organization they are
@@ -158,6 +221,9 @@ addresses under them can only be used by this organization's servers.
 snapshots too. While deleted snapshots are kept (see
 [Recently deleted](#recently-deleted)), delete its snapshots first and wait
 until they are gone; the panel's administrator can delete it at once.
+
+**Groups** (admins and owners) are the [groups](#groups) servers, worlds
+and templates are sorted into.
 
 **New servers** (admins and owners) is what the
 [New server form](#making-a-server) starts with in this organization: the
@@ -413,10 +479,10 @@ The tabs:
 | Settings | Admins | Everything else |
 
 Most settings apply at the next restart. **Settings** has: **General**
-(picture, name, message of the day, notes), **Software** (type, version, loader
+(picture, name, message of the day, notes, group), **Software** (type, version, loader
 build), **Gameplay**, **Players**, **Resources**, **Node**, **Network**,
-**Sleep**, **Advanced** (the image's environment and image), **World**, and
-**Delete server**. **Other properties** (under **Gameplay**) and
+**Sleep**, **Advanced** (the image's environment and image), **World**,
+**Archive** and **Delete server**. **Other properties** (under **Gameplay**) and
 **Environment** (under **Advanced**) link to the docs for what they take.
 
 **Changing the game version.** Under **Settings → Software**. Going to an
@@ -426,7 +492,8 @@ pack's version under **Content** instead.
 
 **Deleting a server.** **Settings → Delete server**. Type its name to
 confirm. A last snapshot is taken first, so it can be brought back; you can
-switch that off. Its snapshots stay on the **Backups** page until someone
+switch that off. To put one away without deleting it,
+[archive](#archiving) it. Its snapshots stay on the **Backups** page until someone
 deletes them, and then wait in **Recently deleted** for a while.
 
 **Pictures.** A server's picture is the icon players see in their server

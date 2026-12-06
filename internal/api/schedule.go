@@ -14,6 +14,7 @@ import (
 
 	avsysv1 "github.com/GT-Drehmal/avSYS/api/v1alpha1"
 	"github.com/GT-Drehmal/avSYS/internal/backup"
+	"github.com/GT-Drehmal/avSYS/internal/controller"
 	"github.com/GT-Drehmal/avSYS/internal/store"
 )
 
@@ -327,6 +328,11 @@ func (s *Server) owedServers(ctx context.Context, now time.Time) []owedGroup {
 			// A server can be on while its organization is off, at a time of
 			// its own, or off while the rest are on.
 			own := policyFor(policy, &mc.Spec)
+			// Archived, it does not change, and its snapshots are kept as
+			// they are.
+			if controller.Archived(mc) {
+				continue
+			}
 			if own.Enabled && owed(mc, own.lastDue(now)) && !s.schedule.failedRecently(ns+"/"+mc.Name, now) {
 				group.servers = append(group.servers, mc)
 			}
@@ -482,7 +488,9 @@ func (s *Server) runBackupPolicy(w http.ResponseWriter, r *http.Request, u *stor
 	}
 	servers := make([]*avsysv1.MinecraftServer, 0, len(list.Items))
 	for i := range list.Items {
-		servers = append(servers, &list.Items[i])
+		if !controller.Archived(&list.Items[i]) {
+			servers = append(servers, &list.Items[i])
+		}
 	}
 	sort.Slice(servers, func(i, j int) bool { return servers[i].Name < servers[j].Name })
 	release, ok := s.schedule.claim(a.Org.ID)

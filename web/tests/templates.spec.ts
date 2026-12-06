@@ -41,7 +41,7 @@ test("a server is saved as a template from its Backups tab", async ({ page, as }
   await dialog.getByLabel("Notes").fill("Where everyone starts.");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toHaveCount(0);
-  expect(sent).toEqual({ name: "Lobby", description: "Where everyone starts.", server: "survival" });
+  expect(sent).toEqual({ name: "Lobby", description: "Where everyone starts.", server: "survival", group: "" });
 });
 
 test("templates are listed, and a new server is made from one with the form filled in from it", async ({ page, as }) => {
@@ -407,7 +407,7 @@ test("a snapshot is saved as a template from its details", async ({ page, as }) 
   await dialog.getByLabel("Name").fill("Before the war");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  expect(sent).toEqual([{ name: "Before the war", description: "", snapshot: expect.any(String) }]);
+  expect(sent).toEqual([{ name: "Before the war", description: "", snapshot: expect.any(String), group: "" }]);
 });
 
 test("a template is duplicated in the form, filled in from it: one saved from a server with its files, one of settings with them", async ({ page, as }) => {

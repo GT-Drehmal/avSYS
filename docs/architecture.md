@@ -21,10 +21,11 @@ The panel also keeps, on its own volumes:
 - a SQLite database (`internal/store`) for people: accounts, sessions,
   organizations and roles, invites, API tokens, SSH keys, linked Minecraft
   accounts, saved player lists, templates and the world library's records,
-  notes on servers, names and colours of snapshots (by snapshot ID), each
+  notes on servers, the groups servers, worlds and templates are sorted
+  into, names and colours of snapshots (by snapshot ID), each
   organization's defaults for new servers (which only fill in the New
   server form), and the panel's settings, including its two SSH keys.
-  Notes and names are the panel's alone: never in a `MinecraftServer`, its
+  Notes, groups and names are the panel's alone: never in a `MinecraftServer`, its
   files or the game;
 - one [restic](https://restic.net) repository per organization
   (`internal/backup`) for snapshots;
@@ -110,7 +111,7 @@ mc-gt-drehmal   drehmal    Sleeping  1.20.1    fabric             mc.example.com
 ```
 
 Work the panel has in hand on a server is kept as annotations on it
-(`avsys.dev/asleep`, `avsys.dev/restoring`, `avsys.dev/importing`,
+(`avsys.dev/asleep`, `avsys.dev/archived`, `avsys.dev/restoring`, `avsys.dev/importing`,
 `avsys.dev/moving`, `avsys.dev/node`, and others), so a restart of the
 panel picks it up where it was.
 
@@ -375,8 +376,22 @@ sequenceDiagram
 ```
 
 For a stopped server the router says "Offline", for one starting "Starting
-up", and for an address that is no server's "Unknown server". In the
-server list, a server shows its own icon whatever its state.
+up", for an archived one "Archived.", and for an address that is no
+server's "Unknown server". In the server list, a server shows its own icon
+whatever its state.
+
+### Archived servers
+
+An archived server has the annotation `avsys.dev/archived`, `kept` or
+`freed`. The controller then deletes its pod (and, for `freed`, the volume
+it made for it), makes nothing else for it, and says `Archived.` in its
+status. Its Services stay, so its address and public ports are kept. It
+holds no memory in the nodes' count, and nothing wakes it: the router and
+the stand-in answer as for a stopped server, and the panel's start, copy,
+snapshot, restore and move refuse it. Unarchiving `freed` sets
+`avsys.dev/restoring` to its newest snapshot in place of the mark, so the
+controller makes a new volume and holds the game off while the panel puts
+the snapshot back, as a restore does.
 
 ### Extra ports and the stand-in
 

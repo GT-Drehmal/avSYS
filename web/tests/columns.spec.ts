@@ -94,7 +94,7 @@ for (const width of [1600, 1100]) {
         await expect(row.getByTitle(name, { exact: true })).toHaveText(name);
         expect(await lines(row.getByTitle(name, { exact: true }))).toBe(1);
         const none = await box(row.getByText("No address"));
-        const actions = await box(row.locator("[data-col=actions] button"));
+        const actions = await box(row.locator("[data-col=actions] button").first());
         expect(actions.x - (none.x + none.width)).toBeLessThanOrEqual(17);
       }
     });

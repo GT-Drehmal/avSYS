@@ -86,6 +86,7 @@ export const triggerLabel = (s: Snapshot) => {
   if (s.trigger === "final") return s.by ? `Before ${s.by} deleted the server` : "Before the server was deleted";
   if (s.trigger === "copy") return s.by ? `For a copy ${s.by} made` : "For a copy";
   if (s.trigger === "move") return s.by ? `For a move ${s.by} made` : "For a move";
+  if (s.trigger === "archive") return s.by ? `When ${s.by} archived it` : "When it was archived";
   if (s.trigger === "template") return s.by ? `Saved by ${s.by}` : "Saved";
   return s.by ? `By ${s.by}` : "Manual";
 };
@@ -108,10 +109,13 @@ const doing: Record<Operation["kind"], [title: string, noun: string]> = {
   move: ["Moving", "Move"],
   import: ["Importing files into", "Import"],
   template: ["Saving a template of", "Saving"],
+  archive: ["Archiving", "Archiving"],
+  unarchive: ["Unarchiving", "Unarchiving"],
 };
 
 /** Whether an operation holds its server stopped, and is shown on all of its pages rather than with its snapshots. */
-export const holdsTheServer = (op: Operation) => op.kind === "create" || op.kind === "restore" || op.kind === "move" || op.kind === "import";
+export const holdsTheServer = (op: Operation) =>
+  op.kind === "create" || op.kind === "restore" || op.kind === "move" || op.kind === "import" || op.kind === "archive" || op.kind === "unarchive";
 
 /** A snapshot or restore that is running, with how far along it is. */
 export function OperationRow({ op }: { op: Operation }) {

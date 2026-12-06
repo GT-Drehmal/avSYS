@@ -39,6 +39,7 @@ const reasons: Record<string, string> = {
   final: "Before a delete",
   copy: "For a copy",
   move: "For a move",
+  archive: "When archived",
 };
 
 /** How old a snapshot can be asked to be at least, in days. */
