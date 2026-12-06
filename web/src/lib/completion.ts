@@ -412,7 +412,7 @@ function offer(node: CommandNode, word: string, players: string[], profiles: str
   }
   const suggestions: string[] = [];
   const add = (s: string) => {
-    if (startsWith(s, word) && s !== word && !suggestions.includes(s)) suggestions.push(s);
+    if (startsWith(s, word) && !suggestions.includes(s)) suggestions.push(s);
   };
   const literals = children
     .filter(([, c]) => c.type === "literal")

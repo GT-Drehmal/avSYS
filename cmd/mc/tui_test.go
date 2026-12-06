@@ -51,8 +51,26 @@ func withTree(t *testing.T, m *model) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// With a mod's commands too, as the panel puts them first.
+	bingo, err := console.LoadTree("../../web/tests/upstream/commands/help/bingo.tree.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modded := *tree
+	modded.Children = nil
+	for _, c := range bingo.Children {
+		if g := tree.Children.Get(c.Name); g != nil {
+			c.Node = g
+		}
+		modded.Children = append(modded.Children, c)
+	}
+	for _, c := range tree.Children {
+		if bingo.Children.Get(c.Name) == nil {
+			modded.Children = append(modded.Children, c)
+		}
+	}
 	st := m.st
-	st.tree, st.treeAt = tree, time.Now()
+	st.tree, st.treeAt = &modded, time.Now()
 	st.players = console.Players{Online: []string{"Steve", "Alex"}}
 	m.Update(stateMsg(st))
 }
@@ -239,36 +257,35 @@ func TestCompletion(t *testing.T) {
 ╭─ Console ────────────────────────────────────────────────────────────────────╮
 │ › tick                                                                       │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- Tab ↑↓ choose   → take   Enter run   Esc close`)
+ ↑↓ choose   Tab take   Enter run   Esc close`)
 	if !strings.Contains(m.View().Content, "\x1b["+sgrChosen+"m tick ") {
 		t.Fatal("the first suggestion is not marked")
 	}
-	// Tab puts each in the line in turn; Shift-Tab goes back.
-	press(m, tea.KeyTab, 0)
-	press(m, tea.KeyTab, 0)
+	// The arrows mark another, which the ghost shows; Tab puts it in.
+	press(m, tea.KeyDown, 0)
 	if input(m) != "› time" || !strings.Contains(m.View().Content, "\x1b["+sgrChosen+"m time ") {
-		t.Fatalf("Tab Tab chose %q\n%s", input(m), screen(m))
+		t.Fatalf("Down marked %q\n%s", input(m), screen(m))
 	}
-	press(m, tea.KeyTab, tea.ModShift)
-	press(m, tea.KeyTab, tea.ModShift)
+	press(m, tea.KeyUp, 0)
+	press(m, tea.KeyUp, 0)
 	if input(m) != "› title" {
-		t.Fatalf("Shift-Tab went round to %q", input(m))
+		t.Fatalf("Up went round to %q", input(m))
+	}
+	press(m, tea.KeyUp, 0)
+	press(m, tea.KeyTab, 0)
+	// In, with a space, and the next level offered.
+	if input(m) != "› time add" || !strings.Contains(row(m, 7), "│ add    <time> ") || !strings.Contains(row(m, 9), "│ set    day|midnight|night|…|<time> │") {
+		t.Fatalf("Tab took:\n%s", screen(m))
 	}
 	press(m, tea.KeyEscape, 0)
-	if input(m) != "› ti" {
-		t.Fatalf("Esc left %q, not what was typed", input(m))
-	}
-	// → takes the first.
-	typeIn(m, "m")
-	press(m, tea.KeyRight, 0)
-	typeIn(m, "set ")
-	if input(m) != "› time set day" || row(m, 6) != "│          │ day      │                                                        │" {
-		t.Fatalf("after time set:\n%s", screen(m))
-	}
-	press(m, tea.KeyEscape, 0)
-	// The argument expected, as the game shows it, under the line.
-	if input(m) != "› time set" || !strings.HasSuffix(row(m, -2), "─ <time> time ──╯") {
+	if input(m) != "› time" || strings.Contains(screen(m), "<time>") {
 		t.Fatalf("Esc:\n%s", screen(m))
+	}
+	// → at the end takes the one marked.
+	typeIn(m, "s")
+	press(m, tea.KeyRight, 0)
+	if input(m) != "› time set day" || !strings.Contains(screen(m), "│ day         │") || !strings.Contains(screen(m), "│ <time> time │") {
+		t.Fatalf("after time set:\n%s", screen(m))
 	}
 	m.Update(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
 	typeIn(m, "kill ")
@@ -283,9 +300,81 @@ func TestCompletion(t *testing.T) {
 	if g.sent[0] != "kill Alex" {
 		t.Fatalf("sent %q", g.sent)
 	}
+	// An argument with nothing to offer: what it wants, in its place.
 	typeIn(m, "say ")
-	if input(m) != "› say <message>" || !strings.Contains(row(m, -2), " <message> message ") {
+	if input(m) != "› say <message>" || !strings.Contains(screen(m), "│ <message> message │") {
 		t.Fatalf("a message is hinted as\n%s", screen(m))
+	}
+}
+
+// The popup is worked out from the line after every change: a word taken
+// with Tab, or typed in full and a space after it, offers what comes next;
+// back into the word, that word's level again.
+func TestThePopupGoesOnWithTheLine(t *testing.T) {
+	m, _ := newTest(t, 80, 16)
+	withTree(t, m)
+	typeIn(m, "bingo go")
+	press(m, tea.KeyTab, 0)
+	next := screen(m)
+	if input(m) != "› bingo goal full_card" || !strings.Contains(next, "│ full_card ") || !strings.Contains(next, "│ <count> ") || strings.Contains(next, "│ goal ") {
+		t.Fatalf("after Tab:\n%s", next)
+	}
+	// Back into the word: its own level, the word marked.
+	press(m, tea.KeyBackspace, 0)
+	if input(m) != "› bingo goal" || !strings.Contains(m.View().Content, "\x1b["+sgrChosen+"m goal ") {
+		t.Fatalf("after Backspace:\n%s", screen(m))
+	}
+	// A space typed: the same as Tab gave.
+	typeIn(m, " ")
+	if screen(m) != next {
+		t.Fatalf("a space typed shows\n%s\n---- not as Tab did\n%s", screen(m), next)
+	}
+	// A line from the history is not offered on until it is changed.
+	m.Update(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
+	m.hist.Add("time set ")
+	m.histAt = len(m.hist.Lines)
+	press(m, tea.KeyUp, 0)
+	if input(m) != "› time set" || strings.Contains(screen(m), "│ day") {
+		t.Fatalf("a line from the history:\n%s", screen(m))
+	}
+	typeIn(m, " n")
+	if input(m) != "› time set night" || !strings.Contains(screen(m), "│ night ") {
+		t.Fatalf("changed:\n%s", screen(m))
+	}
+}
+
+// A word typed out in full, and one put in with Tab, leave the same line
+// and the same popup.
+func TestTypedOrTakenTheSame(t *testing.T) {
+	for _, k := range []struct{ typed, taken string }{
+		{"time set", "tim\tse\t"},
+		{"bingo goal", "bing\tgo\t"},
+		{"kill Steve", "kill St\t"},
+		{"tp Steve", "tp Ste\t"},
+	} {
+		a, _ := newTest(t, 80, 16)
+		withTree(t, a)
+		b, _ := newTest(t, 80, 16)
+		withTree(t, b)
+		// Typed in full: the word's own item marked, as before Tab.
+		typeIn(a, k.typed)
+		parts := strings.SplitAfter(k.taken, "\t")
+		for i, part := range parts {
+			typeIn(b, strings.TrimSuffix(part, "\t"))
+			if !strings.HasSuffix(part, "\t") {
+				continue
+			}
+			// Before the last Tab, the word it will put in is marked and
+			// its rest faint after what was typed: as when typed out.
+			if i == len(parts)-2 && screen(b) != screen(a) {
+				t.Fatalf("%q typed shows\n%s\n---- and before Tab\n%s", k.typed, screen(a), screen(b))
+			}
+			press(b, tea.KeyTab, 0)
+		}
+		typeIn(a, " ")
+		if screen(a) != screen(b) || string(a.input) != string(b.input) || a.cursor != b.cursor {
+			t.Fatalf("%q typed with a space shows\n%s\n---- and with Tab\n%s", k.typed, screen(a), screen(b))
+		}
 	}
 }
 
@@ -560,5 +649,96 @@ func TestNoRowOfADot(t *testing.T) {
 				t.Fatalf("at %d wide, a row is %q: %q", w, r, codeWrap(line, w))
 			}
 		}
+	}
+}
+
+// The keys a shell's line has, as readline has them: | is the cursor.
+func TestLineEditing(t *testing.T) {
+	ctrl, alt := tea.ModCtrl, tea.ModAlt
+	for _, k := range []struct {
+		name      string
+		before    string
+		code      rune
+		mod       tea.KeyMod
+		after     string
+		yankAfter string
+	}{
+		{"Ctrl-A", "say hel|lo", 'a', ctrl, "|say hello", ""},
+		{"Home", "say hel|lo", tea.KeyHome, 0, "|say hello", ""},
+		{"Ctrl-E", "say |hello", 'e', ctrl, "say hello|", ""},
+		{"End", "say |hello", tea.KeyEnd, 0, "say hello|", ""},
+		{"Ctrl-B", "say h|ello", 'b', ctrl, "say |hello", ""},
+		{"Left", "say h|ello", tea.KeyLeft, 0, "say |hello", ""},
+		{"Right", "say h|ello", tea.KeyRight, 0, "say he|llo", ""},
+		{"Alt-B", "say hello wor|ld", 'b', alt, "say hello |world", ""},
+		{"Alt-F", "say |hello world", 'f', alt, "say hello| world", ""},
+		{"Ctrl-Left", "say hello wor|ld", tea.KeyLeft, ctrl, "say hello |world", ""},
+		{"Ctrl-Right", "say |hello world", tea.KeyRight, ctrl, "say hello| world", ""},
+		{"Alt-Left", "say hello |world", tea.KeyLeft, alt, "say |hello world", ""},
+		{"Alt-Right", "say| hello world", tea.KeyRight, alt, "say hello| world", ""},
+		{"Ctrl-K", "say hel|lo world", 'k', ctrl, "say hel|", "say hello world|"},
+		{"Ctrl-U", "say hel|lo world", 'u', ctrl, "|lo world", "say hel|lo world"},
+		{"Ctrl-W", "say hello wor|ld", 'w', ctrl, "say hello |ld", "say hello wor|ld"},
+		{"Alt-Backspace", "say hello |world", tea.KeyBackspace, alt, "say |world", "say hello |world"},
+		{"Alt-D", "say |hello world", 'd', alt, "say | world", "say hello| world"},
+		{"Ctrl-H", "say hel|lo", 'h', ctrl, "say he|lo", ""},
+		{"Backspace", "say hel|lo", tea.KeyBackspace, 0, "say he|lo", ""},
+		{"Delete", "say hel|lo", tea.KeyDelete, 0, "say hel|o", ""},
+		{"Ctrl-D", "say hel|lo", 'd', ctrl, "say hel|o", ""},
+		{"Ctrl-T", "say e|hllo", 't', ctrl, "say he|llo", ""},
+		{"Ctrl-T at the end", "say hello ol|", 't', ctrl, "say hello lo|", ""},
+	} {
+		m, _ := newTest(t, 80, 16)
+		at := strings.Index(k.before, "|")
+		m.setLine(strings.Replace(k.before, "|", "", 1))
+		m.cursor = len([]rune(k.before[:at]))
+		m.edited()
+		press(m, k.code, k.mod)
+		line := func() string { return string(m.input[:m.cursor]) + "|" + string(m.input[m.cursor:]) }
+		if line() != k.after {
+			t.Errorf("%s: %q, not %q", k.name, line(), k.after)
+			continue
+		}
+		// What was cut comes back where the cursor is.
+		if k.yankAfter != "" {
+			press(m, 'y', ctrl)
+			if line() != k.yankAfter {
+				t.Errorf("%s then Ctrl-Y: %q, not %q", k.name, line(), k.yankAfter)
+			}
+		}
+	}
+}
+
+// Each edit works the popup out again, from the line as it is then.
+func TestEditsGoOnWithThePopup(t *testing.T) {
+	m, _ := newTest(t, 80, 16)
+	withTree(t, m)
+	typeIn(m, "time set day")
+	press(m, 'w', tea.ModCtrl)
+	press(m, 'w', tea.ModCtrl)
+	if input(m) != "› time add" || !strings.Contains(screen(m), "│ set ") {
+		t.Fatalf("after Ctrl-W twice:\n%s", screen(m))
+	}
+	press(m, 'y', tea.ModCtrl)
+	if input(m) != "› time set day" || !strings.Contains(screen(m), "│ day ") {
+		t.Fatalf("after Ctrl-Y:\n%s", screen(m))
+	}
+	press(m, 'a', tea.ModCtrl)
+	press(m, 'f', tea.ModAlt)
+	press(m, 'k', tea.ModCtrl)
+	if input(m) != "› time" || !strings.Contains(screen(m), "│ time ") {
+		t.Fatalf("after Ctrl-A Alt-F Ctrl-K:\n%s", screen(m))
+	}
+}
+
+// Ctrl-L draws the screen again, at the end of the log, keeping what is
+// there to scroll back to.
+func TestCtrlL(t *testing.T) {
+	m, _ := newTest(t, 60, 14)
+	lines(m, 0, 30)
+	press(m, tea.KeyPgUp, 0)
+	cmd := press(m, 'l', tea.ModCtrl)
+	if cmd == nil || cmd() != tea.ClearScreen() || m.scroll != 0 || len(m.entries) != 30 {
+		t.Fatalf("Ctrl-L: scroll %d, %d entries", m.scroll, len(m.entries))
 	}
 }

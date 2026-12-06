@@ -348,16 +348,6 @@ func (m *model) inputBox(rows []string, f frame, w int) {
 		title, label = "Search history", m.sty(sgrMuted, "Ctrl-R older")
 	case m.look != nil:
 		title = "Find in log"
-	case m.comp != nil && len(m.comp.Hints) > 0 && m.choices() == nil && m.histAt == len(m.hist.Lines):
-		var parts []string
-		for _, h := range m.comp.Hints {
-			p := console.HintText(h)
-			if h.Type != "" {
-				p += " " + m.sty(sgrMuted, h.Type)
-			}
-			parts = append(parts, p)
-		}
-		label = " " + strings.Join(parts, m.sty(sgrMuted, " or ")) + " "
 	}
 	rows[f.inputTop] = m.boxTop(w, title, "", sgrAccent)
 	rows[f.inputY] = m.sty(sgrAccent, "│") + " " + pad(m.inputLine(w-4), w-4) + " " + m.sty(sgrAccent, "│")
@@ -382,12 +372,12 @@ func (m *model) inputLine(w int) string {
 	}
 	text, _ := m.visibleInput(w)
 	ghost := ""
-	if m.menu == nil && m.comp != nil && m.cursor == len(m.input) && m.histAt == len(m.hist.Lines) && !m.quiet {
+	if c := m.choices(); c != nil && m.cursor == len(m.input) {
 		first := ""
-		if c := m.choices(); c != nil {
-			first = c.Suggestions[0]
+		if len(c.Suggestions) > 0 {
+			first = m.chosen()
 		}
-		ghost = console.Ghost(*m.comp, first)
+		ghost = console.Ghost(*c, first)
 	}
 	return m.sty(sgrAccent, prompt) + text + m.sty(sgrMuted, ghost)
 }
@@ -436,8 +426,8 @@ func (m *model) footer(w int) string {
 		hints = []hint{{"Enter", "run", true}, {"^R", "older", true}, {"Esc", "cancel", true}}
 	case m.look != nil:
 		hints = []hint{{"Enter", "older match", true}, {"↓", "newer", false}, {"Esc", "close", true}}
-	case m.choices() != nil:
-		hints = []hint{{"Tab ↑↓", "choose", true}, {"→", "take", false}, {"Enter", "run", false}, {"Esc", "close", true}}
+	case m.picking():
+		hints = []hint{{"↑↓", "choose", true}, {"Tab", "take", true}, {"Enter", "run", false}, {"Esc", "close", true}}
 	default:
 		hints = []hint{{"Tab", "complete", true}, {"↑↓", "history", false}, {"^R", "search history", false}, {"^F", "find in log", false},
 			{"PgUp", "scroll", false}, {"^O", "stack traces", false}, {"^D", "leave", true}}
@@ -465,14 +455,35 @@ func (m *model) popup(rows []string, f frame, w int) {
 		return
 	}
 	n := len(c.Suggestions)
+	// The argument wanted, as a row that cannot be picked, under them.
+	hint, hintW := "", 0
+	if len(c.Hints) > 0 {
+		var plain, styled []string
+		for _, h := range c.Hints {
+			p, q := console.HintText(h), m.sty(sgrMuted, console.HintText(h))
+			if h.Type != "" {
+				p += " " + h.Type
+				q += " " + m.sty(sgrMuted+";3", h.Type)
+			}
+			plain, styled = append(plain, p), append(styled, q)
+		}
+		hintW = ansi.StringWidth(strings.Join(plain, " or "))
+		hint = strings.Join(styled, m.sty(sgrMuted, " or "))
+	}
 	// Inside the log's box, above its bottom border, as far as there is room.
 	bottom := f.inputTop - 1
 	if f.compact {
 		bottom = f.inputTop
 	}
 	room := bottom - 1 - 2
-	shown := min(n, 8, room)
-	if shown < 1 {
+	if hint != "" {
+		room--
+		if n > 0 {
+			room--
+		}
+	}
+	shown := min(n, 8, max(room, 0))
+	if shown < 1 && hint == "" || room < 0 {
 		return
 	}
 	nameW, detailW := 0, 0
@@ -483,20 +494,22 @@ func (m *model) popup(rows []string, f frame, w int) {
 		}
 	}
 	nameW, detailW = min(nameW, 32), min(detailW, 28)
-	inner := nameW + 2
-	if detailW > 0 {
-		inner += 2 + detailW
+	inner := 0
+	if n > 0 {
+		inner = nameW + 2
+		if detailW > 0 {
+			inner += 2 + detailW
+		}
+	}
+	if hint != "" {
+		inner = max(inner, hintW+2)
 	}
 	inner = min(inner, w-2)
 	pw := inner + 2
 	// Under the word being completed, as far as it fits.
-	start := utf8Width(m.input, c.Start)
-	if m.menu != nil {
-		start = utf8Width(m.menu.base, c.Start)
-	}
-	x := f.inputX + ansi.StringWidth(prompt) + start - 2
+	x := f.inputX + ansi.StringWidth(prompt) + utf8Width(m.input, c.Start) - 2
 	x = max(0, min(x, w-pw))
-	chosen := m.chosen()
+	chosen := min(m.selected, max(n-1, 0))
 	first := 0
 	if chosen >= shown {
 		first = chosen - shown + 1
@@ -524,6 +537,12 @@ func (m *model) popup(rows []string, f frame, w int) {
 			cell = pad(" "+name+"  "+m.sty(sgrMuted, pad(detail, detailW))+" ", inner)
 		}
 		box = append(box, m.border("│")+cell+m.border("│"))
+	}
+	if hint != "" {
+		if shown > 0 {
+			box = append(box, m.border("├"+strings.Repeat("─", inner)+"┤"))
+		}
+		box = append(box, m.border("│")+pad(" "+hint, inner)+m.border("│"))
 	}
 	box = append(box, m.boxBottom(pw, "", false, sgrMuted))
 	top := bottom - len(box)
