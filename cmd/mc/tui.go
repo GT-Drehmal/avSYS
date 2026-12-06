@@ -69,15 +69,6 @@ type drawKey struct {
 	colour bool
 }
 
-// menu is a completion being chosen: the line as it was typed, and which
-// of what it can become is in it now.
-type menu struct {
-	base   []rune
-	cursor int
-	comp   console.Completion
-	index  int
-}
-
 type search struct {
 	query []rune
 	// at is the history index of the match, len(history) for none yet.
@@ -107,12 +98,20 @@ type model struct {
 
 	input  []rune
 	cursor int
+	// killed is what Ctrl-K, Ctrl-U, Ctrl-W or Alt-D took out last, for
+	// Ctrl-Y to put back.
+	killed []rune
 
 	st   status
 	tree *console.Node
-	comp *console.Completion
-	menu *menu
-	// quiet: the suggestions were put away (Esc), until the line changes.
+	// comp is what the line can go on with at the cursor, worked out again
+	// at every change to it; selected is the suggestion marked, the first
+	// of each new list.
+	comp     *console.Completion
+	selected int
+	listKey  string
+	// quiet: the suggestions were put away (Esc, or a line from the
+	// history), until the line changes.
 	quiet bool
 
 	hist *console.History
@@ -241,7 +240,6 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.scroll = min(m.scroll, m.maxScroll())
 		}
 	case tea.PasteMsg:
-		m.menu = nil
 		m.typeText(strings.ReplaceAll(strings.ReplaceAll(msg.Content, "\r", ""), "\n", " "))
 	case tea.KeyPressMsg:
 		return m, m.key(msg)
@@ -319,39 +317,44 @@ func (m *model) scrollBy(n int) {
 
 func (m *model) toEnd() { m.scroll, m.unseen = 0, 0 }
 
-// complete works out what can be typed at the cursor.
+// complete works out what can be typed at the cursor, as the line is now:
+// a new list starts with its first marked.
 func (m *model) complete() {
 	m.comp = nil
-	if m.tree == nil || len(m.input) == 0 {
-		return
+	key := ""
+	if m.tree != nil && len(m.input) > 0 {
+		c := console.Complete(m.tree, string(m.input), len(string(m.input[:m.cursor])), m.st.players)
+		m.comp = &c
+		key = fmt.Sprint(c.Start, c.Suggestions, c.Hints)
 	}
-	c := console.Complete(m.tree, string(m.input), len(string(m.input[:m.cursor])), m.st.players)
-	m.comp = &c
+	if key != m.listKey {
+		m.listKey, m.selected = key, 0
+	}
 }
 
-// choices is the completion whose suggestions are listed: the one being
-// chosen from, or the one for the line as it is.
+// choices is the completion shown above the line: what it can go on with,
+// or the argument it wants; nil when there is none, or it was put away.
 func (m *model) choices() *console.Completion {
-	if m.menu != nil {
-		return &m.menu.comp
-	}
-	if m.comp != nil && len(m.comp.Suggestions) > 0 && !m.quiet && m.histAt == len(m.hist.Lines) && m.find == nil && m.look == nil {
+	if m.comp != nil && (len(m.comp.Suggestions) > 0 || len(m.comp.Hints) > 0) && !m.quiet && m.find == nil && m.look == nil {
 		return m.comp
 	}
 	return nil
 }
 
-// chosen is which of the choices is marked.
-func (m *model) chosen() int {
-	if m.menu != nil {
-		return m.menu.index
-	}
-	return 0
+// picking says whether there are suggestions to choose among with the
+// arrows, rather than the history.
+func (m *model) picking() bool {
+	c := m.choices()
+	return c != nil && len(c.Suggestions) > 0
+}
+
+// chosen is the suggestion marked.
+func (m *model) chosen() string {
+	return m.comp.Suggestions[min(m.selected, len(m.comp.Suggestions)-1)]
 }
 
 func (m *model) edited() {
 	m.quiet = false
-	m.menu = nil
 	m.histAt = len(m.hist.Lines)
 	m.complete()
 }
@@ -366,28 +369,6 @@ func (m *model) typeText(s string) {
 func (m *model) setLine(s string) {
 	m.input = []rune(s)
 	m.cursor = len(m.input)
-}
-
-// pick moves through the choices, putting each in the line in turn, as a
-// shell's completion menu does: the line as typed is kept, to go back to.
-func (m *model) pick(step int) {
-	c := m.choices()
-	if c == nil {
-		return
-	}
-	n := len(c.Suggestions)
-	if m.menu == nil {
-		// The first Tab takes the first, as its ghost shows; the first
-		// Shift-Tab the last.
-		m.menu = &menu{base: append([]rune{}, m.input...), cursor: m.cursor, comp: *c, index: -1}
-		if step < 0 {
-			m.menu.index = 0
-		}
-	}
-	m.menu.index = ((m.menu.index+step)%n + n) % n
-	value, cursor := console.Insert(string(m.menu.base), len(string(m.menu.base[:m.menu.cursor])), m.menu.comp, m.menu.comp.Suggestions[m.menu.index])
-	m.input = []rune(value)
-	m.cursor = utf8.RuneCountInString(value[:cursor])
 }
 
 // take puts a suggestion in place of the word being typed, and goes on.
@@ -406,30 +387,27 @@ func (m *model) key(k tea.KeyPressMsg) tea.Cmd {
 		return m.lookKey(k)
 	}
 	key := k.String()
-	// A choice being made goes on with Tab and the arrows; anything else
-	// keeps what is in the line and goes on from there.
-	switch key {
-	case "tab", "down":
-		if m.choices() != nil {
-			m.pick(1)
+	// With suggestions shown, as the panel's Console has them: the arrows
+	// mark one, Tab (or → at the end) puts it in, and the list goes on
+	// from the line as it is then.
+	if m.picking() {
+		n := len(m.comp.Suggestions)
+		switch key {
+		case "down":
+			m.selected = (min(m.selected, n-1) + 1) % n
 			return nil
-		}
-	case "shift+tab", "up":
-		if m.choices() != nil {
-			m.pick(-1)
+		case "up", "shift+tab":
+			m.selected = (min(m.selected, n-1) + n - 1) % n
 			return nil
-		}
-	case "esc":
-		if m.menu != nil {
-			m.input, m.cursor = m.menu.base, m.menu.cursor
-			m.menu = nil
-			m.quiet = true
+		case "tab":
+			m.take(m.chosen())
 			return nil
+		case "right":
+			if m.cursor == len(m.input) {
+				m.take(m.chosen())
+				return nil
+			}
 		}
-	}
-	if m.menu != nil {
-		m.menu = nil
-		m.complete()
 	}
 	switch key {
 	case "ctrl+c":
@@ -461,6 +439,11 @@ func (m *model) key(k tea.KeyPressMsg) tea.Cmd {
 		m.toEnd()
 	case "ctrl+home":
 		m.scroll = m.maxScroll()
+	case "ctrl+l":
+		// Drawn again from nothing, at the end of the log; what is kept to
+		// scroll back through stays.
+		m.toEnd()
+		return tea.ClearScreen
 	case "ctrl+o":
 		// Every stack trace in the log, open, or all folded again.
 		open := true
@@ -483,10 +466,6 @@ func (m *model) key(k tea.KeyPressMsg) tea.Cmd {
 		m.cursor = max(m.cursor-1, 0)
 		m.complete()
 	case "right":
-		if c := m.choices(); c != nil && m.cursor == len(m.input) {
-			m.take(c.Suggestions[0])
-			return nil
-		}
 		m.cursor = min(m.cursor+1, len(m.input))
 		m.complete()
 	case "home", "ctrl+a":
@@ -498,10 +477,10 @@ func (m *model) key(k tea.KeyPressMsg) tea.Cmd {
 		}
 		m.cursor = len(m.input)
 		m.complete()
-	case "alt+b", "ctrl+left":
+	case "alt+b", "ctrl+left", "alt+left":
 		m.cursor = wordLeft(m.input, m.cursor)
 		m.complete()
-	case "alt+f", "ctrl+right":
+	case "alt+f", "ctrl+right", "alt+right":
 		m.cursor = wordRight(m.input, m.cursor)
 		m.complete()
 	case "backspace", "ctrl+h":
@@ -516,23 +495,44 @@ func (m *model) key(k tea.KeyPressMsg) tea.Cmd {
 			m.edited()
 		}
 	case "ctrl+w", "alt+backspace":
-		at := wordLeft(m.input, m.cursor)
-		m.input = append(m.input[:at], m.input[m.cursor:]...)
-		m.cursor = at
-		m.edited()
+		m.cut(wordLeft(m.input, m.cursor), m.cursor)
+	case "alt+d":
+		m.cut(m.cursor, wordRight(m.input, m.cursor))
 	case "ctrl+u":
-		m.input = append([]rune{}, m.input[m.cursor:]...)
-		m.cursor = 0
-		m.edited()
+		m.cut(0, m.cursor)
 	case "ctrl+k":
-		m.input = m.input[:m.cursor]
-		m.edited()
+		m.cut(m.cursor, len(m.input))
+	case "ctrl+y":
+		if len(m.killed) > 0 {
+			m.typeText(string(m.killed))
+		}
+	case "ctrl+t":
+		// The two characters before the cursor change places; at the end
+		// of the line, the last two.
+		if n := len(m.input); n >= 2 && m.cursor > 0 {
+			at := min(m.cursor, n-1)
+			m.input[at-1], m.input[at] = m.input[at], m.input[at-1]
+			m.cursor = at + 1
+			m.edited()
+		}
 	default:
 		if k.Text != "" && k.Mod&(tea.ModCtrl|tea.ModAlt|tea.ModSuper) == 0 {
 			m.typeText(k.Text)
 		}
 	}
 	return nil
+}
+
+// cut takes the line from one place to another out, to put back with
+// Ctrl-Y.
+func (m *model) cut(from, to int) {
+	if from >= to {
+		return
+	}
+	m.killed = append([]rune{}, m.input[from:to]...)
+	m.input = append(m.input[:from:from], m.input[to:]...)
+	m.cursor = from
+	m.edited()
 }
 
 func wordLeft(r []rune, at int) int {
@@ -577,7 +577,10 @@ func (m *model) recall(back bool) {
 	} else {
 		m.setLine(m.hist.Lines[m.histAt])
 	}
-	m.comp = nil
+	// Worked out for the line shown, but not shown until it is changed:
+	// the arrows go on through the history.
+	m.complete()
+	m.quiet = true
 }
 
 func (m *model) searchKey(k tea.KeyPressMsg) tea.Cmd {

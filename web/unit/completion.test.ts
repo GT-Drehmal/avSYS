@@ -30,8 +30,10 @@ describe("commands", () => {
     expect(complete(tree, "TI").suggestions).toEqual(["tick", "time", "title"]);
   });
 
-  test("a command typed in full is not offered again", () => {
-    expect(complete(tree, "list").suggestions).toEqual([]);
+  test("a command typed in full is offered as it is, as when it was chosen", () => {
+    expect(complete(tree, "list").suggestions).toEqual(["list"]);
+    expect(complete(tree, "time").suggestions).toEqual(["time"]);
+    expect(insert("time", 4, complete(tree, "time"), "time")).toEqual({ value: "time ", cursor: 5 });
   });
 
   test("after a command and a space, its subcommands are offered", () => {

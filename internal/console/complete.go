@@ -513,7 +513,7 @@ func offer(root, n *Node, word string, players, profiles []string) ([]string, []
 	}
 	suggestions, details := []string{}, []string{}
 	add := func(s, detail string) {
-		if startsWith(s, word) && s != word && !contains(suggestions, s) {
+		if startsWith(s, word) && !contains(suggestions, s) {
 			suggestions = append(suggestions, s)
 			details = append(details, detail)
 		}

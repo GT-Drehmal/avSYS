@@ -92,11 +92,16 @@
    "want": {
     "start": 0,
     "word": "list",
-    "suggestions": [],
+    "suggestions": [
+     "list"
+    ],
     "hints": [],
     "profile": false,
     "ghost": "",
-    "insert": null
+    "insert": {
+     "value": "list ",
+     "cursor": 5
+    }
    }
   },
   {
@@ -2181,6 +2186,324 @@
     "insert": {
      "value": "give @a ",
      "cursor": 8
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "time",
+   "want": {
+    "start": 0,
+    "word": "time",
+    "suggestions": [
+     "time"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "",
+    "insert": {
+     "value": "time ",
+     "cursor": 5
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "time set",
+   "want": {
+    "start": 5,
+    "word": "set",
+    "suggestions": [
+     "set"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "",
+    "insert": {
+     "value": "time set ",
+     "cursor": 9
+    }
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "bingo",
+   "want": {
+    "start": 0,
+    "word": "bingo",
+    "suggestions": [
+     "bingo",
+     "bingodata",
+     "bingoprefs",
+     "bingostats"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "",
+    "insert": {
+     "value": "bingo ",
+     "cursor": 6
+    }
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "bingo goal",
+   "want": {
+    "start": 6,
+    "word": "goal",
+    "suggestions": [
+     "goal"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "",
+    "insert": {
+     "value": "bingo goal ",
+     "cursor": 11
+    }
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "bingo goal ",
+   "want": {
+    "start": 11,
+    "word": "",
+    "suggestions": [
+     "full_card"
+    ],
+    "hints": [
+     {
+      "name": "count",
+      "type": "",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "full_card",
+    "insert": {
+     "value": "bingo goal full_card ",
+     "cursor": 21
+    }
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "bingo goa",
+   "want": {
+    "start": 6,
+    "word": "goa",
+    "suggestions": [
+     "goal"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "l",
+    "insert": {
+     "value": "bingo goal ",
+     "cursor": 11
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "kill Steve",
+   "players": {
+    "online": [
+     "Steve",
+     "Alex"
+    ]
+   },
+   "want": {
+    "start": 5,
+    "word": "Steve",
+    "suggestions": [
+     "Steve"
+    ],
+    "hints": [
+     {
+      "name": "targets",
+      "type": "entities",
+      "optional": true
+     }
+    ],
+    "profile": false,
+    "ghost": "",
+    "insert": {
+     "value": "kill Steve ",
+     "cursor": 11
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "kill Steve ",
+   "players": {
+    "online": [
+     "Steve",
+     "Alex"
+    ]
+   },
+   "want": {
+    "start": 11,
+    "word": "",
+    "suggestions": [],
+    "hints": [],
+    "profile": false,
+    "ghost": "",
+    "insert": null
+   }
+  },
+  {
+   "tree": "game",
+   "text": "tp Steve",
+   "players": {
+    "online": [
+     "Steve",
+     "Alex"
+    ]
+   },
+   "want": {
+    "start": 3,
+    "word": "Steve",
+    "suggestions": [
+     "Steve"
+    ],
+    "hints": [
+     {
+      "name": "destination",
+      "type": "entity",
+      "optional": false
+     },
+     {
+      "name": "location",
+      "type": "x y z",
+      "optional": false
+     },
+     {
+      "name": "targets",
+      "type": "entities",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "",
+    "insert": {
+     "value": "tp Steve ",
+     "cursor": 9
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "tp Steve ",
+   "players": {
+    "online": [
+     "Steve",
+     "Alex"
+    ]
+   },
+   "want": {
+    "start": 9,
+    "word": "",
+    "suggestions": [
+     "Steve",
+     "Alex",
+     "@a",
+     "@e",
+     "@p",
+     "@r",
+     "@s",
+     "~ ~ ~"
+    ],
+    "hints": [
+     {
+      "name": "destination",
+      "type": "entity",
+      "optional": false
+     },
+     {
+      "name": "location",
+      "type": "x y z",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "Steve",
+    "insert": {
+     "value": "tp Steve Steve ",
+     "cursor": 15
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "gamerule ",
+   "want": {
+    "start": 9,
+    "word": "",
+    "suggestions": [
+     "announceAdvancements",
+     "blockExplosionDropDecay",
+     "commandBlockOutput",
+     "commandModificationBlockLimit",
+     "disableElytraMovementCheck",
+     "disablePlayerMovementCheck",
+     "disableRaids",
+     "doDaylightCycle",
+     "doEntityDrops",
+     "doFireTick",
+     "doImmediateRespawn",
+     "doInsomnia",
+     "doLimitedCrafting",
+     "doMobLoot",
+     "doMobSpawning",
+     "doPatrolSpawning",
+     "doTileDrops",
+     "doTraderSpawning",
+     "doVinesSpread",
+     "doWardenSpawning",
+     "doWeatherCycle",
+     "drowningDamage",
+     "enderPearlsVanishOnDeath",
+     "fallDamage",
+     "fireDamage",
+     "forgiveDeadPlayers",
+     "freezeDamage",
+     "globalSoundEvents",
+     "keepInventory",
+     "lavaSourceConversion",
+     "logAdminCommands",
+     "maxCommandChainLength",
+     "maxCommandForkCount",
+     "maxEntityCramming",
+     "minecartMaxSpeed",
+     "mobExplosionDropDecay",
+     "mobGriefing",
+     "naturalRegeneration",
+     "playersNetherPortalCreativeDelay",
+     "playersNetherPortalDefaultDelay",
+     "playersSleepingPercentage",
+     "projectilesCanBreakBlocks",
+     "randomTickSpeed",
+     "reducedDebugInfo",
+     "sendCommandFeedback",
+     "showDeathMessages",
+     "snowAccumulationHeight",
+     "spawnChunkRadius",
+     "spawnRadius",
+     "spectatorsGenerateChunks",
+     "tntExplosionDropDecay",
+     "universalAnger",
+     "waterSourceConversion"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "announceAdvancements",
+    "insert": {
+     "value": "gamerule announceAdvancements ",
+     "cursor": 30
     }
    }
   }
