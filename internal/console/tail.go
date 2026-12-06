@@ -151,6 +151,9 @@ func Send(pipe, line string, wait time.Duration) error {
 		f, err := os.OpenFile(pipe, os.O_WRONLY|syscall.O_NONBLOCK, 0)
 		if err == nil {
 			defer f.Close()
+			// A game that is not reading what is already there is not
+			// waited on for ever.
+			_ = f.SetWriteDeadline(time.Now().Add(max(time.Until(deadline), time.Second)))
 			if _, err := f.Write([]byte(line + "\n")); err != nil {
 				return ErrNotTaken
 			}

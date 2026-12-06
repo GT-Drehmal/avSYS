@@ -86,6 +86,10 @@ type model struct {
 	draft  []rune
 	find   *search
 
+	// queue are commands typed while one before them is still being sent.
+	queue   []string
+	sending bool
+
 	logs <-chan []string
 }
 
@@ -163,6 +167,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tickMsg:
 		return m, m.poll()
 	case sentMsg:
+		m.sending = false
 		if msg.err != nil {
 			m.add(msg.err.Error(), console.ToneError)
 		}
@@ -171,6 +176,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.add(l, console.ToneOutput)
 			}
 		}
+		return m, m.sendNext()
 	case tea.MouseWheelMsg:
 		switch msg.Button {
 		case tea.MouseWheelUp:
@@ -195,7 +201,8 @@ func (m *model) add(text string, tone console.Tone) {
 		m.lines = m.lines[len(m.lines)-keep:]
 	}
 	if m.scroll > 0 {
-		m.scroll += len(m.rowsOf(l))
+		// No further back than what is kept.
+		m.scroll = min(m.scroll+len(m.rowsOf(l)), m.maxScroll())
 		m.unseen++
 	}
 }
@@ -502,6 +509,19 @@ func (m *model) submit() tea.Cmd {
 		m.add(console.HeldMessage, console.ToneError)
 		return nil
 	}
+	m.queue = append(m.queue, text)
+	return m.sendNext()
+}
+
+// sendNext sends the first command waiting, once the one before it has
+// gone: they reach the game one at a time, in the order typed.
+func (m *model) sendNext() tea.Cmd {
+	if m.sending || len(m.queue) == 0 {
+		return nil
+	}
+	text := m.queue[0]
+	m.queue = m.queue[1:]
+	m.sending = true
 	b := m.b
 	return func() tea.Msg {
 		out, err := b.send(text)

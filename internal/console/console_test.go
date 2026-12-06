@@ -226,3 +226,26 @@ func TestSend(t *testing.T) {
 		t.Fatalf("the game read %q", s)
 	}
 }
+
+// A game that has the pipe open but reads nothing is not waited on for ever.
+func TestSendGivesUpOnAFullPipe(t *testing.T) {
+	pipe := filepath.Join(t.TempDir(), "console-in")
+	if err := syscall.Mkfifo(pipe, 0o600); err != nil {
+		t.Skip("no fifos here:", err)
+	}
+	r, err := os.OpenFile(pipe, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	done := make(chan error, 1)
+	go func() { done <- Send(pipe, strings.Repeat("x", 1<<20), 500*time.Millisecond) }()
+	select {
+	case err := <-done:
+		if err != ErrNotTaken {
+			t.Fatalf("Send = %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("waited on a pipe nothing reads")
+	}
+}

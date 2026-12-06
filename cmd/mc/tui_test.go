@@ -329,3 +329,42 @@ func TestLeaving(t *testing.T) {
 		t.Fatal("Ctrl-C does not leave")
 	}
 }
+
+// Commands typed while one is still on its way go after it, in order.
+func TestCommandsGoInOrder(t *testing.T) {
+	m, g := newTest(t, 60, 8)
+	typeIn(m, "first")
+	first := press(m, tea.KeyEnter, 0)
+	typeIn(m, "second")
+	if press(m, tea.KeyEnter, 0) != nil {
+		t.Fatal("the second was sent before the first had gone")
+	}
+	// The first goes, and its answer sends the second.
+	_, next := m.Update(first())
+	if strings.Join(g.sent, "|") != "first" || next == nil {
+		t.Fatalf("sent %q", g.sent)
+	}
+	run(m, next)
+	if strings.Join(g.sent, "|") != "first|second" {
+		t.Fatalf("sent %q", g.sent)
+	}
+}
+
+// Scrolled back as far as the log goes, lines that push the oldest out do
+// not take the view past the start.
+func TestScrollStaysWithinWhatIsKept(t *testing.T) {
+	m, _ := newTest(t, 40, 8)
+	for i := range keep + 10 {
+		m.Update(linesMsg{fmt.Sprintf("line %d", i)})
+	}
+	m.scroll = m.maxScroll()
+	for i := range 20 {
+		m.Update(linesMsg{fmt.Sprintf("more %d", i)})
+	}
+	if m.scroll > m.maxScroll() {
+		t.Fatalf("scrolled %d, past the %d there are", m.scroll, m.maxScroll())
+	}
+	if rows := strings.Split(screen(m), "\n"); rows[2] == "" {
+		t.Fatalf("an empty view:\n%s", screen(m))
+	}
+}
