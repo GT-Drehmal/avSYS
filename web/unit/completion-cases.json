@@ -1,0 +1,2511 @@
+{
+ "cases": [
+  {
+   "tree": "game",
+   "text": "",
+   "want": {
+    "start": 0,
+    "word": "",
+    "suggestions": [],
+    "hints": [],
+    "profile": false,
+    "ghost": "",
+    "insert": null
+   }
+  },
+  {
+   "tree": "game",
+   "text": "/",
+   "want": {
+    "start": 1,
+    "word": "",
+    "suggestions": [],
+    "hints": [],
+    "profile": false,
+    "ghost": "",
+    "insert": null
+   }
+  },
+  {
+   "tree": "game",
+   "text": "ti",
+   "want": {
+    "start": 0,
+    "word": "ti",
+    "suggestions": [
+     "tick",
+     "time",
+     "title"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "ck",
+    "insert": {
+     "value": "tick ",
+     "cursor": 5
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "/ti",
+   "want": {
+    "start": 1,
+    "word": "ti",
+    "suggestions": [
+     "tick",
+     "time",
+     "title"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "ck",
+    "insert": {
+     "value": "/tick ",
+     "cursor": 6
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "TI",
+   "want": {
+    "start": 0,
+    "word": "TI",
+    "suggestions": [
+     "tick",
+     "time",
+     "title"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "ck",
+    "insert": {
+     "value": "tick ",
+     "cursor": 5
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "list",
+   "want": {
+    "start": 0,
+    "word": "list",
+    "suggestions": [
+     "list"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "",
+    "insert": {
+     "value": "list ",
+     "cursor": 5
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "time ",
+   "want": {
+    "start": 5,
+    "word": "",
+    "suggestions": [
+     "add",
+     "query",
+     "set"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "add",
+    "insert": {
+     "value": "time add ",
+     "cursor": 9
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "time s",
+   "want": {
+    "start": 5,
+    "word": "s",
+    "suggestions": [
+     "set"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "et",
+    "insert": {
+     "value": "time set ",
+     "cursor": 9
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "weather ",
+   "want": {
+    "start": 8,
+    "word": "",
+    "suggestions": [
+     "clear",
+     "rain",
+     "thunder"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "clear",
+    "insert": {
+     "value": "weather clear ",
+     "cursor": 14
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "time set ",
+   "want": {
+    "start": 9,
+    "word": "",
+    "suggestions": [
+     "day",
+     "midnight",
+     "night",
+     "noon"
+    ],
+    "hints": [
+     {
+      "name": "time",
+      "type": "time",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "day",
+    "insert": {
+     "value": "time set day ",
+     "cursor": 13
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "worldborder warning ",
+   "want": {
+    "start": 20,
+    "word": "",
+    "suggestions": [
+     "distance",
+     "time"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "distance",
+    "insert": {
+     "value": "worldborder warning distance ",
+     "cursor": 29
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "tp ",
+   "want": {
+    "start": 3,
+    "word": "",
+    "suggestions": [
+     "@a",
+     "@e",
+     "@p",
+     "@r",
+     "@s",
+     "~ ~ ~"
+    ],
+    "hints": [
+     {
+      "name": "destination",
+      "type": "entity",
+      "optional": false
+     },
+     {
+      "name": "location",
+      "type": "x y z",
+      "optional": false
+     },
+     {
+      "name": "targets",
+      "type": "entities",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "@a",
+    "insert": {
+     "value": "tp @a ",
+     "cursor": 6
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "teleport ",
+   "want": {
+    "start": 9,
+    "word": "",
+    "suggestions": [
+     "@a",
+     "@e",
+     "@p",
+     "@r",
+     "@s",
+     "~ ~ ~"
+    ],
+    "hints": [
+     {
+      "name": "destination",
+      "type": "entity",
+      "optional": false
+     },
+     {
+      "name": "location",
+      "type": "x y z",
+      "optional": false
+     },
+     {
+      "name": "targets",
+      "type": "entities",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "@a",
+    "insert": {
+     "value": "teleport @a ",
+     "cursor": 12
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "execute run ti",
+   "want": {
+    "start": 12,
+    "word": "ti",
+    "suggestions": [
+     "tick",
+     "time",
+     "title"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "ck",
+    "insert": {
+     "value": "execute run tick ",
+     "cursor": 17
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "execute as @a at @s run time ",
+   "want": {
+    "start": 29,
+    "word": "",
+    "suggestions": [
+     "add",
+     "query",
+     "set"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "add",
+    "insert": {
+     "value": "execute as @a at @s run time add ",
+     "cursor": 33
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "execute positioned ~ ~1 ~ run wea",
+   "want": {
+    "start": 30,
+    "word": "wea",
+    "suggestions": [
+     "weather"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "ther",
+    "insert": {
+     "value": "execute positioned ~ ~1 ~ run weather ",
+     "cursor": 38
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "execute as @e[type=cow, limit=1] run wea",
+   "want": {
+    "start": 37,
+    "word": "wea",
+    "suggestions": [
+     "weather"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "ther",
+    "insert": {
+     "value": "execute as @e[type=cow, limit=1] run weather ",
+     "cursor": 45
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "nope ",
+   "want": {
+    "start": 0,
+    "word": "nope ",
+    "suggestions": [],
+    "hints": [],
+    "profile": false,
+    "ghost": "",
+    "insert": null
+   }
+  },
+  {
+   "tree": "game",
+   "text": "time nope ",
+   "want": {
+    "start": 5,
+    "word": "nope ",
+    "suggestions": [],
+    "hints": [],
+    "profile": false,
+    "ghost": "",
+    "insert": null
+   }
+  },
+  {
+   "tree": "game",
+   "text": "give ",
+   "want": {
+    "start": 5,
+    "word": "",
+    "suggestions": [
+     "@a",
+     "@p",
+     "@r",
+     "@s"
+    ],
+    "hints": [
+     {
+      "name": "targets",
+      "type": "players",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "@a",
+    "insert": {
+     "value": "give @a ",
+     "cursor": 8
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "give @p ",
+   "want": {
+    "start": 8,
+    "word": "",
+    "suggestions": [],
+    "hints": [
+     {
+      "name": "item",
+      "type": "item",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "<item>",
+    "insert": null
+   }
+  },
+  {
+   "tree": "game",
+   "text": "give @p diamond ",
+   "want": {
+    "start": 16,
+    "word": "",
+    "suggestions": [],
+    "hints": [
+     {
+      "name": "count",
+      "type": "whole number",
+      "optional": true
+     }
+    ],
+    "profile": false,
+    "ghost": "[<count>]",
+    "insert": null
+   }
+  },
+  {
+   "tree": "game",
+   "text": "gamemode ",
+   "want": {
+    "start": 9,
+    "word": "",
+    "suggestions": [
+     "adventure",
+     "creative",
+     "spectator",
+     "survival"
+    ],
+    "hints": [
+     {
+      "name": "gamemode",
+      "type": "game mode",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "adventure",
+    "insert": {
+     "value": "gamemode adventure ",
+     "cursor": 19
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "gamemode c",
+   "want": {
+    "start": 9,
+    "word": "c",
+    "suggestions": [
+     "creative"
+    ],
+    "hints": [
+     {
+      "name": "gamemode",
+      "type": "game mode",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "reative",
+    "insert": {
+     "value": "gamemode creative ",
+     "cursor": 18
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "gamerule keepInventory ",
+   "want": {
+    "start": 23,
+    "word": "",
+    "suggestions": [
+     "true",
+     "false"
+    ],
+    "hints": [
+     {
+      "name": "value",
+      "type": "true or false",
+      "optional": true
+     }
+    ],
+    "profile": false,
+    "ghost": "true",
+    "insert": {
+     "value": "gamerule keepInventory true ",
+     "cursor": 28
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "say hello the",
+   "want": {
+    "start": 4,
+    "word": "hello the",
+    "suggestions": [],
+    "hints": [
+     {
+      "name": "message",
+      "type": "message",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "",
+    "insert": null
+   }
+  },
+  {
+   "tree": "game",
+   "text": "say ",
+   "want": {
+    "start": 4,
+    "word": "",
+    "suggestions": [],
+    "hints": [
+     {
+      "name": "message",
+      "type": "message",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "<message>",
+    "insert": null
+   }
+  },
+  {
+   "tree": "game",
+   "text": "say hi",
+   "want": {
+    "start": 4,
+    "word": "hi",
+    "suggestions": [],
+    "hints": [
+     {
+      "name": "message",
+      "type": "message",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "",
+    "insert": null
+   }
+  },
+  {
+   "tree": "game",
+   "text": "setblock ~ ~",
+   "want": {
+    "start": 9,
+    "word": "~ ~",
+    "suggestions": [],
+    "hints": [
+     {
+      "name": "pos",
+      "type": "x y z",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "",
+    "insert": null
+   }
+  },
+  {
+   "tree": "game",
+   "text": "setblock ~ ~ ~ ",
+   "want": {
+    "start": 15,
+    "word": "",
+    "suggestions": [],
+    "hints": [
+     {
+      "name": "block",
+      "type": "block",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "<block>",
+    "insert": null
+   }
+  },
+  {
+   "tree": "game",
+   "text": "teleport @s ",
+   "want": {
+    "start": 12,
+    "word": "",
+    "suggestions": [
+     "@a",
+     "@e",
+     "@p",
+     "@r",
+     "@s",
+     "~ ~ ~"
+    ],
+    "hints": [
+     {
+      "name": "destination",
+      "type": "entity",
+      "optional": false
+     },
+     {
+      "name": "location",
+      "type": "x y z",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "@a",
+    "insert": {
+     "value": "teleport @s @a ",
+     "cursor": 15
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "tp @s ",
+   "want": {
+    "start": 6,
+    "word": "",
+    "suggestions": [
+     "@a",
+     "@e",
+     "@p",
+     "@r",
+     "@s",
+     "~ ~ ~"
+    ],
+    "hints": [
+     {
+      "name": "destination",
+      "type": "entity",
+      "optional": false
+     },
+     {
+      "name": "location",
+      "type": "x y z",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "@a",
+    "insert": {
+     "value": "tp @s @a ",
+     "cursor": 9
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "teleport ~ ~ ~ ",
+   "want": {
+    "start": 15,
+    "word": "",
+    "suggestions": [],
+    "hints": [],
+    "profile": false,
+    "ghost": "",
+    "insert": null
+   }
+  },
+  {
+   "tree": "game",
+   "text": "teleport @s ~ ~ ~ ",
+   "want": {
+    "start": 18,
+    "word": "",
+    "suggestions": [
+     "facing",
+     "~ ~"
+    ],
+    "hints": [
+     {
+      "name": "rotation",
+      "type": "yaw pitch",
+      "optional": true
+     }
+    ],
+    "profile": false,
+    "ghost": "facing",
+    "insert": {
+     "value": "teleport @s ~ ~ ~ facing ",
+     "cursor": 25
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "weather clear ",
+   "want": {
+    "start": 14,
+    "word": "",
+    "suggestions": [],
+    "hints": [
+     {
+      "name": "duration",
+      "type": "time",
+      "optional": true
+     }
+    ],
+    "profile": false,
+    "ghost": "[<duration>]",
+    "insert": null
+   }
+  },
+  {
+   "tree": "game",
+   "text": "scoreboard players operation @s x ",
+   "want": {
+    "start": 34,
+    "word": "",
+    "suggestions": [
+     "=",
+     "+=",
+     "-=",
+     "*=",
+     "/=",
+     "%=",
+     "<",
+     ">",
+     "><"
+    ],
+    "hints": [
+     {
+      "name": "operation",
+      "type": "operation",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "=",
+    "insert": {
+     "value": "scoreboard players operation @s x = ",
+     "cursor": 36
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "tellraw @a ",
+   "want": {
+    "start": 11,
+    "word": "",
+    "suggestions": [],
+    "hints": [
+     {
+      "name": "message",
+      "type": "text component",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "<message>",
+    "insert": null
+   }
+  },
+  {
+   "tree": "game",
+   "text": "data get entity @s ",
+   "want": {
+    "start": 19,
+    "word": "",
+    "suggestions": [],
+    "hints": [
+     {
+      "name": "path",
+      "type": "NBT path",
+      "optional": true
+     }
+    ],
+    "profile": false,
+    "ghost": "[<path>]",
+    "insert": null
+   }
+  },
+  {
+   "tree": "game",
+   "text": "effect give @a ",
+   "want": {
+    "start": 15,
+    "word": "",
+    "suggestions": [],
+    "hints": [
+     {
+      "name": "effect",
+      "type": "mob effect",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "<effect>",
+    "insert": null
+   }
+  },
+  {
+   "tree": "game",
+   "text": "team modify red color ",
+   "want": {
+    "start": 22,
+    "word": "",
+    "suggestions": [
+     "aqua",
+     "black",
+     "blue",
+     "dark_aqua",
+     "dark_blue",
+     "dark_gray",
+     "dark_green",
+     "dark_purple",
+     "dark_red",
+     "gold",
+     "gray",
+     "green",
+     "light_purple",
+     "red",
+     "reset",
+     "white",
+     "yellow"
+    ],
+    "hints": [
+     {
+      "name": "value",
+      "type": "color",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "aqua",
+    "insert": {
+     "value": "team modify red color aqua ",
+     "cursor": 27
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "execute anchored ",
+   "want": {
+    "start": 17,
+    "word": "",
+    "suggestions": [
+     "eyes",
+     "feet"
+    ],
+    "hints": [
+     {
+      "name": "anchor",
+      "type": "entity anchor",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "eyes",
+    "insert": {
+     "value": "execute anchored eyes ",
+     "cursor": 22
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "place template minecraft:x ~ ~ ~ ",
+   "want": {
+    "start": 33,
+    "word": "",
+    "suggestions": [
+     "none",
+     "clockwise_90",
+     "counterclockwise_90",
+     "180"
+    ],
+    "hints": [
+     {
+      "name": "rotation",
+      "type": "template rotation",
+      "optional": true
+     }
+    ],
+    "profile": false,
+    "ghost": "none",
+    "insert": {
+     "value": "place template minecraft:x ~ ~ ~ none ",
+     "cursor": 38
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "execute in ",
+   "want": {
+    "start": 11,
+    "word": "",
+    "suggestions": [
+     "minecraft:overworld",
+     "minecraft:the_nether",
+     "minecraft:the_end"
+    ],
+    "hints": [
+     {
+      "name": "dimension",
+      "type": "dimension",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "minecraft:overworld",
+    "insert": {
+     "value": "execute in minecraft:overworld ",
+     "cursor": 31
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "time set day",
+   "cursor": 6,
+   "want": {
+    "start": 5,
+    "word": "s",
+    "suggestions": [
+     "set"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "et",
+    "insert": {
+     "value": "time set day",
+     "cursor": 9
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "time sxx day",
+   "cursor": 6,
+   "want": {
+    "start": 5,
+    "word": "s",
+    "suggestions": [
+     "set"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "et",
+    "insert": {
+     "value": "time set day",
+     "cursor": 9
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "setblock ~ ~ ~ stone",
+   "cursor": 10,
+   "want": {
+    "start": 9,
+    "word": "~",
+    "suggestions": [
+     "~ ~ ~"
+    ],
+    "hints": [
+     {
+      "name": "pos",
+      "type": "x y z",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": " ~ ~",
+    "insert": {
+     "value": "setblock ~ ~ ~ stone",
+     "cursor": 15
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "setblock ~ stone",
+   "cursor": 10,
+   "want": {
+    "start": 9,
+    "word": "~",
+    "suggestions": [
+     "~ ~ ~"
+    ],
+    "hints": [
+     {
+      "name": "pos",
+      "type": "x y z",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": " ~ ~",
+    "insert": {
+     "value": "setblock ~ ~ ~ stone",
+     "cursor": 15
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "setblock 1 -2.5 ^3 stone",
+   "cursor": 10,
+   "want": {
+    "start": 9,
+    "word": "1",
+    "suggestions": [],
+    "hints": [
+     {
+      "name": "pos",
+      "type": "x y z",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "",
+    "insert": null
+   }
+  },
+  {
+   "tree": "game",
+   "text": "kill ",
+   "players": {
+    "online": [
+     "Steve",
+     "Alex"
+    ]
+   },
+   "want": {
+    "start": 5,
+    "word": "",
+    "suggestions": [
+     "Steve",
+     "Alex",
+     "@a",
+     "@e",
+     "@p",
+     "@r",
+     "@s"
+    ],
+    "hints": [
+     {
+      "name": "targets",
+      "type": "entities",
+      "optional": true
+     }
+    ],
+    "profile": false,
+    "ghost": "Steve",
+    "insert": {
+     "value": "kill Steve ",
+     "cursor": 11
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "kill St",
+   "players": {
+    "online": [
+     "Steve",
+     "Alex"
+    ]
+   },
+   "want": {
+    "start": 5,
+    "word": "St",
+    "suggestions": [
+     "Steve"
+    ],
+    "hints": [
+     {
+      "name": "targets",
+      "type": "entities",
+      "optional": true
+     }
+    ],
+    "profile": false,
+    "ghost": "eve",
+    "insert": {
+     "value": "kill Steve ",
+     "cursor": 11
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "whitelist add ",
+   "players": {
+    "online": [
+     "Steve",
+     "Alex"
+    ],
+    "known": [
+     "alex",
+     "Notch",
+     "Dinnerbone"
+    ]
+   },
+   "want": {
+    "start": 14,
+    "word": "",
+    "suggestions": [
+     "Steve",
+     "Alex",
+     "Notch",
+     "Dinnerbone",
+     "@a",
+     "@p",
+     "@r",
+     "@s"
+    ],
+    "hints": [
+     {
+      "name": "targets",
+      "type": "players",
+      "optional": false
+     }
+    ],
+    "profile": true,
+    "ghost": "Steve",
+    "insert": {
+     "value": "whitelist add Steve ",
+     "cursor": 20
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "op ",
+   "players": {
+    "online": [
+     "Steve",
+     "Alex"
+    ],
+    "known": [
+     "alex",
+     "Notch",
+     "Dinnerbone"
+    ]
+   },
+   "want": {
+    "start": 3,
+    "word": "",
+    "suggestions": [
+     "Steve",
+     "Alex",
+     "Notch",
+     "Dinnerbone",
+     "@a",
+     "@p",
+     "@r",
+     "@s"
+    ],
+    "hints": [
+     {
+      "name": "targets",
+      "type": "players",
+      "optional": false
+     }
+    ],
+    "profile": true,
+    "ghost": "Steve",
+    "insert": {
+     "value": "op Steve ",
+     "cursor": 9
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "ban ",
+   "players": {
+    "online": [
+     "Steve",
+     "Alex"
+    ],
+    "known": [
+     "alex",
+     "Notch",
+     "Dinnerbone"
+    ]
+   },
+   "want": {
+    "start": 4,
+    "word": "",
+    "suggestions": [
+     "Steve",
+     "Alex",
+     "Notch",
+     "Dinnerbone",
+     "@a",
+     "@p",
+     "@r",
+     "@s"
+    ],
+    "hints": [
+     {
+      "name": "targets",
+      "type": "players",
+      "optional": false
+     }
+    ],
+    "profile": true,
+    "ghost": "Steve",
+    "insert": {
+     "value": "ban Steve ",
+     "cursor": 10
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "/deop ",
+   "players": {
+    "online": [
+     "Steve",
+     "Alex"
+    ],
+    "known": [
+     "alex",
+     "Notch",
+     "Dinnerbone"
+    ]
+   },
+   "want": {
+    "start": 6,
+    "word": "",
+    "suggestions": [
+     "Steve",
+     "Alex",
+     "Notch",
+     "Dinnerbone",
+     "@a",
+     "@p",
+     "@r",
+     "@s"
+    ],
+    "hints": [
+     {
+      "name": "targets",
+      "type": "players",
+      "optional": false
+     }
+    ],
+    "profile": true,
+    "ghost": "Steve",
+    "insert": {
+     "value": "/deop Steve ",
+     "cursor": 12
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "execute run pardon ",
+   "players": {
+    "online": [
+     "Steve",
+     "Alex"
+    ],
+    "known": [
+     "alex",
+     "Notch",
+     "Dinnerbone"
+    ]
+   },
+   "want": {
+    "start": 19,
+    "word": "",
+    "suggestions": [
+     "Steve",
+     "Alex",
+     "Notch",
+     "Dinnerbone",
+     "@a",
+     "@p",
+     "@r",
+     "@s"
+    ],
+    "hints": [
+     {
+      "name": "targets",
+      "type": "players",
+      "optional": false
+     }
+    ],
+    "profile": true,
+    "ghost": "Steve",
+    "insert": {
+     "value": "execute run pardon Steve ",
+     "cursor": 25
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "whitelist add n",
+   "players": {
+    "online": [
+     "Steve",
+     "Alex"
+    ],
+    "known": [
+     "alex",
+     "Notch",
+     "Dinnerbone"
+    ]
+   },
+   "want": {
+    "start": 14,
+    "word": "n",
+    "suggestions": [
+     "Notch"
+    ],
+    "hints": [
+     {
+      "name": "targets",
+      "type": "players",
+      "optional": false
+     }
+    ],
+    "profile": true,
+    "ghost": "otch",
+    "insert": {
+     "value": "whitelist add Notch ",
+     "cursor": 20
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "op N",
+   "players": {
+    "online": [
+     "Steve",
+     "Alex"
+    ],
+    "known": [
+     "alex",
+     "Notch",
+     "Dinnerbone"
+    ]
+   },
+   "want": {
+    "start": 3,
+    "word": "N",
+    "suggestions": [
+     "Notch"
+    ],
+    "hints": [
+     {
+      "name": "targets",
+      "type": "players",
+      "optional": false
+     }
+    ],
+    "profile": true,
+    "ghost": "otch",
+    "insert": {
+     "value": "op Notch ",
+     "cursor": 9
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "kill ",
+   "players": {
+    "online": [
+     "Steve",
+     "Alex"
+    ],
+    "known": [
+     "alex",
+     "Notch",
+     "Dinnerbone"
+    ]
+   },
+   "want": {
+    "start": 5,
+    "word": "",
+    "suggestions": [
+     "Steve",
+     "Alex",
+     "@a",
+     "@e",
+     "@p",
+     "@r",
+     "@s"
+    ],
+    "hints": [
+     {
+      "name": "targets",
+      "type": "entities",
+      "optional": true
+     }
+    ],
+    "profile": false,
+    "ghost": "Steve",
+    "insert": {
+     "value": "kill Steve ",
+     "cursor": 11
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "tp N",
+   "players": {
+    "online": [
+     "Steve",
+     "Alex"
+    ],
+    "known": [
+     "alex",
+     "Notch",
+     "Dinnerbone"
+    ]
+   },
+   "want": {
+    "start": 3,
+    "word": "N",
+    "suggestions": [],
+    "hints": [
+     {
+      "name": "destination",
+      "type": "entity",
+      "optional": false
+     },
+     {
+      "name": "location",
+      "type": "x y z",
+      "optional": false
+     },
+     {
+      "name": "targets",
+      "type": "entities",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "",
+    "insert": null
+   }
+  },
+  {
+   "tree": "game",
+   "text": "whitelist remove ",
+   "players": {
+    "online": [
+     "Steve",
+     "Alex"
+    ],
+    "known": [
+     "Notch",
+     "Grumm"
+    ],
+    "whitelist": [
+     "Grumm",
+     "Herobrine"
+    ],
+    "ops": [
+     "Alex"
+    ],
+    "banned": [
+     "Griefer"
+    ]
+   },
+   "want": {
+    "start": 17,
+    "word": "",
+    "suggestions": [
+     "Grumm",
+     "Herobrine",
+     "Steve",
+     "Alex",
+     "Notch",
+     "@a",
+     "@p",
+     "@r",
+     "@s"
+    ],
+    "hints": [
+     {
+      "name": "targets",
+      "type": "players",
+      "optional": false
+     }
+    ],
+    "profile": true,
+    "ghost": "Grumm",
+    "insert": {
+     "value": "whitelist remove Grumm ",
+     "cursor": 23
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "whitelist add ",
+   "players": {
+    "online": [
+     "Steve",
+     "Alex"
+    ],
+    "known": [
+     "Notch",
+     "Grumm"
+    ],
+    "whitelist": [
+     "Grumm",
+     "Herobrine"
+    ],
+    "ops": [
+     "Alex"
+    ],
+    "banned": [
+     "Griefer"
+    ]
+   },
+   "want": {
+    "start": 14,
+    "word": "",
+    "suggestions": [
+     "Steve",
+     "Alex",
+     "Notch",
+     "@a",
+     "@p",
+     "@r",
+     "@s"
+    ],
+    "hints": [
+     {
+      "name": "targets",
+      "type": "players",
+      "optional": false
+     }
+    ],
+    "profile": true,
+    "ghost": "Steve",
+    "insert": {
+     "value": "whitelist add Steve ",
+     "cursor": 20
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "deop ",
+   "players": {
+    "online": [
+     "Steve",
+     "Alex"
+    ],
+    "known": [
+     "Notch",
+     "Grumm"
+    ],
+    "whitelist": [
+     "Grumm",
+     "Herobrine"
+    ],
+    "ops": [
+     "Alex"
+    ],
+    "banned": [
+     "Griefer"
+    ]
+   },
+   "want": {
+    "start": 5,
+    "word": "",
+    "suggestions": [
+     "Alex",
+     "Steve",
+     "Notch",
+     "Grumm",
+     "@a",
+     "@p",
+     "@r",
+     "@s"
+    ],
+    "hints": [
+     {
+      "name": "targets",
+      "type": "players",
+      "optional": false
+     }
+    ],
+    "profile": true,
+    "ghost": "Alex",
+    "insert": {
+     "value": "deop Alex ",
+     "cursor": 10
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "op ",
+   "players": {
+    "online": [
+     "Steve",
+     "Alex"
+    ],
+    "known": [
+     "Notch",
+     "Grumm"
+    ],
+    "whitelist": [
+     "Grumm",
+     "Herobrine"
+    ],
+    "ops": [
+     "Alex"
+    ],
+    "banned": [
+     "Griefer"
+    ]
+   },
+   "want": {
+    "start": 3,
+    "word": "",
+    "suggestions": [
+     "Steve",
+     "Notch",
+     "Grumm",
+     "@a",
+     "@p",
+     "@r",
+     "@s"
+    ],
+    "hints": [
+     {
+      "name": "targets",
+      "type": "players",
+      "optional": false
+     }
+    ],
+    "profile": true,
+    "ghost": "Steve",
+    "insert": {
+     "value": "op Steve ",
+     "cursor": 9
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "pardon G",
+   "players": {
+    "online": [
+     "Steve",
+     "Alex"
+    ],
+    "known": [
+     "Notch",
+     "Grumm"
+    ],
+    "whitelist": [
+     "Grumm",
+     "Herobrine"
+    ],
+    "ops": [
+     "Alex"
+    ],
+    "banned": [
+     "Griefer"
+    ]
+   },
+   "want": {
+    "start": 7,
+    "word": "G",
+    "suggestions": [
+     "Griefer",
+     "Grumm"
+    ],
+    "hints": [
+     {
+      "name": "targets",
+      "type": "players",
+      "optional": false
+     }
+    ],
+    "profile": true,
+    "ghost": "riefer",
+    "insert": {
+     "value": "pardon Griefer ",
+     "cursor": 15
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "ban G",
+   "players": {
+    "online": [
+     "Steve",
+     "Alex"
+    ],
+    "known": [
+     "Notch",
+     "Grumm"
+    ],
+    "whitelist": [
+     "Grumm",
+     "Herobrine"
+    ],
+    "ops": [
+     "Alex"
+    ],
+    "banned": [
+     "Griefer"
+    ]
+   },
+   "want": {
+    "start": 4,
+    "word": "G",
+    "suggestions": [
+     "Grumm"
+    ],
+    "hints": [
+     {
+      "name": "targets",
+      "type": "players",
+      "optional": false
+     }
+    ],
+    "profile": true,
+    "ghost": "rumm",
+    "insert": {
+     "value": "ban Grumm ",
+     "cursor": 10
+    }
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "bin",
+   "want": {
+    "start": 0,
+    "word": "bin",
+    "suggestions": [
+     "bingo",
+     "bingodata",
+     "bingoprefs",
+     "bingostats"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "go",
+    "insert": {
+     "value": "bingo ",
+     "cursor": 6
+    }
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "gl",
+   "want": {
+    "start": 0,
+    "word": "gl",
+    "suggestions": [
+     "global"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "obal",
+    "insert": {
+     "value": "global ",
+     "cursor": 7
+    }
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "ga",
+   "want": {
+    "start": 0,
+    "word": "ga",
+    "suggestions": [
+     "gamemode",
+     "gamerule"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "memode",
+    "insert": {
+     "value": "gamemode ",
+     "cursor": 9
+    }
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "bingo ",
+   "want": {
+    "start": 6,
+    "word": "",
+    "suggestions": [
+     "book",
+     "card",
+     "difficulty",
+     "filter",
+     "goal",
+     "lobby",
+     "mode",
+     "options",
+     "reroll",
+     "shuffleteams",
+     "start",
+     "timelimit"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "book",
+    "insert": {
+     "value": "bingo book ",
+     "cursor": 11
+    }
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "bingo difficulty ha",
+   "want": {
+    "start": 17,
+    "word": "ha",
+    "suggestions": [
+     "hard"
+    ],
+    "hints": [
+     {
+      "name": "S",
+      "type": "",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "rd",
+    "insert": {
+     "value": "bingo difficulty hard ",
+     "cursor": 22
+    }
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "bingo difficulty ",
+   "want": {
+    "start": 17,
+    "word": "",
+    "suggestions": [
+     "easy",
+     "extreme",
+     "hard",
+     "impossible",
+     "medium"
+    ],
+    "hints": [
+     {
+      "name": "S",
+      "type": "",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "easy",
+    "insert": {
+     "value": "bingo difficulty easy ",
+     "cursor": 22
+    }
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "bingo card stack ",
+   "want": {
+    "start": 17,
+    "word": "",
+    "suggestions": [
+     "pop",
+     "push"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "pop",
+    "insert": {
+     "value": "bingo card stack pop ",
+     "cursor": 21
+    }
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "bingo options play_to ",
+   "want": {
+    "start": 22,
+    "word": "",
+    "suggestions": [
+     "cards",
+     "infinite_cards",
+     "replace_goals"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "cards",
+    "insert": {
+     "value": "bingo options play_to cards ",
+     "cursor": 28
+    }
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "bingo timelimit ",
+   "want": {
+    "start": 16,
+    "word": "",
+    "suggestions": [
+     "off"
+    ],
+    "hints": [
+     {
+      "name": "minutes",
+      "type": "",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "off",
+    "insert": {
+     "value": "bingo timelimit off ",
+     "cursor": 20
+    }
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "bingo shuffleteams ",
+   "want": {
+    "start": 19,
+    "word": "",
+    "suggestions": [],
+    "hints": [
+     {
+      "name": "number_of_teams",
+      "type": "",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "<number_of_teams>",
+    "insert": null
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "bingostats ",
+   "want": {
+    "start": 11,
+    "word": "",
+    "suggestions": [
+     "reset"
+    ],
+    "hints": [
+     {
+      "name": "player",
+      "type": "",
+      "optional": true
+     }
+    ],
+    "profile": false,
+    "ghost": "reset",
+    "insert": {
+     "value": "bingostats reset ",
+     "cursor": 17
+    }
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "bingo card set 3 r",
+   "want": {
+    "start": 17,
+    "word": "r",
+    "suggestions": [
+     "random"
+    ],
+    "hints": [
+     {
+      "name": "objective",
+      "type": "",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "andom",
+    "insert": {
+     "value": "bingo card set 3 random ",
+     "cursor": 24
+    }
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "bingo difficulty 1 2 ",
+   "want": {
+    "start": 21,
+    "word": "",
+    "suggestions": [],
+    "hints": [
+     {
+      "name": "B",
+      "type": "",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "<B>",
+    "insert": null
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "join red ",
+   "want": {
+    "start": 9,
+    "word": "",
+    "suggestions": [],
+    "hints": [
+     {
+      "name": "player",
+      "type": "",
+      "optional": true
+     }
+    ],
+    "profile": false,
+    "ghost": "[<player>]",
+    "insert": null
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "g hello there ",
+   "want": {
+    "start": 8,
+    "word": "there ",
+    "suggestions": [],
+    "hints": [],
+    "profile": false,
+    "ghost": "",
+    "insert": null
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "bingo reroll ",
+   "want": {
+    "start": 13,
+    "word": "",
+    "suggestions": [],
+    "hints": [],
+    "profile": false,
+    "ghost": "",
+    "insert": null
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "bingo nonsense ",
+   "want": {
+    "start": 6,
+    "word": "nonsense ",
+    "suggestions": [],
+    "hints": [],
+    "profile": false,
+    "ghost": "",
+    "insert": null
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "bingostats Steve x",
+   "want": {
+    "start": 17,
+    "word": "x",
+    "suggestions": [],
+    "hints": [],
+    "profile": false,
+    "ghost": "",
+    "insert": null
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "ti",
+   "want": {
+    "start": 0,
+    "word": "ti",
+    "suggestions": [
+     "tick",
+     "time",
+     "title"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "ck",
+    "insert": {
+     "value": "tick ",
+     "cursor": 5
+    }
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "give ",
+   "want": {
+    "start": 5,
+    "word": "",
+    "suggestions": [
+     "@a",
+     "@p",
+     "@r",
+     "@s"
+    ],
+    "hints": [
+     {
+      "name": "targets",
+      "type": "players",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "@a",
+    "insert": {
+     "value": "give @a ",
+     "cursor": 8
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "time",
+   "want": {
+    "start": 0,
+    "word": "time",
+    "suggestions": [
+     "time"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "",
+    "insert": {
+     "value": "time ",
+     "cursor": 5
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "time set",
+   "want": {
+    "start": 5,
+    "word": "set",
+    "suggestions": [
+     "set"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "",
+    "insert": {
+     "value": "time set ",
+     "cursor": 9
+    }
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "bingo",
+   "want": {
+    "start": 0,
+    "word": "bingo",
+    "suggestions": [
+     "bingo",
+     "bingodata",
+     "bingoprefs",
+     "bingostats"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "",
+    "insert": {
+     "value": "bingo ",
+     "cursor": 6
+    }
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "bingo goal",
+   "want": {
+    "start": 6,
+    "word": "goal",
+    "suggestions": [
+     "goal"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "",
+    "insert": {
+     "value": "bingo goal ",
+     "cursor": 11
+    }
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "bingo goal ",
+   "want": {
+    "start": 11,
+    "word": "",
+    "suggestions": [
+     "full_card"
+    ],
+    "hints": [
+     {
+      "name": "count",
+      "type": "",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "full_card",
+    "insert": {
+     "value": "bingo goal full_card ",
+     "cursor": 21
+    }
+   }
+  },
+  {
+   "tree": "modded",
+   "text": "bingo goa",
+   "want": {
+    "start": 6,
+    "word": "goa",
+    "suggestions": [
+     "goal"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "l",
+    "insert": {
+     "value": "bingo goal ",
+     "cursor": 11
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "kill Steve",
+   "players": {
+    "online": [
+     "Steve",
+     "Alex"
+    ]
+   },
+   "want": {
+    "start": 5,
+    "word": "Steve",
+    "suggestions": [
+     "Steve"
+    ],
+    "hints": [
+     {
+      "name": "targets",
+      "type": "entities",
+      "optional": true
+     }
+    ],
+    "profile": false,
+    "ghost": "",
+    "insert": {
+     "value": "kill Steve ",
+     "cursor": 11
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "kill Steve ",
+   "players": {
+    "online": [
+     "Steve",
+     "Alex"
+    ]
+   },
+   "want": {
+    "start": 11,
+    "word": "",
+    "suggestions": [],
+    "hints": [],
+    "profile": false,
+    "ghost": "",
+    "insert": null
+   }
+  },
+  {
+   "tree": "game",
+   "text": "tp Steve",
+   "players": {
+    "online": [
+     "Steve",
+     "Alex"
+    ]
+   },
+   "want": {
+    "start": 3,
+    "word": "Steve",
+    "suggestions": [
+     "Steve"
+    ],
+    "hints": [
+     {
+      "name": "destination",
+      "type": "entity",
+      "optional": false
+     },
+     {
+      "name": "location",
+      "type": "x y z",
+      "optional": false
+     },
+     {
+      "name": "targets",
+      "type": "entities",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "",
+    "insert": {
+     "value": "tp Steve ",
+     "cursor": 9
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "tp Steve ",
+   "players": {
+    "online": [
+     "Steve",
+     "Alex"
+    ]
+   },
+   "want": {
+    "start": 9,
+    "word": "",
+    "suggestions": [
+     "Steve",
+     "Alex",
+     "@a",
+     "@e",
+     "@p",
+     "@r",
+     "@s",
+     "~ ~ ~"
+    ],
+    "hints": [
+     {
+      "name": "destination",
+      "type": "entity",
+      "optional": false
+     },
+     {
+      "name": "location",
+      "type": "x y z",
+      "optional": false
+     }
+    ],
+    "profile": false,
+    "ghost": "Steve",
+    "insert": {
+     "value": "tp Steve Steve ",
+     "cursor": 15
+    }
+   }
+  },
+  {
+   "tree": "game",
+   "text": "gamerule ",
+   "want": {
+    "start": 9,
+    "word": "",
+    "suggestions": [
+     "announceAdvancements",
+     "blockExplosionDropDecay",
+     "commandBlockOutput",
+     "commandModificationBlockLimit",
+     "disableElytraMovementCheck",
+     "disablePlayerMovementCheck",
+     "disableRaids",
+     "doDaylightCycle",
+     "doEntityDrops",
+     "doFireTick",
+     "doImmediateRespawn",
+     "doInsomnia",
+     "doLimitedCrafting",
+     "doMobLoot",
+     "doMobSpawning",
+     "doPatrolSpawning",
+     "doTileDrops",
+     "doTraderSpawning",
+     "doVinesSpread",
+     "doWardenSpawning",
+     "doWeatherCycle",
+     "drowningDamage",
+     "enderPearlsVanishOnDeath",
+     "fallDamage",
+     "fireDamage",
+     "forgiveDeadPlayers",
+     "freezeDamage",
+     "globalSoundEvents",
+     "keepInventory",
+     "lavaSourceConversion",
+     "logAdminCommands",
+     "maxCommandChainLength",
+     "maxCommandForkCount",
+     "maxEntityCramming",
+     "minecartMaxSpeed",
+     "mobExplosionDropDecay",
+     "mobGriefing",
+     "naturalRegeneration",
+     "playersNetherPortalCreativeDelay",
+     "playersNetherPortalDefaultDelay",
+     "playersSleepingPercentage",
+     "projectilesCanBreakBlocks",
+     "randomTickSpeed",
+     "reducedDebugInfo",
+     "sendCommandFeedback",
+     "showDeathMessages",
+     "snowAccumulationHeight",
+     "spawnChunkRadius",
+     "spawnRadius",
+     "spectatorsGenerateChunks",
+     "tntExplosionDropDecay",
+     "universalAnger",
+     "waterSourceConversion"
+    ],
+    "hints": [],
+    "profile": false,
+    "ghost": "announceAdvancements",
+    "insert": {
+     "value": "gamerule announceAdvancements ",
+     "cursor": 30
+    }
+   }
+  }
+ ]
+}

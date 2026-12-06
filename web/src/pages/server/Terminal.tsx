@@ -1,10 +1,13 @@
 import { FitAddon } from "@xterm/addon-fit";
+import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal as Xterm } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
-import { RotateCw } from "lucide-react";
+import { Maximize2, Minimize2, RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Button } from "../../components/ui";
+import { useLocation } from "react-router";
+import { Button, cx, StatusDot, Tip } from "../../components/ui";
 import { serverPath } from "../../lib/api";
+import { displayName } from "../../lib/format";
 import { currentLook, onLook } from "../../lib/look";
 import { useServerContext } from "./ServerPage";
 
@@ -66,13 +69,91 @@ const theme = () => {
   };
 };
 
-/** A shell in the server's workspace, the same one SSH reaches. */
+/**
+ * Whether the browser draws WebGL on a graphics card. Drawn in software
+ * instead (no card, or it is turned off), the terminal comes out at the
+ * wrong scale on a high-density screen.
+ */
+const graphicsCard = () => {
+  try {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    if (!gl) return false;
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    const name = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "";
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return !/swiftshader|llvmpipe|softpipe|software/i.test(name);
+  } catch {
+    return false;
+  }
+};
+
+type KeyboardLock = { lock?: (keys: string[]) => Promise<void>; unlock?: () => void };
+const keyboard = () => (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard;
+
+/** Whether the browser's full screen is still wanted once it has come. */
+let wanted = false;
+
+/**
+ * The browser's own full screen, where Esc can still be the terminal's: a
+ * browser that cannot keep Esc for the page (Safari, Firefox) leaves full
+ * screen on it, so there the terminal only fills the window. Asked for in
+ * the click itself, as browsers require.
+ */
+const browserFullScreen = () => {
+  const keys = keyboard();
+  if (!keys?.lock || !document.documentElement.requestFullscreen || document.fullscreenElement) return;
+  wanted = true;
+  document.documentElement
+    .requestFullscreen({ navigationUI: "hide" })
+    .then(() => {
+      if (!wanted) throw new Error("left already");
+      return keys.lock!(["Escape"]);
+    })
+    .catch(() => {
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    });
+};
+
+const leaveBrowserFullScreen = () => {
+  wanted = false;
+  keyboard()?.unlock?.();
+  if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+};
+
+/**
+ * A shell in the server's workspace, the same one SSH reaches. Full
+ * screen is the same terminal filling the window, its session kept; it
+ * ends from its button or on leaving the page, never from a key, as every
+ * key is the terminal's.
+ */
 export default function Terminal() {
   const { server } = useServerContext();
   const container = useRef<HTMLDivElement>(null);
+  const terminal = useRef<Xterm>(null);
   const [closed, setClosed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [full, setFull] = useState(false);
   const path = serverPath(server.org, server.name);
+  const here = useLocation();
+
+  // Going to another page, or back, leaves full screen.
+  useEffect(() => () => setFull(false), [here.key]);
+
+  useEffect(() => {
+    if (!full) return;
+    const scroll = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      document.documentElement.style.overflow = scroll;
+      leaveBrowserFullScreen();
+    };
+  }, [full]);
+
+  const toggle = () => {
+    if (!full) browserFullScreen();
+    setFull(!full);
+    terminal.current?.focus();
+  };
 
   useEffect(() => {
     const term = new Xterm({
@@ -86,6 +167,19 @@ export default function Terminal() {
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(container.current!);
+    terminal.current = term;
+    // Drawn on the graphics card where the browser has one: lines and boxes
+    // join up from row to row, as full-screen programs such as mc console
+    // draw them. Without one, or when it is lost, the plain way.
+    if (graphicsCard()) {
+      try {
+        const gl = new WebglAddon();
+        gl.onContextLoss(() => gl.dispose());
+        term.loadAddon(gl);
+      } catch {
+        // The plain way.
+      }
+    }
     fit.fit();
     setClosed(false);
 
@@ -117,20 +211,59 @@ export default function Terminal() {
       resize.dispose();
       socket.close();
       term.dispose();
+      terminal.current = null;
     };
   }, [path, attempt]);
 
+  const button = (
+    <Tip text={full ? "Exit full screen" : "Full screen"} className={cx(!full && "absolute top-0.5 right-0.5 z-10")}>
+      {(tip) => (
+        <button
+          type="button"
+          {...tip}
+          aria-label={full ? "Exit full screen" : "Full screen"}
+          onClick={toggle}
+          className="flex size-[22px] items-center justify-center rounded text-muted transition-colors hover:bg-raised hover:text-fg focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          {full ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+        </button>
+      )}
+    </Tip>
+  );
+
+  // One terminal in both: full screen only changes the boxes around it.
+  // The button sits in the corner over the padding and the scrollbar's
+  // strip, clear of the text.
   return (
-    <div className="relative h-[calc(100dvh-330px)] min-h-80 overflow-hidden rounded-lg border border-line bg-bg p-3">
-      <div ref={container} className="size-full" />
-      {closed && (
-        <div className="absolute inset-x-0 bottom-0 flex items-center justify-between border-t border-line bg-surface px-4 py-2.5 text-[13px] text-muted">
-          Session ended.
-          <Button size="sm" icon={<RotateCw className="size-3.5" />} onClick={() => setAttempt((n) => n + 1)}>
-            Reconnect
-          </Button>
+    <div
+      data-terminal
+      data-full={full || undefined}
+      className={cx(
+        "flex flex-col bg-bg",
+        full
+          ? "fixed inset-0 z-[65] pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
+          : "relative h-[calc(100dvh-330px)] min-h-80 overflow-hidden rounded-lg border border-line",
+      )}
+    >
+      {full && (
+        <div className="flex h-8 shrink-0 items-center gap-2 border-b border-line px-3 text-[13px]">
+          <StatusDot phase={server.status.phase} />
+          <span className="min-w-0 flex-1 truncate font-medium">{displayName(server)}</span>
+          {button}
         </div>
       )}
+      <div className={cx("relative min-h-0 flex-1", full ? "px-2 pt-1.5 pb-2" : "p-3")}>
+        <div ref={container} className="size-full" />
+        {closed && (
+          <div className="absolute inset-x-0 bottom-0 flex items-center justify-between border-t border-line bg-surface px-4 py-2.5 text-[13px] text-muted">
+            Session ended.
+            <Button size="sm" icon={<RotateCw className="size-3.5" />} onClick={() => setAttempt((n) => n + 1)}>
+              Reconnect
+            </Button>
+          </div>
+        )}
+      </div>
+      {!full && button}
     </div>
   );
 }

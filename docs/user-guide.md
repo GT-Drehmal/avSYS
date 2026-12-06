@@ -631,6 +631,11 @@ commands below. Commands run over SSH, like `rsync` or `scp`, get nothing
 extra. To hide it, make an empty file called `.hushlogin` in your home
 (`touch ~/.hushlogin`).
 
+The **Full screen** button at the terminal's top right gives it the whole
+window (in Chrome, Edge and Brave the whole screen), still the same
+session; the button there, or leaving the page, brings it back. Esc and
+every other key stay the terminal's.
+
 On the server, the `mc` command talks to the game:
 
 ```console
@@ -640,6 +645,51 @@ There are 3 of a max of 20 players online: ...
 $ mc logs        # follow the log
 $ mc restart     # restart the game, keeping this shell
 ```
+
+`mc console` fills the terminal. At the top: the server's name, whether it
+is running, what it runs, how many are on and how long it has been up. In
+the middle, its log, with who is on and for how long beside it on a wide
+enough terminal. At the bottom, the box you type in, which new log lines
+never break into, and the keys you can press.
+
+The log shows each line's time and level, with warnings yellow and errors
+red, the game's own colours, and players' chat with their names set apart.
+A long stack trace is folded to its first lines: click it, or press
+**Ctrl-O** for all of them, to open it.
+
+It completes commands as the **Console** tab does, from the same list of
+commands: what can come next pops up above the box, each with what follows
+it, and the argument wanted under them; the one marked shows faintly after
+what you typed. **↑**/**↓** mark another; **Tab** (or **→** at the end of
+the line) puts it in with a space after it, and what comes next pops up,
+as when you type the word out and a space; **Esc** puts them away.
+
+- **↑**/**↓** go back through what you typed before, kept for each server
+  between sessions; **Ctrl-R** searches it.
+- **Ctrl-F** finds text in the log, marking where it is; **Enter** goes to
+  the one before.
+- **PgUp**/**PgDn** or the mouse wheel scroll the log; while you are
+  scrolled back, it counts the new lines, and **Esc** goes back to the end.
+  To select text with the mouse, hold **Shift** (**Option** on a Mac).
+- The line edits as a shell's does: **Ctrl-A**/**Home** and
+  **Ctrl-E**/**End** go to its start and end, **Ctrl-B** and the arrows
+  move a letter, **Alt-B**/**Alt-F** (or **Ctrl**/**Alt** with an arrow) a
+  word. **Ctrl-K** cuts to the end, **Ctrl-U** to the start, **Ctrl-W** or
+  **Alt-Backspace** the word before, **Alt-D** the word after, and
+  **Ctrl-Y** puts back what was cut. **Ctrl-T** swaps two letters, and
+  **Ctrl-L** draws the screen again at the end of the log. **Ctrl-F**
+  finds in the log rather than moving a letter: **→** does that.
+- **Ctrl-D** deletes the letter under the cursor; on an empty line it
+  leaves, as **Ctrl-C** does. The server keeps running.
+
+Completion needs the panel to have put the server's list of commands in
+the terminal, which it does while one is open; until then, everything
+else works. On a small terminal the boxes go, to leave room for the log.
+With `NO_COLOR` set there are no colours. Fed from a script
+(`echo list | mc console`), it types each line it reads and prints the
+log, as before. `mc logs` shows the log in colour too.
+
+![The console in a terminal](images/terminal-console.png)
 
 The files, terminal and SSH keep working while the game is stopped, so a
 server that will not start can still be fixed.

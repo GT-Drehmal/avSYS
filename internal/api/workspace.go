@@ -118,6 +118,7 @@ func (s *Server) terminal(w http.ResponseWriter, r *http.Request, u *store.User)
 		return fail("Could not start a shell.")
 	}
 	s.audit(ctx, u, a.Org, "terminal.open", mc.Name, "")
+	go s.WorkspaceOpened(ctx, a.Namespace, mc.Name)
 
 	go func() {
 		defer cancel()

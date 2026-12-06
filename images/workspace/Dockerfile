@@ -17,6 +17,19 @@ ARG TARGETOS TARGETARCH
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     sh /build-restic.sh /restic
 
+# mc, the server's console in a terminal, is the panel's own Go: built from
+# this repository on the machine doing the build, for the target.
+FROM --platform=$BUILDPLATFORM golang:1.27@sha256:5f1b98fa02fe396ebce2a0227a0e08309e11792915b9dd2e1f71053d7e7e6666 AS mc
+WORKDIR /src
+COPY go.mod go.sum ./
+COPY cmd/mc ./cmd/mc
+COPY internal/console ./internal/console
+COPY internal/mcproto ./internal/mcproto
+COPY internal/rcon ./internal/rcon
+ARG TARGETOS TARGETARCH
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w" -o /mc ./cmd/mc
+
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 
 LABEL org.opencontainers.image.source="https://github.com/GT-Drehmal/avSYS" \
@@ -52,7 +65,7 @@ COPY images/workspace/sshd_config /etc/avsys/sshd_config
 COPY images/workspace/profile.sh /etc/profile.d/avsys.sh
 COPY images/workspace/bashrc /etc/bash.bashrc
 COPY images/workspace/entrypoint.sh /usr/local/bin/avsys-workspace
-COPY images/workspace/mc /usr/local/bin/mc
+COPY --from=mc /mc /usr/local/bin/mc
 COPY images/workspace/hello /usr/local/bin/avsys-hello
 COPY images/workspace/tools /usr/local/bin/tools
 COPY images/workspace/shell /usr/local/bin/avsys-shell
