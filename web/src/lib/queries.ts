@@ -1,6 +1,6 @@
 import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { api, ApiError, serverPath, type Activity, type BackupPolicy, type BinList, type Cluster, type KnownPlayer, type LibraryWorld, type Me, type Meta, type Offsite, type Operation, type OperationDone, type PanelState, type PlayerList, type Server, type ServerDefaults, type SnapshotList, type SpecPatch, type Template } from "./api";
+import { api, ApiError, serverPath, type Activity, type BackupPolicy, type BinList, type Cluster, type Group, type KnownPlayer, type LibraryWorld, type Me, type Meta, type Offsite, type Operation, type OperationDone, type PanelState, type PlayerList, type Server, type ServerDefaults, type SnapshotList, type SpecPatch, type Template } from "./api";
 import { presenceKey, tab, tellAgain, type Present } from "./presence";
 import { toast } from "./toast";
 
@@ -21,6 +21,7 @@ export const keys = {
   me: ["me"] as const,
   /** The panel itself and a newer release, for its administrator. */
   panel: ["panel"] as const,
+  storageClasses: ["storage-classes"] as const,
   cluster: ["cluster"] as const,
   /** Every account, for the panel's administrator. */
   users: ["users"] as const,
@@ -45,6 +46,8 @@ export const keys = {
   template: (org: string, id: string) => ["templates", org, id] as const,
   /** An organization's library of worlds. */
   worlds: (org: string) => ["worlds", org] as const,
+  /** The groups an organization's servers, worlds and templates are sorted into. */
+  groups: (org: string) => ["groups", org] as const,
   /** An organization's saved lists of players. */
   playerLists: (org: string) => ["player-lists", org] as const,
   knownPlayers: (org: string) => ["known-players", org] as const,
@@ -75,6 +78,9 @@ export const useMe = () =>
     },
     staleTime: 60_000,
   });
+
+// Looked at again on coming back to the tab: another admin may have changed them.
+export const useGroups = (org: string) => useQuery({ queryKey: keys.groups(org), queryFn: () => api.get<Group[]>(`/orgs/${org}/groups`), enabled: !!org, refetchOnWindowFocus: true });
 
 export const useServers = (org: string) =>
   useQuery({ queryKey: keys.servers(org), queryFn: () => api.get<Server[]>(`/orgs/${org}/servers`) });
@@ -173,7 +179,13 @@ export function useLiveServers() {
       qc.setQueryData(presenceKey(v.org), v.people);
     });
     source.addEventListener("cluster", (e) => qc.setQueryData<Cluster>(keys.cluster, JSON.parse(e.data)));
-    source.addEventListener("server.updated", (e) => applyServer(qc, JSON.parse(e.data)));
+    source.addEventListener("server.updated", (e) => {
+      const server: Server = JSON.parse(e.data);
+      applyServer(qc, server);
+      // Put in a group made elsewhere since this tab read them.
+      const groups = qc.getQueryData<Group[]>(keys.groups(server.org));
+      if (server.group && groups && !groups.some((g) => g.id === server.group)) void qc.invalidateQueries({ queryKey: keys.groups(server.org) });
+    });
     source.addEventListener("server.deleted", (e) => {
       const gone: Server = JSON.parse(e.data);
       qc.setQueryData<Server[]>(keys.servers(gone.org), (list) => list?.filter((s) => s.name !== gone.name));
@@ -332,6 +344,7 @@ export interface NewerWorldMeant {
 export interface ServerChange {
   spec?: SpecPatch;
   notes?: string;
+  group?: string;
   newerWorld?: true;
 }
 
@@ -343,10 +356,11 @@ export function useUpdateServer(org: string, name: string, { quiet = false }: { 
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (change: SpecPatch | NewerWorldMeant | ServerChange) => {
-      const whole: ServerChange = "spec" in change || "notes" in change || "newerWorld" in change ? (change as ServerChange) : { spec: change as SpecPatch };
+      const whole: ServerChange = "spec" in change || "notes" in change || "group" in change || "newerWorld" in change ? (change as ServerChange) : { spec: change as SpecPatch };
       return api.patch<Server>(`${serverPath(org, name)}${whole.newerWorld ? "?newerWorld=true" : ""}`, {
         ...(whole.spec ? { spec: whole.spec } : {}),
         ...(whole.notes !== undefined ? { notes: whole.notes } : {}),
+        ...(whole.group !== undefined ? { group: whole.group } : {}),
       });
     },
     onSuccess: (server) => applyServer(qc, server),

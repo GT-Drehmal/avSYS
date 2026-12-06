@@ -57,6 +57,9 @@ type panelView struct {
 	// BinDays is how many days a deleted snapshot is kept before it is
 	// removed for good; 0 removes it at once.
 	BinDays int `json:"binDays"`
+	// StorageClass is the storage class new servers' volumes are asked
+	// for with, or "" for the cluster's default.
+	StorageClass string `json:"storageClass"`
 }
 
 // selfDeployment is the panel's own Deployment and the index of the panel's
@@ -89,7 +92,7 @@ func (s *Server) autoUpdate(ctx context.Context) bool {
 
 // panelOf is what the instance administrator is shown of the panel.
 func (s *Server) panelOf(ctx context.Context) panelView {
-	v := panelView{Version: s.Config.Version, AutoUpdate: s.autoUpdate(ctx), CurseForge: s.curseForgeKeyFrom(ctx), Accent: s.panelAccent(ctx), BinDays: s.binDays(ctx)}
+	v := panelView{Version: s.Config.Version, AutoUpdate: s.autoUpdate(ctx), CurseForge: s.curseForgeKeyFrom(ctx), Accent: s.panelAccent(ctx), BinDays: s.binDays(ctx), StorageClass: s.defaultStorageClass(ctx)}
 	// Only a release that looks for newer ones has somewhere to go.
 	if s.Updates == nil || !release.IsRelease(s.Config.Version) {
 		return v
@@ -183,7 +186,8 @@ func (s *Server) getPanel(w http.ResponseWriter, r *http.Request, u *store.User)
 
 // setPanel sets whether the panel takes fix releases by itself, its
 // CurseForge API key ("" removes the one entered in it), its accent, and
-// how many days deleted snapshots are kept.
+// how many days deleted snapshots are kept, and the storage class of new
+// servers' volumes.
 func (s *Server) setPanel(w http.ResponseWriter, r *http.Request, u *store.User) error {
 	if !u.IsAdmin {
 		return errForbidden
@@ -193,15 +197,21 @@ func (s *Server) setPanel(w http.ResponseWriter, r *http.Request, u *store.User)
 		CurseForgeKey *string `json:"curseforgeKey"`
 		Accent        *string `json:"accent"`
 		BinDays       *int    `json:"binDays"`
+		StorageClass  *string `json:"storageClass"`
 	}
 	if err := decode(r, &in); err != nil {
 		return err
 	}
-	if in.AutoUpdate == nil && in.CurseForgeKey == nil && in.Accent == nil && in.BinDays == nil {
+	if in.AutoUpdate == nil && in.CurseForgeKey == nil && in.Accent == nil && in.BinDays == nil && in.StorageClass == nil {
 		return errBadRequest("Say what to change.")
 	}
 	if in.BinDays != nil {
 		if err := s.setBinDays(r.Context(), u, *in.BinDays); err != nil {
+			return err
+		}
+	}
+	if in.StorageClass != nil {
+		if err := s.setStorageClass(r.Context(), u, *in.StorageClass); err != nil {
 			return err
 		}
 	}

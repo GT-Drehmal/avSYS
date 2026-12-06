@@ -252,6 +252,25 @@ CREATE TABLE IF NOT EXISTS server_defaults (
 	by_user    TEXT NOT NULL DEFAULT '',
 	updated_at INTEGER NOT NULL
 );
+-- An organization's groups, which its servers, library worlds and
+-- templates are put in to be found; see groups.go.
+CREATE TABLE IF NOT EXISTS item_groups (
+	id         TEXT PRIMARY KEY,
+	org_id     TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+	name       TEXT NOT NULL COLLATE NOCASE,
+	color      TEXT NOT NULL DEFAULT '',
+	created_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS item_groups_name ON item_groups(org_id, name);
+-- Which group each thing is in, if any: a server by its name, as its notes
+-- are, and a world or template by its ID.
+CREATE TABLE IF NOT EXISTS grouped (
+	org_id   TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+	kind     TEXT NOT NULL,
+	item     TEXT NOT NULL,
+	group_id TEXT NOT NULL REFERENCES item_groups(id) ON DELETE CASCADE,
+	PRIMARY KEY (org_id, kind, item)
+);
 CREATE INDEX IF NOT EXISTS audit_org ON audit(org_id, id);
 CREATE INDEX IF NOT EXISTS audit_target ON audit(org_id, target, id);
 `

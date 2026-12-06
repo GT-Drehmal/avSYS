@@ -53,6 +53,9 @@ type serverView struct {
 	// Notes are what admins noted of it in the panel: never in its spec,
 	// its files or the game.
 	Notes string `json:"notes"`
+	// Group is the ID of the organization's group it is in, "" for none:
+	// the panel's too.
+	Group string `json:"group"`
 	// Found is the content in its folders that the panel did not add, as
 	// last looked at.
 	Found []FoundFile `json:"found"`
@@ -85,6 +88,7 @@ func (s *Server) view(role store.Role, mc *avsysv1.MinecraftServer) serverView {
 		v.Unfinished = why.Message
 	}
 	v.Notes = s.notesOf(context.Background(), mc)
+	v.Group = s.groupOfServer(context.Background(), mc)
 	v.Found = foundOf(mc)
 	return v
 }
@@ -491,6 +495,9 @@ func (s *Server) createServer(w http.ResponseWriter, r *http.Request, u *store.U
 		// another has its original's, and one made from a template the
 		// template's description.
 		Notes *string `json:"notes"`
+		// Group is the group it is in, "" for none. Left out, it is in the
+		// group of what it is made from: its original's, or its template's.
+		Group *string `json:"group"`
 		// Uploads are, for a dry run, the files to be uploaded once it is
 		// made.
 		Uploads []plannedUpload `json:"uploads"`
@@ -507,6 +514,13 @@ func (s *Server) createServer(w http.ResponseWriter, r *http.Request, u *store.U
 			return err
 		}
 		raw.Notes = &notes
+	}
+	if raw.Group != nil {
+		group, err := s.checkGroup(r.Context(), a, *raw.Group)
+		if err != nil {
+			return err
+		}
+		raw.Group = &group
 	}
 	if raw.World != "" && raw.World != "new" && raw.World != "kept" {
 		return errBadRequest(`"world" is "new" or "kept".`)
@@ -539,6 +553,9 @@ func (s *Server) createServer(w http.ResponseWriter, r *http.Request, u *store.U
 		template = &avsysv1.WorldRef{ID: t.ID, Name: t.Name}
 		if raw.Notes == nil {
 			raw.Notes = &t.Description
+		}
+		if raw.Group == nil {
+			raw.Group = &t.Group
 		}
 	}
 	in := struct {
@@ -590,9 +607,9 @@ func (s *Server) createServer(w http.ResponseWriter, r *http.Request, u *store.U
 			return err
 		}
 		if raw.FromServer != "" {
-			return s.createFromServer(w, r, u, a, in.Name, in.Spec, given, raw.FromServer, picture, newWorld, raw.Node, raw.Notes)
+			return s.createFromServer(w, r, u, a, in.Name, in.Spec, given, raw.FromServer, picture, newWorld, raw.Node, panelOwn{notes: raw.Notes, group: raw.Group})
 		}
-		return s.createFromSnapshot(w, r, u, a, in.Name, in.Spec, given, raw.FromSnapshot, template, picture, newWorld, raw.Node, raw.Notes)
+		return s.createFromSnapshot(w, r, u, a, in.Name, in.Spec, given, raw.FromSnapshot, template, picture, newWorld, raw.Node, panelOwn{notes: raw.Notes, group: raw.Group})
 	}
 	if len(raw.Picture) > 0 {
 		return errBadRequest("A new server is given a picture with PUT /orgs/{org}/servers/{server}/icon?wait=true once the server is made.")
@@ -668,6 +685,7 @@ func (s *Server) createServer(w http.ResponseWriter, r *http.Request, u *store.U
 	// Notes left by a server of this name before, gone with no snapshots
 	// to bring it back from, are not this one's.
 	s.keepNotes(r.Context(), a, in.Name, raw.Notes, "")
+	s.keepGroup(r.Context(), a, store.GroupServer, in.Name, raw.Group, "")
 	s.audit(r.Context(), u, a.Org, "server.create", in.Name, "")
 	writeJSON(w, http.StatusCreated, s.view(a.Role, mc))
 	return nil
@@ -761,45 +779,83 @@ func (s *Server) updateServer(w http.ResponseWriter, r *http.Request, u *store.U
 	}
 	var in struct {
 		Spec json.RawMessage
-		// Notes are the panel's notes on the server, which nothing else
-		// reads: changed whatever the server is doing.
+		// Notes are the panel's notes on the server, and Group the group it
+		// is in ("" for none), which nothing else reads: changed whatever
+		// the server is doing.
 		Notes *string
+		Group *string
 	}
 	if err := decode(r, &in); err != nil {
 		return err
 	}
-	if len(in.Spec) == 0 && in.Notes == nil {
-		return errBadRequest("Nothing to change: send {\"spec\": {...}} or {\"notes\": \"...\"}.")
+	if len(in.Spec) == 0 && in.Notes == nil && in.Group == nil {
+		return errBadRequest("Nothing to change: send {\"spec\": {...}}, {\"notes\": \"...\"} or {\"group\": \"...\"}.")
 	}
 	if dry && len(in.Spec) == 0 {
 		return errBadRequest("A dry run is of a change to the spec.")
 	}
+	own := &panelOwn{}
 	if in.Notes != nil {
 		notes, err := checkNotes(*in.Notes)
 		if err != nil {
 			return err
 		}
-		if len(in.Spec) == 0 {
-			if err := s.Store.SetServerNotes(r.Context(), a.Org.ID, mc.Name, notes); err != nil {
-				return err
-			}
-			s.audit(r.Context(), u, a.Org, "server.notes", mc.Name, "")
-			// Its pages elsewhere see it now: nothing about the server
-			// itself changed for them to hear of.
-			v := s.view(store.RoleOwner, mc)
-			s.Events.Publish(Event{Type: "server.updated", Namespace: mc.Namespace, Data: v})
-			writeJSON(w, http.StatusOK, v.forRole(a.Role))
-			return nil
-		}
-		in.Notes = &notes
+		own.notes = &notes
 	}
-	return s.changeSpec(w, r, u, a, mc, func(*avsysv1.MinecraftServer) (json.RawMessage, error) { return in.Spec, nil }, in.Notes, dry, "server.update")
+	if in.Group != nil {
+		group, err := s.checkGroup(r.Context(), a, *in.Group)
+		if err != nil {
+			return err
+		}
+		own.group = &group
+	}
+	if len(in.Spec) == 0 {
+		if err := s.keepOwn(r.Context(), u, a, mc.Name, own); err != nil {
+			return err
+		}
+		// Its pages elsewhere see it now: nothing about the server
+		// itself changed for them to hear of.
+		v := s.view(store.RoleOwner, mc)
+		s.Events.Publish(Event{Type: "server.updated", Namespace: mc.Namespace, Data: v})
+		writeJSON(w, http.StatusOK, v.forRole(a.Role))
+		return nil
+	}
+	return s.changeSpec(w, r, u, a, mc, func(*avsysv1.MinecraftServer) (json.RawMessage, error) { return in.Spec, nil }, own, dry, "server.update")
+}
+
+// panelOwn is what the panel keeps of a server for itself, changed with
+// its settings or on its own: its notes and its group, each left as it is
+// when nil.
+type panelOwn struct {
+	notes, group *string
+}
+
+func (o *panelOwn) empty() bool { return o == nil || (o.notes == nil && o.group == nil) }
+
+// keepOwn keeps a server's notes and group, as they are given.
+func (s *Server) keepOwn(ctx context.Context, u *store.User, a *access, name string, own *panelOwn) error {
+	if own == nil {
+		return nil
+	}
+	if own.notes != nil {
+		if err := s.Store.SetServerNotes(ctx, a.Org.ID, name, *own.notes); err != nil {
+			return err
+		}
+		s.audit(ctx, u, a.Org, "server.notes", name, "")
+	}
+	if own.group != nil {
+		if err := s.setGroupOf(ctx, u, a, store.GroupServer, name, name, *own.group); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // changeSpec changes a server's settings by the merge patch patchFor makes
-// of it as it is now, and its notes too where they are given: the one way
-// its settings are changed, checked and followed up, whoever asks for it.
-func (s *Server) changeSpec(w http.ResponseWriter, r *http.Request, u *store.User, a *access, mc *avsysv1.MinecraftServer, patchFor func(*avsysv1.MinecraftServer) (json.RawMessage, error), notes *string, dry bool, action string) error {
+// of it as it is now, and its notes and group too where they are given: the
+// one way its settings are changed, checked and followed up, whoever asks
+// for it.
+func (s *Server) changeSpec(w http.ResponseWriter, r *http.Request, u *store.User, a *access, mc *avsysv1.MinecraftServer, patchFor func(*avsysv1.MinecraftServer) (json.RawMessage, error), own *panelOwn, dry bool, action string) error {
 	release, err := s.changing(mc, false)
 	if err != nil {
 		return err
@@ -894,11 +950,11 @@ func (s *Server) changeSpec(w http.ResponseWriter, r *http.Request, u *store.Use
 		go s.restackFor(context.WithoutCancel(r.Context()), client.ObjectKeyFromObject(mc))
 	}
 	s.audit(r.Context(), u, a.Org, action, mc.Name, "")
-	if notes != nil {
-		if err := s.Store.SetServerNotes(r.Context(), a.Org.ID, mc.Name, *notes); err != nil {
+	if !own.empty() {
+		if err := s.keepOwn(r.Context(), u, a, mc.Name, own); err != nil {
 			return err
 		}
-		// Its pages elsewhere may have heard of the change before the notes.
+		// Its pages elsewhere may have heard of the change before these.
 		s.Events.Publish(Event{Type: "server.updated", Namespace: mc.Namespace, Data: s.view(store.RoleOwner, mc)})
 	}
 	// Who is on its lists in game, acted on now and not with the next look.

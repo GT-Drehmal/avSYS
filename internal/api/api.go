@@ -470,6 +470,7 @@ func (s *Server) Handler() http.Handler {
 	api("GET /panel", s.authed(s.getPanel))
 	api("PATCH /panel", s.authed(s.setPanel))
 	api("POST /panel/update", s.authed(s.updatePanel))
+	api("GET /storage-classes", s.authed(s.listStorageClasses))
 	api("PATCH /me", s.authed(s.updateMe))
 	api("PATCH /me/look", s.authed(s.setLook))
 	api("POST /me/password", s.authed(s.setPassword))
@@ -541,6 +542,10 @@ func (s *Server) Handler() http.Handler {
 	api("DELETE /orgs/{org}/bin/{id}", s.authed(s.emptyBinSnapshot))
 	api("DELETE /orgs/{org}/bin", s.authed(s.emptyBinAll))
 
+	api("GET /orgs/{org}/groups", s.authed(s.listGroups))
+	api("POST /orgs/{org}/groups", s.authed(s.createGroup))
+	api("PATCH /orgs/{org}/groups/{group}", s.authed(s.updateGroup))
+	api("DELETE /orgs/{org}/groups/{group}", s.authed(s.deleteGroup))
 	api("GET /orgs/{org}/domains", s.authed(s.getDomains))
 	api("PUT /orgs/{org}/domains", s.authed(s.putDomains))
 	api("GET /orgs/{org}/servers", s.authed(s.listServers))
