@@ -61,7 +61,7 @@ test("a Paper server lists its Multiverse worlds, the main one first with its Ne
   await expect(row(page, "world_nether")).toHaveCount(0);
   // Each is downloaded on its own.
   await expect(row(page, "Lava Rising").getByRole("link", { name: "Download Lava Rising" })).toHaveAttribute("href", new RegExp(`/servers/maps/world/archive\\?level=arena_lava$`));
-  await expect(row(page, "world").getByRole("link", { name: "Download world" })).toHaveAttribute("href", /\/servers\/maps\/world\/archive$/);
+  await expect(row(page, "world").getByRole("link", { name: "Download world" })).toHaveAttribute("href", /\/servers\/maps\/world\/archive\?level=world$/);
   // Searched for.
   await page.getByRole("searchbox", { name: "Search this server's worlds" }).fill("lava");
   await expect(worlds(page).getByRole("listitem")).toHaveCount(1);

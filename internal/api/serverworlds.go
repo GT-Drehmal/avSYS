@@ -290,6 +290,15 @@ func checkWorldFolder(files ServerFiles, level string) error {
 	dir := path.Join(dataRoot, level)
 	info, err := files.Stat(dir)
 	if errors.Is(err, os.ErrNotExist) {
+		// A new world's Nether and End go beside it, in place of what is
+		// there: not another world kept there, nor anything else.
+		for _, beside := range []string{level + "_nether", level + "_the_end"} {
+			if _, err := files.Stat(path.Join(dataRoot, beside)); err == nil {
+				return &Error{Status: http.StatusConflict, Code: "not_a_world", Message: "The folder " + beside + " is in the way of a world in " + level + "."}
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+		}
 		return nil
 	} else if err != nil {
 		return err

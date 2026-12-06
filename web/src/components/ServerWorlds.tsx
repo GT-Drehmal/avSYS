@@ -104,7 +104,8 @@ export function ServerWorlds({ server, worlds, actions }: { server: Server; worl
             dimensions(w) ? `With its ${dimensions(w)}` : null,
             w.loads === false ? "Not loaded at start" : null,
           ].filter(Boolean);
-          const download = `/api/v1${serverPath(server.org, server.name)}/world/archive${w.main ? "" : `?${qs({ level: w.level })}`}`;
+          // By its folder, the main one too: one just made main is not yet the one the game opened.
+          const download = `/api/v1${serverPath(server.org, server.name)}/world/archive?${qs({ level: w.level })}`;
           return (
             <li key={w.level} className="flex items-center gap-3 px-3 py-2.5" aria-label={label}>
               <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-hover text-muted">

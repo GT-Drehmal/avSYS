@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -492,6 +493,11 @@ func (s *Server) saveWorld(w http.ResponseWriter, r *http.Request, u *store.User
 		if !worldFolderName(in.Level) {
 			return errBadRequest("%q is not a folder a world can be in.", in.Level)
 		}
+		if in.Level != level {
+			// Another world than the main one may last have been opened in
+			// another version than the server's: its own level.dat says.
+			version = s.levelVersion(r.Context(), a, in.Snapshot, in.Server, in.Level)
+		}
 		level = in.Level
 	}
 	if level == "" {
@@ -803,4 +809,33 @@ func (s *Server) deleteWorldIcon(w http.ResponseWriter, r *http.Request, u *stor
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
+}
+
+// levelVersion is the version a world in a snapshot's or a server's folder
+// was last opened in, as its level.dat says: "" where it cannot be told.
+func (s *Server) levelVersion(ctx context.Context, a *access, snapshot, server, level string) string {
+	var raw io.Reader
+	if snapshot != "" {
+		b, err := s.Backups.File(ctx, a.Org.Slug, snapshot, path.Join(dataRoot, level, "level.dat"), 32<<20)
+		if err != nil || b == nil {
+			return ""
+		}
+		raw = bytes.NewReader(b)
+	} else {
+		files, err := s.serverFiles(ctx, a.Namespace, server)
+		if err != nil {
+			return ""
+		}
+		f, err := files.Open(path.Join(dataRoot, level, "level.dat"))
+		if err != nil {
+			return ""
+		}
+		defer f.Close()
+		raw = io.LimitReader(f, 32<<20)
+	}
+	info, err := readLevelDat(raw)
+	if err != nil {
+		return ""
+	}
+	return info.Version
 }

@@ -202,6 +202,8 @@ export function useLiveServers() {
       qc.invalidateQueries({ queryKey: keys.snapshots(done.org) });
       // And it is new to the offsite copy, or still to be removed there.
       qc.invalidateQueries({ queryKey: keys.offsite(done.org) });
+      // Its worlds, which a world put in, deleted or restored changes.
+      qc.invalidateQueries({ queryKey: ["server-worlds", done.org, done.server] });
       // A scheduled run is not something anyone just did. How it went shows
       // on the server, and a failed one is tried again each hour.
       if (done.calledOff || done.scheduled) return;

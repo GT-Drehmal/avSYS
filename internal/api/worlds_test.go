@@ -213,6 +213,11 @@ func TestWorldLibrary(t *testing.T) {
 	if hub["root"] != "hub" || hub["size"] != float64(len("the hub")+len("the hub's nether")) {
 		t.Errorf("hub saved as %v", hub)
 	}
+	// Its own version, which its level.dat (not one the game wrote) does not
+	// tell: not the server's.
+	if v, _ := hub["version"].(string); v != "" {
+		t.Errorf("hub saved as last opened in %q", v)
+	}
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest("GET", "/api/v1/orgs/alpha/worlds/"+hub["id"].(string)+"/archive", nil)
 	req.Header.Set("Authorization", "Bearer "+p.tokens["operator"])

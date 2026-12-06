@@ -43,6 +43,8 @@ function badFolder(folder: string, worlds: ServerWorld[]): string | null {
   if (!f) return "Name the folder.";
   if (f.startsWith(".") || /[/\\]/.test(f) || f.length > 100) return "Use letters, digits, _ and -.";
   if (worlds.some((w) => w.level === f || (w.with ?? []).includes(f))) return "There is a world in that folder.";
+  // Its Nether and End go beside it, where another world may be.
+  if (worlds.some((w) => [`${f}_nether`, `${f}_the_end`].some((b) => w.level === b || (w.with ?? []).includes(b)))) return "There is a world beside that folder.";
   return null;
 }
 
@@ -266,7 +268,7 @@ export function ReplaceWorld({ server }: { server: Server }) {
             Download
           </Button>
         ) : (
-          <ButtonLink href={`/api/v1${serverPath(server.org, server.name)}/world/archive`} download icon={<Download className="size-3.5" />}>
+          <ButtonLink href={`/api/v1${serverPath(server.org, server.name)}/world/archive${worldList.data ? `?${qs({ level: mainLevel })}` : ""}`} download icon={<Download className="size-3.5" />}>
             Download
           </ButtonLink>
         )}

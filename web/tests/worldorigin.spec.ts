@@ -288,7 +288,8 @@ test("the world is downloaded from Settings as it is, running or stopped, by the
     shown.phase = phase;
     await page.goto(`/o/${slug}/s/event/settings`);
     const link = page.getByRole("link", { name: "Download" });
-    await expect(link).toHaveAttribute("href", `/api/v1/orgs/${slug}/servers/event/world/archive`);
+    // By its folder, once the server's worlds are read.
+    await expect(link).toHaveAttribute("href", new RegExp(`^/api/v1/orgs/${slug}/servers/event/world/archive(\\?level=world)?$`));
     await expect(link).toHaveAttribute("download", "");
     // Replacing and deleting it wait for the server to stop; downloading does not.
     await expect(page.getByRole("button", { name: "Replace the world" })).toBeEnabled({ enabled: phase === "Stopped" });
