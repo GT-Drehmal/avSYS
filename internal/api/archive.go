@@ -136,10 +136,12 @@ func (s *Server) archive(ctx context.Context, org string, mc *avsysv1.MinecraftS
 		return nil, failed(err, "the server did not stop")
 	}
 	// Everything it has is in a snapshot before it is put away, so that it
-	// can be deleted, copied or brought back without its files.
+	// can be deleted, copied or brought back without its files. Where its
+	// volume goes, that is all there will be of them: the snapshot is whole,
+	// its workspace home with it, and taken even where nothing changed.
 	var snap *backup.Snapshot
 	if s.Backups.Available() {
-		snap, err = s.takeSnapshot(ctx, org, mc, op, backup.TriggerArchive, by)
+		snap, err = s.takeSnapshotWith(ctx, org, mc, op, backup.TriggerArchive, by, mc.Name, how == controller.ArchivedFreed)
 		switch {
 		case errors.Is(err, backup.ErrUnchanged):
 			snap, err = nil, nil
@@ -302,7 +304,7 @@ func (s *Server) unarchiveFrom(ctx context.Context, org string, mc *avsysv1.Mine
 	s.setOperation(mc.Namespace, op, "Putting its files back", 0)
 	last := time.Time{}
 	put := s.Backups.Restore
-	if snap.Trigger == backup.TriggerMove {
+	if snap.KeepsHome() {
 		put = s.Backups.RestoreWhole
 	}
 	err = put(ctx, org, ws, snap.ID, func(p backup.Progress) {

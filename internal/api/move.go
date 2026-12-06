@@ -489,7 +489,7 @@ func (s *Server) rebuildOn(ctx context.Context, org string, mc *avsysv1.Minecraf
 	// The volume is new and empty: all the snapshot has goes in, the
 	// workspace home too where it has it, as one taken for a move does.
 	put := s.Backups.Restore
-	if snap.Trigger == backup.TriggerMove {
+	if snap.KeepsHome() {
 		put = s.Backups.RestoreWhole
 	}
 	err = put(ctx, org, ws, snap.ID, func(p backup.Progress) {

@@ -375,7 +375,9 @@ the stand-in answer as for a stopped server, and the panel's start, copy,
 snapshot, restore and move refuse it. Unarchiving `freed` sets
 `avsys.dev/restoring` to its newest snapshot in place of the mark, so the
 controller makes a new volume and holds the game off while the panel puts
-the snapshot back, as a restore does.
+the snapshot back, as a restore does. The snapshot an archive that frees
+its space takes is whole (restic tag `whole=yes`): like a move's, it has
+the workspace home, and is put back with it.
 
 ### Extra ports and the stand-in
 

@@ -55,6 +55,13 @@ func TestSnapshotFromResticJSON(t *testing.T) {
 	if plain.Lineage != "11111111bbbb" {
 		t.Errorf("a copied snapshot's lineage is %q, want that of its original", plain.Lineage)
 	}
+	if plain.Whole || got.Whole {
+		t.Error("a snapshot without the tag is taken as whole")
+	}
+	whole := resticSnapshot{ID: "b", Tags: []string{"avsys", "trigger=archive", "whole=yes"}}.snapshot()
+	if !whole.Whole || !whole.KeepsHome() {
+		t.Errorf("a whole snapshot's tag is not read: %+v", whole)
+	}
 }
 
 func TestFollowReadsProgressAndErrors(t *testing.T) {
@@ -1666,5 +1673,37 @@ func TestPresentAndARecordNamedInFull(t *testing.T) {
 	}
 	if ids, _ := m.Present("alpha"); len(ids) != 1 || ids[id] {
 		t.Errorf("present after a deletion: %v", ids)
+	}
+}
+
+// A whole snapshot that is not a move's, as an archive that frees a
+// server's space takes, says so, and puts the workspace's home back onto a
+// new volume: nothing of it is lost with the old one.
+func TestAWholeSnapshotPutsTheHomeBack(t *testing.T) {
+	first, m := workspace(t)
+	second, _ := workspace(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+
+	sh(t, first, `mkdir -p /data/world /data/.workspace/bin /data/.workspace/.cache &&
+		echo one > /data/world/level.dat && echo tool > /data/.workspace/bin/tool &&
+		echo history > /data/.workspace/.mc_history && echo cached > /data/.workspace/.cache/x`)
+	snap, err := m.Snapshot(ctx, "alpha", first, Meta{Server: "probe", Trigger: TriggerArchive, Whole: true, Record: map[string]any{"name": "probe"}}, nil)
+	if err != nil {
+		t.Fatalf("snapshot: %v", err)
+	}
+	listed, err := m.Get(ctx, "alpha", snap.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !listed.Whole || !listed.KeepsHome() {
+		t.Fatalf("the whole snapshot is listed as %+v", listed)
+	}
+	if err := m.RestoreWhole(ctx, "alpha", second, snap.ID, nil); err != nil {
+		t.Fatalf("restoring it whole: %v", err)
+	}
+	got := sh(t, second, `cat /data/world/level.dat /data/.workspace/bin/tool /data/.workspace/.mc_history; test -e /data/.workspace/.cache/x && echo cache || echo no cache`)
+	if want := "one\ntool\nhistory\nno cache"; got != want {
+		t.Errorf("the new volume:\n%s\nwant:\n%s", got, want)
 	}
 }

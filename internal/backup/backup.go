@@ -169,6 +169,15 @@ type Snapshot struct {
 	// Form is FormFolders for a world kept as its own files, and "" for
 	// anything else.
 	Form string `json:"form,omitempty"`
+	// Whole is set on one taken with the workspace's home: see Meta.Whole.
+	Whole bool `json:"whole,omitempty"`
+}
+
+// KeepsHome says whether a snapshot has the workspace's home in it, to be
+// put back with RestoreWhole: one taken whole, or for a move, which always
+// is.
+func (s *Snapshot) KeepsHome() bool {
+	return s.Whole || s.Trigger == TriggerMove
 }
 
 // FormFolders is a snapshot that keeps a world as its own files, laid out
@@ -504,6 +513,8 @@ func (r resticSnapshot) snapshot() Snapshot {
 			s.Lineage = value
 		case "form":
 			s.Form = value
+		case "whole":
+			s.Whole = value == "yes"
 		}
 	}
 	if r.Summary != nil {
@@ -1660,6 +1671,9 @@ func (f *follow) failure(stderr string, err error) error {
 // responsible for having the game stop writing first.
 func (m *Manager) Snapshot(ctx context.Context, org string, ws *ssh.Client, meta Meta, progress func(Progress)) (*Snapshot, error) {
 	tags := []string{"avsys", "trigger=" + meta.Trigger}
+	if meta.Whole {
+		tags = append(tags, "whole=yes")
+	}
 	for key, value := range map[string]string{"by": meta.By, "version": meta.Version, "loader": meta.Loader} {
 		if value != "" && tagPattern.MatchString(value) {
 			tags = append(tags, key+"="+value)
