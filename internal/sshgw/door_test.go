@@ -99,6 +99,30 @@ func TestDoorTurnsAwayAfterFailures(t *testing.T) {
 	}
 }
 
+// Connections let in together that all fail leave their address waiting
+// no longer than one that failed alone.
+func TestDoorFailuresTogether(t *testing.T) {
+	d, c := testDoor(testLimits)
+	together := func() {
+		t.Helper()
+		if !d.enter("a") || !d.enter("a") {
+			t.Fatal("turned away")
+		}
+		d.left("a", false)
+		d.left("a", false)
+	}
+	together()
+	// One try left, and two let in on it.
+	together()
+	if d.enter("a") {
+		t.Fatal("let in with no tries left")
+	}
+	c.t = c.t.Add(time.Minute)
+	if !d.enter("a") {
+		t.Fatal("turned away a minute after its last failure")
+	}
+}
+
 // Only so many connections wait to sign in, from one address and in all.
 func TestDoorWaiting(t *testing.T) {
 	d, _ := testDoor(testLimits)

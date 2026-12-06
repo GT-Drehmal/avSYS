@@ -125,7 +125,9 @@ func (d *door) left(key string, signedIn bool) {
 		a.tokens = float64(d.lim.failures)
 	} else {
 		d.failed++
-		a.tokens--
+		// Failures from connections let in together do not run up a debt:
+		// an address turned away gets its next try within a refill.
+		a.tokens = max(a.tokens-1, 0)
 		if a.tokens < 1 {
 			d.blocked++
 		}
