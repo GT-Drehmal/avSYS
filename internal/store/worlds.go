@@ -51,16 +51,24 @@ type World struct {
 	// Datapacks are those in its datapacks folder, as JSON, or "" while
 	// they have not been read.
 	Datapacks string
+	// Group is the ID of the group it is in, "" for none: read with it,
+	// and put with SetGroupOf.
+	Group string
 }
 
 const worldColumns = `id, org_id, name, description, created_by, created_at, updated_at, root, version, file, size, unpacked, source, failed, pack, unpack_failed, datapacks`
 
+// worldSelect is what is read of a world: its columns and its group.
+const worldSelect = worldColumns + `, (SELECT g.group_id FROM grouped g WHERE g.org_id = worlds.org_id AND g.kind = 'world' AND g.item = worlds.id)`
+
 func scanWorld(row interface{ Scan(...any) error }) (*World, error) {
 	var w World
 	var created, updated int64
-	if err := row.Scan(&w.ID, &w.OrgID, &w.Name, &w.Description, &w.CreatedBy, &created, &updated, &w.Root, &w.Version, &w.File, &w.Size, &w.Unpacked, &w.Source, &w.Failed, &w.Pack, &w.UnpackFailed, &w.Datapacks); err != nil {
+	var group sql.NullString
+	if err := row.Scan(&w.ID, &w.OrgID, &w.Name, &w.Description, &w.CreatedBy, &created, &updated, &w.Root, &w.Version, &w.File, &w.Size, &w.Unpacked, &w.Source, &w.Failed, &w.Pack, &w.UnpackFailed, &w.Datapacks, &group); err != nil {
 		return nil, err
 	}
+	w.Group = group.String
 	w.CreatedAt, w.UpdatedAt = time.Unix(created, 0), time.Unix(updated, 0)
 	return &w, nil
 }
@@ -77,7 +85,7 @@ func (s *Store) CreateWorld(ctx context.Context, w *World) error {
 
 // Worlds lists an organization's worlds by name.
 func (s *Store) Worlds(ctx context.Context, orgID string) ([]World, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+worldColumns+` FROM worlds WHERE org_id = ? ORDER BY name`, orgID)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+worldSelect+` FROM worlds WHERE org_id = ? ORDER BY name`, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +103,7 @@ func (s *Store) Worlds(ctx context.Context, orgID string) ([]World, error) {
 
 // World returns one of an organization's worlds, or ErrNotFound.
 func (s *Store) World(ctx context.Context, orgID, id string) (*World, error) {
-	w, err := scanWorld(s.db.QueryRowContext(ctx, `SELECT `+worldColumns+` FROM worlds WHERE org_id = ? AND id = ?`, orgID, id))
+	w, err := scanWorld(s.db.QueryRowContext(ctx, `SELECT `+worldSelect+` FROM worlds WHERE org_id = ? AND id = ?`, orgID, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -230,6 +238,9 @@ func (s *Store) DeleteWorld(ctx context.Context, orgID, id string) error {
 		return ErrNotFound
 	}
 	if err := deleteDatapackImages(ctx, s.db, id); err != nil {
+		return err
+	}
+	if err := s.SetGroupOf(ctx, orgID, GroupWorld, id, ""); err != nil {
 		return err
 	}
 	return s.DeleteImage(ctx, WorldImage(id))

@@ -1,9 +1,9 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { AccentPicker } from "../components/Look";
 import { ProviderIcon } from "../components/ProviderIcon";
 import { Button, Chip, Confirm, CopyText, Empty, Field, Input, Loading, Notice, PageHeader, Section, SelectMenu, Spinner, Toggle, type Choice } from "../components/ui";
-import { api, ApiError, type Meta, type PanelInfo, type PanelState, type ReleaseUpdate, type TwoFactorLevel } from "../lib/api";
+import { api, ApiError, type Meta, type PanelInfo, type PanelState, type ReleaseUpdate, type StorageClasses, type TwoFactorLevel } from "../lib/api";
 import type { Accent } from "../lib/look";
 import { keys, useAction, useMe, useMeta, usePanel } from "../lib/queries";
 import { toast } from "../lib/toast";
@@ -377,7 +377,54 @@ function DeletedSnapshots({ panel }: { panel: PanelInfo }) {
   );
 }
 
-/** What is set for the whole panel, by its administrator: updates, sign-in, its users, deleted snapshots, CurseForge and its accent. */
+/** Stands for no class of the panel's own, in the menu: class names have no "*". */
+const clusterDefault = "*";
+
+/**
+ * The storage class new servers are made on, from the cluster's: where
+ * their files are kept. Servers there already keep theirs.
+ */
+function Storage({ panel }: { panel: PanelInfo }) {
+  const qc = useQueryClient();
+  const list = useQuery({ queryKey: keys.storageClasses, queryFn: () => api.get<StorageClasses>("/storage-classes") });
+  const save = async (value: string) => {
+    const storageClass = value === clusterDefault ? "" : value;
+    qc.setQueryData<PanelState>(keys.panel, (d) => (d ? { ...d, panel: { ...d.panel, storageClass } } : d));
+    try {
+      await api.patch("/panel", { storageClass });
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Could not change this.");
+    }
+    await Promise.all([qc.invalidateQueries({ queryKey: keys.panel }), qc.invalidateQueries({ queryKey: keys.storageClasses })]);
+  };
+  const classes = list.data?.classes ?? [];
+  const named = classes.find((c) => c.default)?.name;
+  const choices: Choice<string>[] = [
+    { value: clusterDefault, label: "Cluster default", description: named ? `Now ${named}.` : "The cluster has none." },
+    ...classes.map((c) => ({ value: c.name, label: c.name, description: c.default ? `${c.provisioner}. The cluster default.` : `${c.provisioner}.` })),
+  ];
+  // One the cluster no longer has is shown too.
+  if (panel.storageClass && !classes.some((c) => c.name === panel.storageClass)) choices.push({ value: panel.storageClass, label: panel.storageClass, description: "Not in the cluster." });
+  return (
+    <Section title="Storage" region description="Where new servers keep their files. Servers made before keep theirs.">
+      {list.isError ? (
+        <Notice tone="danger">{list.error instanceof ApiError ? list.error.message : "Could not load the storage classes."}</Notice>
+      ) : (
+        <Field label="Storage class">
+          {(id) =>
+            list.isPending ? (
+              <Spinner className="size-4" />
+            ) : (
+              <SelectMenu id={id} value={panel.storageClass || clusterDefault} choices={choices} onChange={(v) => void save(v)} className="w-56" aria-label="Storage class for new servers" />
+            )
+          }
+        </Field>
+      )}
+    </Section>
+  );
+}
+
+/** What is set for the whole panel, by its administrator: updates, sign-in, its users, deleted snapshots, storage for new servers, CurseForge and its accent. */
 export function InstanceSettings() {
   const me = useMe().data;
   const meta = useMeta().data;
@@ -392,6 +439,7 @@ export function InstanceSettings() {
       {meta && <SignIn meta={meta} />}
       <InstanceUsers />
       {meta?.snapshots && <DeletedSnapshots panel={state.data.panel} />}
+      <Storage panel={state.data.panel} />
       <CurseForge panel={state.data.panel} />
       <PanelAccent panel={state.data.panel} />
     </>

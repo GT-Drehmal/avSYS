@@ -457,9 +457,13 @@ func TestListsFollowTheGame(t *testing.T) {
 	if got := gameLists(t, p); got["whitelist"] != "" {
 		t.Errorf("added in game after Steve was kept: %v", got)
 	}
+	// His account is noted from the game's file, and he is taken off by it.
+	if got := world(t, p).Spec.PlayerUUIDs["steve"]; got != g.uuidOf("Steve") {
+		t.Errorf("Steve's account: %q, want %q", got, g.uuidOf("Steve"))
+	}
 	changeWorld(t, p, func(mc *avsysv1.MinecraftServer) { mc.Spec.Whitelist = nil })
-	if got := look(); got != "whitelist remove Steve" {
-		t.Errorf("taken out of the settings: %s", got)
+	if got := look(); got != "whitelist reload" || hasName(g.whitelist, "Steve") {
+		t.Errorf("taken out of the settings: %s, the game has %v", got, g.whitelist)
 	}
 
 	// A member is kept off by their pick: taken off, and not put back.

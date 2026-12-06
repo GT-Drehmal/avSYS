@@ -23,6 +23,7 @@ import { PlayerNamesBox } from "../../components/PlayerNames";
 import { NewerWorldConfirm } from "../../components/NewerWorld";
 import { newerThan, newerWorldWarning, runsOn } from "../../lib/worlds";
 import { NotesField } from "../../components/Notes";
+import { GroupField } from "../../components/Groups";
 import { useServerContext } from "./ServerPage";
 
 // server.properties entries with their own control. Anything else is edited
@@ -33,6 +34,8 @@ interface Draft {
   displayName: string;
   /** The panel's notes on it, which are not part of its spec. */
   notes: string;
+  /** The group it is in, which is not part of its spec either. */
+  group: string;
   version: string;
   loader: Loader;
   /** The loader build it is pinned to; empty for the newest. */
@@ -76,13 +79,14 @@ const picksFor = (p: Picks) => (p.also.length || p.except.length ? p : null);
 /** Whether anyone who finds its address can join: reachable, with no whitelist. */
 const isOpen = (d: Draft) => d.exposeType !== "None" && d.whitelistOn !== "true";
 
-function toDraft(spec: ServerSpec, notes: string): Draft {
+function toDraft(spec: ServerSpec, notes: string, group: string): Draft {
   const p = spec.properties ?? {};
   const launch = launchOf(spec);
   const typed = new Set<string>(typedProperties);
   return {
     displayName: spec.displayName ?? "",
     notes,
+    group,
     version: spec.version,
     loader: spec.loader,
     loaderVersion: spec.loaderVersion ?? "",
@@ -197,7 +201,7 @@ export function Settings() {
   const update = useUpdateServer(server.org, server.name);
   const specKey = JSON.stringify(server.spec);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the spec is a new object on every update; what it says is what counts
-  const saved = useMemo(() => toDraft(server.spec, server.notes ?? ""), [specKey, server.notes]);
+  const saved = useMemo(() => toDraft(server.spec, server.notes ?? "", server.group ?? ""), [specKey, server.notes, server.group]);
   const [draft, setDraft] = useState(saved);
   const versions = useGameVersions(draft.loader);
   const [previews, setPreviews] = useState(false);
@@ -259,14 +263,14 @@ export function Settings() {
     if (!sure && isOpen(draft) && !isOpen(saved)) return setOpening(true);
     setOpening(false);
     const sent = draft;
-    // Notes alone are saved whatever the server is doing.
-    const notesOnly = JSON.stringify({ ...draft, notes: "" }) === JSON.stringify({ ...saved, notes: "" });
-    const notes = draft.notes !== saved.notes ? { notes: draft.notes } : {};
+    // Notes and group alone are saved whatever the server is doing.
+    const panelOnly = JSON.stringify({ ...draft, notes: "", group: "" }) === JSON.stringify({ ...saved, notes: "", group: "" });
+    const own = { ...(draft.notes !== saved.notes ? { notes: draft.notes } : {}), ...(draft.group !== saved.group ? { group: draft.group } : {}) };
     const spec = toPatch(draft, server.spec, latestOf(versions));
-    update.mutate(notesOnly ? { notes: draft.notes } : { spec, ...notes, ...(goingOlder ? { newerWorld: true as const } : {}) }, {
+    update.mutate(panelOnly ? own : { spec, ...own, ...(goingOlder ? { newerWorld: true as const } : {}) }, {
       onSuccess: (next) => {
         // Changed again while it was saved: that change is kept, to save next.
-        setDraft((d) => (d === sent ? toDraft(next.spec, next.notes ?? "") : d));
+        setDraft((d) => (d === sent ? toDraft(next.spec, next.notes ?? "", next.group ?? "") : d));
         toast.info("Settings saved");
       },
     });
@@ -288,6 +292,7 @@ export function Settings() {
         <Field label="Display name">{(id) => <Input id={id} {...text("displayName")} placeholder={server.name} />}</Field>
         <Field label="Message of the day">{(id) => <Input id={id} {...text("motd")} placeholder="A Minecraft Server" />}</Field>
         <NotesField value={draft.notes} onChange={(notes) => set("notes", notes)} />
+        <GroupField org={server.org} value={draft.group} onChange={(group) => set("group", group)} canManage />
       </Section>
 
       <Section title="Software" description={server.spec.modpack ? undefined : "Changing the type or going to an older version can break the world. Take a snapshot first."}>
@@ -452,7 +457,9 @@ export function Settings() {
       <Section title="Resources" description="Storage can grow but not shrink.">
         <div className="grid grid-cols-2 gap-4">
           <Field label="Memory (GB)">{(id) => <Input id={id} type="number" required min={0.5} step={0.5} {...text("memory")} />}</Field>
-          <Field label="Storage (GB)">{(id) => <Input id={id} type="number" required min={toGigabytes(server.spec.storage.size) || 1} step={1} {...text("storage")} />}</Field>
+          <Field label="Storage (GB)" hint={`Storage class: ${server.spec.storage.storageClassName ?? "cluster default"}`}>
+            {(id) => <Input id={id} type="number" required min={toGigabytes(server.spec.storage.size) || 1} step={1} {...text("storage")} />}
+          </Field>
         </div>
         <LaunchFlags aikar={draft.aikar} extra={draft.extraFlags} onAikar={(on) => set("aikar", on)} onExtra={(text) => set("extraFlags", text)} />
       </Section>

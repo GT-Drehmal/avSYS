@@ -1,10 +1,12 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, ApiError, type LibraryWorld, type Server, type Snapshot } from "../lib/api";
+import { api, ApiError, atLeast, type LibraryWorld, type Server, type Snapshot, type SnapshotDetail } from "../lib/api";
 import { keys } from "../lib/queries";
 import { toast } from "../lib/toast";
 import { Button, Field, Input, Modal, Notice } from "./ui";
 import { NotesField } from "./Notes";
+import { GroupField } from "./Groups";
+import { useOrg } from "./Shell";
 
 /**
  * Puts a server's world in the organization's library, as it is now (a
@@ -16,13 +18,24 @@ export function SaveWorld({ org, server, snapshot, level, named: given, onClose 
   const named = given || (server ? server.spec.displayName || server.name : (snapshot?.server ?? ""));
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  // Until changed here, the group of the server it is saved from.
+  const [group, setGroup] = useState<string | null>(null);
+  const membership = useOrg();
+  // A snapshot's world is in the group its server is in now.
+  const detail = useQuery({
+    queryKey: ["snapshot", org, snapshot?.id],
+    queryFn: () => api.get<SnapshotDetail>(`/orgs/${org}/snapshots/${snapshot?.id}`),
+    enabled: !server && !!snapshot,
+    retry: false,
+  });
+  const inherited = server ? server.group : (detail.data?.group ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const save = async () => {
     setBusy(true);
     setError(null);
     try {
-      const made = await api.post<LibraryWorld>(`/orgs/${org}/worlds`, { name: name.trim() || named, description, ...(server ? { server: server.name } : { snapshot: snapshot?.id }), ...(level ? { level } : {}) });
+      const made = await api.post<LibraryWorld>(`/orgs/${org}/worlds`, { name: name.trim() || named, description, ...(server ? { server: server.name } : { snapshot: snapshot?.id }), ...(level ? { level } : {}), group: group ?? inherited });
       await qc.invalidateQueries({ queryKey: keys.worlds(org) });
       if (server) void qc.invalidateQueries({ queryKey: keys.snapshots(org) });
       toast.info(`Saving ${made.name} to Worlds`);
@@ -49,6 +62,7 @@ export function SaveWorld({ org, server, snapshot, level, named: given, onClose 
       >
         <Field label="Name">{(id) => <Input id={id} maxLength={60} value={name} placeholder={named} onChange={(e) => setName(e.target.value)} />}</Field>
         <NotesField value={description} onChange={setDescription} />
+        <GroupField org={org} value={group ?? inherited} onChange={setGroup} canManage={atLeast(membership?.role, "admin")} />
         {error && <Notice tone="danger">{error}</Notice>}
         <div className="flex justify-end gap-2">
           <Button onClick={onClose} disabled={busy}>
