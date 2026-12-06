@@ -164,3 +164,15 @@ func groupNameTaken(err error) error {
 	}
 	return err
 }
+
+// SetArchived archives a library world or template (kind GroupWorld or
+// GroupTemplate), or takes it out of the archive. One archived already
+// keeps the time it was.
+func (s *Store) SetArchived(ctx context.Context, orgID, kind, item string, archived bool) error {
+	if !archived {
+		_, err := s.db.ExecContext(ctx, `DELETE FROM archived WHERE org_id = ? AND kind = ? AND item = ?`, orgID, kind, item)
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO archived (org_id, kind, item, at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`, orgID, kind, item, time.Now().Unix())
+	return err
+}

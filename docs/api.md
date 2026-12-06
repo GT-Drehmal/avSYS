@@ -100,8 +100,8 @@ who can make one only once they have two-factor, where they have to.
 
 ### Long work: `?wait=true`
 
-Snapshots, restores, copies, moves, deletes and imports run in the
-background. The request that starts one answers at once, and progress
+Snapshots, restores, copies, moves, deletes, imports and archiving run in
+the background. The request that starts one answers at once, and progress
 arrives on the [event stream](#live-events) as `operation.progress` and
 `operation.done`, and in [`GET .../operation`](#get-orgsorgserversserveroperation).
 Routes that say so take `?wait=true`, which holds the answer until the work
@@ -676,7 +676,8 @@ A snapshot is `{id, time, server, trigger, by?, version?, loader?, size, added, 
 repository when it was taken (restic's `data_added_packed`), which later
 snapshots and worlds may share since.
 `trigger` is how it came to be: `manual`, `scheduled`, `pre-restore`,
-`pre-replace`, `final` (before a delete), `copy`, `move` or `template`.
+`pre-replace`, `final` (before a delete), `copy`, `move`, `template` or
+`archive`.
 `name` and `color` are what it was given with
 [`PATCH`](#patch-orgsorgsnapshotsid); they are kept by the panel, not in
 the repository, and go when the snapshot does.
@@ -854,10 +855,12 @@ of the server, the snapshot's server or the template it is made from.
 
 ### `PATCH /orgs/{org}/templates/{template}`
 
-**Admin.** Body: any of `{name, description, current, spec, changes, group}`.
+**Admin.** Body: any of `{name, description, current, spec, changes, group, archived}`.
 `current` is a version's ID (the newest means "always the newest"); `spec`
-is for settings-only templates; `changes` for the others. Returns the
-template.
+is for settings-only templates; `changes` for the others. `archived: true`
+archives it: it is kept and can still be used, but the panel lists it apart
+and leaves it out of what it offers to pick; it then has `archivedAt`.
+`false` takes it out. Returns the template.
 
 ### `DELETE /orgs/{org}/templates/{template}`
 
@@ -1041,9 +1044,11 @@ on the panel's disk. Returns `201` with the world, once it is kept.
 
 ### `PATCH /orgs/{org}/worlds/{world}`
 
-**Operator.** Body: any of `{name, description, resourcePack, group}`.
+**Operator.** Body: any of `{name, description, resourcePack, group, archived}`.
 `resourcePack` is `null` (remove it), `{url, sha1?, project?, enforce?, prompt?}`
-(a pack from an address), or `{enforce?, prompt?}`. Returns the world.
+(a pack from an address), or `{enforce?, prompt?}`. `archived` archives it,
+or takes it out, as for a template; an archived one has `archivedAt`.
+Returns the world.
 
 ### `DELETE /orgs/{org}/worlds/{world}`
 
@@ -1090,9 +1095,11 @@ Give the world a resource pack. **Operator.** Body: a zip of up to 250 MB;
 A server is named in paths by its short name. While another piece of work
 holds a server, changes to it are refused with `409` and a code that says
 what holds it: `restoring`, `creating`, `deleting`, `moving`, `importing`,
-`busy` (a snapshot is being taken) or `move_unfinished`. A server whose
-files did not all arrive will not start: `create_incomplete`,
-`restore_incomplete` or `import_incomplete`.
+`archiving`, `unarchiving`, `busy` (a snapshot is being taken) or
+`move_unfinished`. A server whose files did not all arrive will not start:
+`create_incomplete`, `restore_incomplete` or `import_incomplete`. An
+archived server is not started, snapshotted, restored, copied, moved or
+opened: `archived` (409).
 
 Giving a server a world last opened in a newer game version than it runs
 is refused with `409 newer_world`, unless the request adds
@@ -1101,7 +1108,8 @@ is refused with `409 newer_world`, unless the request adds
 
 ### `GET /orgs/{org}/servers`
 
-**Viewer.** Returns the organization's servers, by name.
+**Viewer.** Returns the organization's servers, by name, archived ones too:
+those have `archived`, `"kept"` or `"freed"`.
 
 ### `POST /orgs/{org}/servers`
 
@@ -1238,6 +1246,33 @@ server. Restarting a running server whose settings have not changed
 restarts the game in place; otherwise its pod is made again. Returns the
 server. `no_modpack` (409) for a server waiting for its `.mrpack`. Any
 other action is `404`.
+
+### `POST /orgs/{org}/servers/{server}/archive`
+
+Archive it. **Admin.** Body: `{free?}`. The server is stopped and, where
+snapshots are set up, a snapshot is taken (trigger `archive`); then it
+has no pod and holds no memory, and nothing starts or wakes it, joining
+included, until it is unarchived. It keeps its address, settings,
+snapshots and group; scheduled snapshots pass it over, and its own are
+not let go of. With `free: true` (needs snapshots) its volume is removed
+too, so that its files are in its snapshots alone. Its `archived` is then
+`"freed"`, otherwise `"kept"`. Deleting an archived server takes no final
+snapshot: it has one. One archived where snapshots were not set up has
+none, and is only deleted with `?snapshot=false` (`409 no_snapshot`). Returns `202` with the operation; with `?wait=true`,
+the server. `snapshot_failed` (502) leaves it stopped, not archived.
+
+### `POST /orgs/{org}/servers/{server}/unarchive`
+
+Bring it back, stopped. **Admin.** One archived with its files is back at
+once, and this returns the server. One whose space was freed is made again
+from its newest snapshot: the body is `{snapshot}`, the ID (or its first
+8 characters or more) of the newest snapshot as it was shown, and
+`snapshot_changed` (409) says a newer one came since. Its volume is made
+again, the snapshot's files and the settings they go with put back, and
+this returns `202` with the operation; with `?wait=true`, the server. If
+that is cut short, the server says its restore did not finish, and
+restoring that snapshot finishes it. `freeing` (409) while its old volume
+is still being removed.
 
 ### `POST /orgs/{org}/servers/{server}/discard`
 
@@ -1615,8 +1650,8 @@ again if it was running. Returns `202` with the operation; with
 
 The work going on now, or `null`. **Viewer.** Returns
 `{kind, org, server, snapshot?, stage, percent, startedAt}`, `kind` being
-`snapshot`, `restore`, `create`, `delete-server`, `move`, `import` or
-`template`.
+`snapshot`, `restore`, `create`, `delete-server`, `move`, `import`,
+`template`, `archive` or `unarchive`.
 
 ### `GET /orgs/{org}/servers/{server}/usage`
 

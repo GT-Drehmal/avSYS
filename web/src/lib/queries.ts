@@ -230,6 +230,11 @@ export function useLiveServers() {
         // The page that sent it says how it went, or, for one answered once
         // its archive was in, this tab does when it ends.
         heardImport(done);
+      } else if (done.kind === "archive" || done.kind === "unarchive") {
+        qc.invalidateQueries({ queryKey: keys.servers(done.org) });
+        const what = done.kind === "archive" ? "Archiving" : "Unarchiving";
+        if (done.error) toast.error(`${what} ${done.server} failed: ${done.error}`);
+        else toast.info(done.kind === "archive" ? `${done.server} was archived` : `${done.server} is back`);
       } else if (done.kind === "move") {
         qc.invalidateQueries({ queryKey: ["placement", done.org, done.server] });
         qc.invalidateQueries({ queryKey: ["nodes"] });

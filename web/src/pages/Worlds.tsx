@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, MoreHorizontal, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { Archive, ArchiveRestore, Download, MoreHorizontal, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { ArchivedSwitch, archiveItems, useArchivedView } from "../components/Archive";
 import { useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { PictureChange, PictureZoom } from "../components/Picture";
@@ -51,7 +52,11 @@ export function Worlds() {
   const groupDialog = useGroupDialog(org);
   const qc = useQueryClient();
   const options = useMemo(() => ({ ...worldList, filters: [...(worldList.filters ?? []), groupFilter<LibraryWorld>(groups.list, (w) => w.group)] }), [groups.list]);
-  const listed = useList(worlds.data ?? [], options);
+  // Archived ones are listed apart.
+  const [archivedView, setArchivedView] = useArchivedView();
+  const archivedCount = worlds.data?.filter((w) => w.archivedAt).length ?? 0;
+  const inView = useMemo(() => (worlds.data ?? []).filter((w) => !!w.archivedAt === archivedView), [worlds.data, archivedView]);
+  const listed = useList(inView, options);
   const sections = useSections(org, "worlds", listed.shown, groups.list, (w) => w.group);
   // In the order they are shown, those folded away not at all.
   const shown = sections.shown ? sections.sections.flatMap((p) => (sections.folded(p.key) ? [] : p.items)) : listed.shown;
@@ -59,6 +64,12 @@ export function Worlds() {
   const move = async (chosen: LibraryWorld[], to: Group | null) => {
     setGrouping(true);
     await moveToGroup(org, "world", chosen.map((w) => ({ id: w.id, name: w.name })), to);
+    await qc.invalidateQueries({ queryKey: keys.worlds(org) });
+    setGrouping(false);
+  };
+  const archive = async (chosen: LibraryWorld[], on: boolean) => {
+    setGrouping(true);
+    await archiveItems(org, "world", chosen.map((w) => ({ id: w.id, name: w.name })), on);
     await qc.invalidateQueries({ queryKey: keys.worlds(org) });
     setGrouping(false);
   };
@@ -110,9 +121,13 @@ export function Worlds() {
         <Empty title="No worlds yet">Upload a map, or save a server's world.</Empty>
       ) : (
         <>
-          <ListBar list={listed} label="Search worlds" grouping={sections.available ? { on: sections.on, toggle: sections.toggle } : undefined} />
+          <ListBar list={listed} label="Search worlds" grouping={sections.available ? { on: sections.on, toggle: sections.toggle } : undefined}>
+            <ArchivedSwitch on={archivedView} count={archivedCount} onChange={setArchivedView} />
+          </ListBar>
           {listed.shown.length === 0 ? (
-            <p className="rounded-lg border border-line bg-surface px-4 py-8 text-center text-[13px] text-muted">No worlds match.</p>
+            <p className="rounded-lg border border-line bg-surface px-4 py-8 text-center text-[13px] text-muted">
+              {listed.total > 0 ? "No worlds match." : archivedView ? "No archived worlds." : "Every world is archived."}
+            </p>
           ) : (
             <div className="overflow-hidden rounded-lg border border-line bg-surface">
               {canDelete && shown.length > 1 && <SelectAllRow selection={selection} ids={shownIds} noun="world" />}
@@ -168,6 +183,9 @@ export function Worlds() {
                           Download
                         </MenuItem>
                         <GroupSubmenu groups={groups.list} current={w.group} onPick={(g) => void move([w], g)} onNew={canDelete ? () => groupDialog.open(null, (made) => void move([w], made)) : undefined} />
+                        <MenuItem icon={w.archivedAt ? <ArchiveRestore /> : <Archive />} onSelect={() => void archive([w], !w.archivedAt)}>
+                          {w.archivedAt ? "Unarchive" : "Archive"}
+                        </MenuItem>
                         {canDelete && (
                           <MenuItem icon={<Trash2 />} danger disabled={w.saving} onSelect={() => setDeleting(w)}>
                             Delete
@@ -196,6 +214,9 @@ export function Worlds() {
             onPick={(g) => void move(list.filter((w) => selection.has(w.id)), g).then(selection.clear)}
             onNew={() => groupDialog.open(null, (made) => void move(list.filter((w) => selection.has(w.id)), made).then(selection.clear))}
           />
+          <Button size="sm" icon={archivedView ? <ArchiveRestore className="size-3.5" /> : <Archive className="size-3.5" />} disabled={grouping} onClick={() => void archive(list.filter((w) => selection.has(w.id)), !archivedView).then(selection.clear)}>
+            {archivedView ? "Unarchive" : "Archive"}
+          </Button>
         </DeleteWorlds>
       )}
       {groupDialog.dialog}

@@ -56,6 +56,10 @@ type serverView struct {
 	// Group is the ID of the organization's group it is in, "" for none:
 	// the panel's too.
 	Group string `json:"group"`
+	// Archived is "kept" for a server archived with its files, "freed" for
+	// one whose files are only in its snapshots, and empty for one that is
+	// not archived.
+	Archived string `json:"archived,omitempty"`
 	// Found is the content in its folders that the panel did not add, as
 	// last looked at.
 	Found []FoundFile `json:"found"`
@@ -84,7 +88,8 @@ func (s *Server) view(role store.Role, mc *avsysv1.MinecraftServer) serverView {
 	v.Status.PendingRestart = mc.Status.PendingRestart || mc.Status.PendingPicture
 	v = v.forRole(role)
 	var why *Error
-	if errors.As(unfinished(mc), &why) {
+	v.Archived = archivedView(mc)
+	if errors.As(unfinished(mc), &why) && why != errArchived {
 		v.Unfinished = why.Message
 	}
 	v.Notes = s.notesOf(context.Background(), mc)
@@ -1130,6 +1135,18 @@ func (s *Server) deleteServer(w http.ResponseWriter, r *http.Request, u *store.U
 		return err
 	}
 	detail := ""
+	// An archived server has no files to snapshot now. It took one as it
+	// was archived; one archived where there were no snapshots has none,
+	// and is not deleted on the word that it can be brought back.
+	if controller.Archived(mc) {
+		if _, _, err := s.newestToMoveFrom(ctx, a.Org.Slug, mc.Name); err != nil {
+			var e *Error
+			if errors.As(err, &e) && e.Code == "no_snapshot" {
+				err = &Error{Status: http.StatusConflict, Code: "no_snapshot", Message: fmt.Sprintf("%s was not deleted: it has no snapshot to be brought back from. Unarchive it to take one, or turn off the final snapshot.", mc.Name)}
+			}
+			return fail(err)
+		}
+	}
 	// A server that never got its files, or whose files a restore left in
 	// between two states, has no state worth keeping.
 	if unfinished(mc) == nil {

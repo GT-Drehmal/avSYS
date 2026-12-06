@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -257,4 +258,27 @@ func (s *Server) publishServer(ctx context.Context, a *access, name string) {
 		return
 	}
 	s.Events.Publish(Event{Type: "server.updated", Namespace: mc.Namespace, Data: s.view(store.RoleOwner, mc)})
+}
+
+// archivedAt is when a library world or template was archived, nil for one
+// that is not.
+func archivedAt(at time.Time) *time.Time {
+	if at.IsZero() {
+		return nil
+	}
+	return &at
+}
+
+// setArchived archives a library world or template, or takes it out of the
+// archive, and notes it in the audit log.
+func (s *Server) setArchived(ctx context.Context, u *store.User, a *access, kind, item, label string, archived bool) error {
+	if err := s.Store.SetArchived(ctx, a.Org.ID, kind, item, archived); err != nil {
+		return err
+	}
+	action := kind + ".unarchive"
+	if archived {
+		action = kind + ".archive"
+	}
+	s.audit(ctx, u, a.Org, action, label, "")
+	return nil
 }

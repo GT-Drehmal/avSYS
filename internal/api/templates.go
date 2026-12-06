@@ -89,6 +89,8 @@ type templateView struct {
 	ExtraFlags string `json:"extraFlags,omitempty"`
 	// Group is the ID of the organization's group it is in, "" for none.
 	Group string `json:"group"`
+	// ArchivedAt is when it was archived, for one that is.
+	ArchivedAt *time.Time `json:"archivedAt,omitempty"`
 }
 
 // versionsOf are a template's versions among an organization's snapshots,
@@ -106,7 +108,7 @@ func versionsOf(list []backup.Snapshot, id string) []backup.Snapshot {
 // templateOf is a template as it is shown, with its versions found among
 // the organization's snapshots.
 func templateOf(t *store.Template, list []backup.Snapshot) templateView {
-	v := templateView{ID: t.ID, Name: t.Name, Description: t.Description, CreatedBy: t.CreatedBy, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, Versions: versionsOf(list, t.ID), Group: t.Group}
+	v := templateView{ID: t.ID, Name: t.Name, Description: t.Description, CreatedBy: t.CreatedBy, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, Versions: versionsOf(list, t.ID), Group: t.Group, ArchivedAt: archivedAt(t.Archived)}
 	for i := range v.Versions {
 		if v.Versions[i].Lineage == t.Current {
 			v.Current = &v.Versions[i]
@@ -788,6 +790,8 @@ func (s *Server) updateTemplate(w http.ResponseWriter, r *http.Request, u *store
 		Changes json.RawMessage
 		// Group is the group it is in, "" for none.
 		Group *string
+		// Archived archives it, or takes it out of the archive.
+		Archived *bool
 	}
 	if err := decode(r, &in); err != nil {
 		return err
@@ -851,6 +855,11 @@ func (s *Server) updateTemplate(w http.ResponseWriter, r *http.Request, u *store
 	}
 	if in.Group != nil && *in.Group != t.Group {
 		if err := s.setGroupOf(r.Context(), u, a, store.GroupTemplate, t.ID, t.Name, *in.Group); err != nil {
+			return err
+		}
+	}
+	if in.Archived != nil && *in.Archived != !t.Archived.IsZero() {
+		if err := s.setArchived(r.Context(), u, a, store.GroupTemplate, t.ID, t.Name, *in.Archived); err != nil {
 			return err
 		}
 	}

@@ -116,7 +116,7 @@ organization**).
 The **Servers** page lists them newest activity first: the last time each
 was up, or when it was made if that is later. **Sort** puts them by name,
 status or players instead. Servers, worlds and templates can be sorted
-into [groups](#groups).
+into [groups](#groups), and put away by [archiving](#archiving) them.
 
 ### Groups
 
@@ -147,6 +147,36 @@ Each is in one group at most, or none.
   a template or world saved from a server or a snapshot, and a copy of a
   template. Change it on the form before you make it.
 - Like [notes](#notes), groups are seen only in the panel, never in game.
+
+### Archiving
+
+![Archiving a server](images/archive-server.png)
+
+A server you are done with for now, such as last season's event, can be
+**archived** rather than deleted (admins). From its row's **⋯** menu, or
+**Settings → Archive**:
+
+- It is stopped, and a snapshot is taken first. It then takes no memory
+  on its node, and nothing starts it: not **Start**, not a player joining
+  (they are told it is archived), not starting several at once.
+- It leaves the server list for **Archived**, the button next to the
+  search, which shows how many there are. Its address, settings, group,
+  notes and snapshots stay; it keeps its address, so no other server can
+  take it. Scheduled snapshots pass it over, and let none of its own go.
+- **Archive and free space** also removes its files, keeping only its
+  snapshots. Use it for one you may never need again.
+- **Unarchive** (on its row, or **Settings → Archive**) brings it back,
+  stopped. One that kept its files is back at once. One whose space was
+  freed is made again from its **newest snapshot**, whose date and size
+  the confirmation shows; that takes a few minutes for a big world.
+- An archived server can't be copied, snapshotted, restored or moved, and
+  its files and console are closed. Copy it from one of its snapshots on
+  **Backups** instead. Deleting it takes no final snapshot: it has one.
+
+Library worlds and templates can be archived too, from their row's **⋯**
+menu or for several at once. They stay usable but move to their page's
+**Archived** list, and the New server form leaves them out of its choices
+unless you tick **Show archived**.
 
 ### Roles
 
@@ -431,7 +461,8 @@ pack's version under **Content** instead.
 
 **Deleting a server.** **Settings → Delete server**. Type its name to
 confirm. A last snapshot is taken first, so it can be brought back; you can
-switch that off. Its snapshots stay on the **Backups** page until someone
+switch that off. To put one away without deleting it,
+[archive](#archiving) it. Its snapshots stay on the **Backups** page until someone
 deletes them, and then wait in **Recently deleted** for a while.
 
 **Pictures.** A server's picture is the icon players see in their server

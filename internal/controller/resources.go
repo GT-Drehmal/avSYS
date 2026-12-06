@@ -54,9 +54,29 @@ func labelsFor(mc *avsysv1.MinecraftServer) map[string]string {
 	}
 }
 
+// Archived values: what an archived server kept.
+const (
+	// ArchivedKept is an archived server whose volume is kept.
+	ArchivedKept = "kept"
+	// ArchivedFreed is one whose volume was removed: its files are in its
+	// snapshots alone.
+	ArchivedFreed = "freed"
+)
+
+// Archived says whether a server is archived: it has no pod, and the game
+// does not run whatever its spec says.
+func Archived(mc *avsysv1.MinecraftServer) bool {
+	return mc.Annotations[avsysv1.AnnotationArchived] != ""
+}
+
+// SpaceFreed says whether an archived server's volume was removed.
+func SpaceFreed(mc *avsysv1.MinecraftServer) bool {
+	return mc.Annotations[avsysv1.AnnotationArchived] == ArchivedFreed
+}
+
 // WantsMinecraft reports whether the game container should be running.
 func WantsMinecraft(mc *avsysv1.MinecraftServer) bool {
-	if mc.Spec.State == avsysv1.StateStopped {
+	if mc.Spec.State == avsysv1.StateStopped || Archived(mc) {
 		return false
 	}
 	// A restore is rewriting the files, or was cut short while doing so.

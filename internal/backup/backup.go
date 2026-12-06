@@ -90,6 +90,8 @@ const (
 	// TriggerTemplate is a version of a template, taken of a server under
 	// the template's own name.
 	TriggerTemplate = "template"
+	// TriggerArchive is the snapshot taken of a server as it is archived.
+	TriggerArchive = "archive"
 )
 
 var (

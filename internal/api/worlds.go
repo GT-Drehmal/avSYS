@@ -147,6 +147,8 @@ type worldView struct {
 	ReadingDatapacks bool `json:"readingDatapacks,omitempty"`
 	// Group is the ID of the organization's group it is in, "" for none.
 	Group string `json:"group"`
+	// ArchivedAt is when it was archived, for one that is.
+	ArchivedAt *time.Time `json:"archivedAt,omitempty"`
 }
 
 // librarySnapshots are the snapshots of the library's worlds, by world.
@@ -170,7 +172,7 @@ func worldOf(w *store.World, snaps map[string]backup.Snapshot, busy bool) worldV
 		ID: w.ID, Name: w.Name, Description: w.Description, CreatedBy: w.CreatedBy, CreatedAt: w.CreatedAt, UpdatedAt: w.UpdatedAt,
 		Root: w.Root, Version: w.Version, File: w.File, Size: w.Size, Unpacked: w.Unpacked, Source: w.Source,
 		Saving: busy && w.Failed == "", Ready: kept && !busy && w.Failed == "", Error: w.Failed,
-		ResourcePack: worldPackOf(w), Group: w.Group,
+		ResourcePack: worldPackOf(w), Group: w.Group, ArchivedAt: archivedAt(w.Archived),
 	}
 	if list, read := datapacksOf(w); read {
 		n := len(list)
@@ -634,6 +636,8 @@ func (s *Server) updateWorld(w http.ResponseWriter, r *http.Request, u *store.Us
 		ResourcePack      json.RawMessage `json:"resourcePack"`
 		// Group is the group it is in, "" for none.
 		Group *string
+		// Archived archives it, or takes it out of the archive.
+		Archived *bool
 	}
 	if err := decode(r, &in); err != nil {
 		return err
@@ -699,6 +703,14 @@ func (s *Server) updateWorld(w http.ResponseWriter, r *http.Request, u *store.Us
 			return err
 		}
 		world.Group = *in.Group
+	}
+	if in.Archived != nil && *in.Archived != !world.Archived.IsZero() {
+		if err := s.setArchived(r.Context(), u, a, store.GroupWorld, world.ID, world.Name, *in.Archived); err != nil {
+			return err
+		}
+		if world, _, err = s.libraryWorld(r.Context(), a, world.ID); err != nil {
+			return err
+		}
 	}
 	s.audit(r.Context(), u, a.Org, "world.update", world.Name, "")
 	writeJSON(w, http.StatusOK, worldOfSnap(world, snap, busy))

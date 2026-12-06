@@ -42,22 +42,29 @@ type Template struct {
 	// Group is the ID of the group it is in, "" for none: read with it,
 	// and put with SetGroupOf.
 	Group string
+	// Archived is when it was archived, zero if it is not: read with it,
+	// and put with SetArchived.
+	Archived time.Time
 }
 
 const templateColumns = `id, org_id, name, description, created_by, created_at, updated_at, current, settings, changes, world`
 
 // templateSelect is what is read of a template: its columns and its group.
-const templateSelect = templateColumns + `, (SELECT g.group_id FROM grouped g WHERE g.org_id = templates.org_id AND g.kind = 'template' AND g.item = templates.id)`
+const templateSelect = templateColumns + `, (SELECT g.group_id FROM grouped g WHERE g.org_id = templates.org_id AND g.kind = 'template' AND g.item = templates.id), (SELECT a.at FROM archived a WHERE a.org_id = templates.org_id AND a.kind = 'template' AND a.item = templates.id)`
 
 func scanTemplate(row interface{ Scan(...any) error }) (*Template, error) {
 	var t Template
 	var created, updated int64
 	var group sql.NullString
-	if err := row.Scan(&t.ID, &t.OrgID, &t.Name, &t.Description, &t.CreatedBy, &created, &updated, &t.Current, &t.Settings, &t.Changes, &t.World, &group); err != nil {
+	var archived sql.NullInt64
+	if err := row.Scan(&t.ID, &t.OrgID, &t.Name, &t.Description, &t.CreatedBy, &created, &updated, &t.Current, &t.Settings, &t.Changes, &t.World, &group, &archived); err != nil {
 		return nil, err
 	}
 	t.CreatedAt, t.UpdatedAt = time.Unix(created, 0), time.Unix(updated, 0)
 	t.Group = group.String
+	if archived.Valid {
+		t.Archived = time.Unix(archived.Int64, 0)
+	}
 	return &t, nil
 }
 
@@ -151,7 +158,10 @@ func (s *Store) DeleteTemplate(ctx context.Context, orgID, id string) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
-	return s.SetGroupOf(ctx, orgID, GroupTemplate, id, "")
+	if err := s.SetGroupOf(ctx, orgID, GroupTemplate, id, ""); err != nil {
+		return err
+	}
+	return s.SetArchived(ctx, orgID, GroupTemplate, id, false)
 }
 
 func nameTaken(err error) error {

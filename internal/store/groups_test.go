@@ -96,3 +96,49 @@ func TestGroups(t *testing.T) {
 		t.Errorf("deleted twice: %v", err)
 	}
 }
+
+// A world or template archived says when; taken out, or deleted, it is not.
+func TestArchived(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	owner := user(t, s, "owner")
+	org := &Org{Slug: "a", Name: "A"}
+	if err := s.CreateOrg(ctx, org, owner.ID); err != nil {
+		t.Fatal(err)
+	}
+	tpl := &Template{OrgID: org.ID, Name: "Survival"}
+	if err := s.CreateTemplate(ctx, tpl); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetArchived(ctx, org.ID, GroupTemplate, tpl.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Template(ctx, org.ID, tpl.ID)
+	if err != nil || got.Archived.IsZero() {
+		t.Fatalf("archived: %+v %v", got, err)
+	}
+	at := got.Archived
+	// Archived again, it keeps when it first was.
+	if err := s.SetArchived(ctx, org.ID, GroupTemplate, tpl.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.Template(ctx, org.ID, tpl.ID); !got.Archived.Equal(at) {
+		t.Errorf("archived again at %v, first %v", got.Archived, at)
+	}
+	if err := s.SetArchived(ctx, org.ID, GroupTemplate, tpl.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.Template(ctx, org.ID, tpl.ID); !got.Archived.IsZero() {
+		t.Error("still archived")
+	}
+	if err := s.SetArchived(ctx, org.ID, GroupTemplate, tpl.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteTemplate(ctx, org.ID, tpl.ID); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM archived`).Scan(&left); err != nil || left != 0 {
+		t.Errorf("a deleted template is still noted: %d %v", left, err)
+	}
+}

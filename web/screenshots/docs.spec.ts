@@ -106,6 +106,16 @@ test("servers in groups", async ({ page }) => {
   await shot(page, "servers-groups");
 });
 
+test("archiving a server", async ({ page }) => {
+  await page.goto("/o/friends");
+  await page.getByRole("button", { name: "More for creative" }).click();
+  await page.getByRole("menuitem", { name: "Archive" }).click();
+  const dialog = page.getByRole("dialog", { name: "Archive creative?" });
+  await dialog.getByText("Archive and free space").click();
+  await expect(dialog).toContainText("Unarchiving puts back its newest snapshot");
+  await shot(page, "archive-server");
+});
+
 test("new server", async ({ page }) => {
   await page.goto("/o/friends/new");
   await expect(page.getByRole("heading", { name: "New server" })).toBeVisible();

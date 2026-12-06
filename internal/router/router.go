@@ -236,6 +236,11 @@ func (r *Router) handle(ctx context.Context, conn net.Conn) {
 		icon = r.favicon(ctx, mc)
 	}
 
+	// Put away: joining does not wake it.
+	if controller.Archived(mc) {
+		answer(entry{title: name, detail: "Archived.", closed: "Offline", icon: icon})
+		return
+	}
 	switch mc.Status.Phase {
 	case avsysv1.PhaseRunning:
 		r.proxy(ctx, conn, br, hs, mc)
