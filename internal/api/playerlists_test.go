@@ -33,7 +33,9 @@ type mojangAccounts struct {
 	// names are the accounts' names as they have them, by lowercase name.
 	names map[string]string
 	asked []string
-	down  bool
+	// askedUUIDs are the accounts whose names were asked for.
+	askedUUIDs []string
+	down       bool
 	// files are other addresses' answers, as offline's.
 	files map[string][]byte
 }
@@ -91,6 +93,19 @@ func (m *mojangAccounts) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	if body, ok := m.files[r.URL.String()]; ok {
 		return answer(http.StatusOK, body)
+	}
+	if uuid, ok := strings.CutPrefix(r.URL.String(), "https://sessionserver.mojang.com/session/minecraft/profile/"); ok {
+		// An account's name now, by its UUID.
+		m.askedUUIDs = append(m.askedUUIDs, uuid)
+		if m.down {
+			return nil, errors.New("offline")
+		}
+		for lower, known := range m.known {
+			if known == bareUUID(uuid) {
+				return answer(http.StatusOK, []byte(`{"id":"`+known+`","name":"`+m.names[lower]+`"}`))
+			}
+		}
+		return answer(http.StatusNoContent, nil)
 	}
 	return nil, errors.New("offline: " + r.URL.Host)
 }

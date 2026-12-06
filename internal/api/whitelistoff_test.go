@@ -116,6 +116,10 @@ func TestHeldRemovalsComeOffOnceTheGameHasItsWhitelistOn(t *testing.T) {
 	if got := look(); got != "whitelist add Ada; whitelist add Olive; whitelist add Steve" {
 		t.Errorf("put on with the whitelist off: %q", got)
 	}
+	// Steve's account is noted from the game's file with the next look.
+	if got := look(); got != "" || world(t, p).Spec.PlayerUUIDs["steve"] == "" {
+		t.Errorf("in step: %q, accounts %v", got, world(t, p).Spec.PlayerUUIDs)
+	}
 
 	// Ada leaves, and Steve is taken out of the settings: neither comes
 	// off, and the panel still has them as its own, to take off later.
@@ -138,13 +142,14 @@ func TestHeldRemovalsComeOffOnceTheGameHasItsWhitelistOn(t *testing.T) {
 		t.Errorf("the panel's note: %q", got)
 	}
 
-	// The game starts again, with its whitelist on: they come off at once.
+	// The game starts again, with its whitelist on: they come off at once,
+	// Steve, whose account the settings noted, by the file.
 	stopped := world(t, p)
 	stopped.Status.Phase = avsysv1.PhaseStarting
 	gameProperties(t, g.sc, "white-list=true\nenforce-whitelist=true\n")
 	ran = g.since()
 	p.srv.started(stopped, world(t, p))
-	waitFor(t, "those who left are taken off as the game starts with its whitelist on", func() bool { return ran() == "whitelist remove Ada; whitelist remove Steve" })
+	waitFor(t, "those who left are taken off as the game starts with its whitelist on", func() bool { return ran() == "whitelist remove Ada; whitelist reload" })
 	if got := world(t, p).Annotations[avsysv1.AnnotationAutoWhitelist]; got != "Olive" {
 		t.Errorf("the panel's note once on: %q", got)
 	}

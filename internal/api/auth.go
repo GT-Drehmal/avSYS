@@ -625,8 +625,18 @@ func (s *Server) importSSHKeys(w http.ResponseWriter, r *http.Request, u *store.
 }
 
 func (s *Server) deleteSSHKey(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	keys, err := s.Store.SSHKeys(r.Context(), u.ID)
+	if err != nil {
+		return err
+	}
 	if err := s.Store.DeleteSSHKey(r.Context(), u.ID, r.PathValue("id")); err != nil {
 		return err
+	}
+	// What is open with the key now is ended too, as for a key that was lost.
+	for _, k := range keys {
+		if k.ID == r.PathValue("id") && s.Gateway != nil {
+			s.Gateway.EndKey(u.ID, k.Fingerprint)
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil

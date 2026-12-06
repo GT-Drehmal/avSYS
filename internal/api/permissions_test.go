@@ -239,6 +239,12 @@ func TestOrganizationRoutes(t *testing.T) {
 		{"POST /orgs/{org}/backup-policy/run", "", "", store.RoleAdmin, 503},
 		{"GET /orgs/{org}/server-defaults", "", "", store.RoleAdmin, 200},
 		{"PUT /orgs/{org}/server-defaults", "", `{"memory":"6Gi"}`, store.RoleAdmin, 200},
+		// 400 and 404: allowed, and then refused for a group with no name,
+		// or one that is not there.
+		{"GET /orgs/{org}/groups", "", "", store.RoleViewer, 200},
+		{"POST /orgs/{org}/groups", "", `{"name":""}`, store.RoleAdmin, 400},
+		{"PATCH /orgs/{org}/groups/{group}", "/orgs/alpha/groups/none", `{"name":"Events"}`, store.RoleAdmin, 404},
+		{"DELETE /orgs/{org}/groups/{group}", "/orgs/alpha/groups/none", "", store.RoleAdmin, 404},
 		// 404: allowed, and it has no picture. 400: allowed, and what was
 		// sent is not one.
 		{"GET /orgs/{org}/icon", "", "", store.RoleViewer, 404},

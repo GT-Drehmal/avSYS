@@ -67,7 +67,7 @@ func (s *Server) keepNotes(ctx context.Context, a *access, name string, notes *s
 	}
 }
 
-// forgetNotesOfGone forgets the notes of servers by these names that no
+// forgetNotesOfGone forgets the notes and group of servers by these names that no
 // longer exist and have no snapshots left to be brought back from. A server
 // that is gone keeps its notes as long as it can be brought back, with its
 // name.
@@ -107,6 +107,10 @@ func (s *Server) forgetNotesOfGone(ctx context.Context, a *access, names ...stri
 	for _, name := range gone {
 		if err := s.Store.DeleteServerNotes(ctx, a.Org.ID, name); err != nil {
 			s.Log.Warn("could not forget a deleted server's notes", "org", a.Org.Slug, "server", name, "error", err)
+		}
+		// Its group goes with them.
+		if err := s.Store.SetGroupOf(ctx, a.Org.ID, store.GroupServer, name, ""); err != nil {
+			s.Log.Warn("could not forget a deleted server's group", "org", a.Org.Slug, "server", name, "error", err)
 		}
 	}
 }

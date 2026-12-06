@@ -85,3 +85,50 @@ func TestKeptBedrockPlayersDoNotStopAStart(t *testing.T) {
 		t.Errorf("WHITELIST = %q, want none", v)
 	}
 }
+
+// A player kept in a server's settings with their account is given to the
+// image by its UUID: on a fresh volume, as a copy or a restore has, after
+// they were renamed and their old name was taken by someone else, it is
+// still them who is let in and made an operator. A name with no account
+// noted goes as it is, and so does every name where online-mode is off.
+func TestKeptPlayersGoByAccount(t *testing.T) {
+	const stefan = "8667ba71-b85a-4004-af54-457a9734eed7"
+	const other = "ec561538-f3fd-461d-aff5-086b22154bce"
+	mojang := map[string]string{"steve": other, "stefan": stefan, "alex": "0f6c1c1a-1b2c-4d5e-8f90-a1b2c3d4e5f6"}
+	env := envOf(server(func(mc *avsysv1.MinecraftServer) {
+		mc.Spec.Whitelist = []string{"Steve", "Alex"}
+		mc.Spec.Ops = []string{"Steve"}
+		mc.Spec.PlayerUUIDs = map[string]string{"steve": stefan}
+	}))
+	if env["WHITELIST"] != stefan+"\nAlex" || env["OPS"] != stefan {
+		t.Errorf("given WHITELIST %q, OPS %q", env["WHITELIST"], env["OPS"])
+	}
+	for _, list := range []string{"WHITELIST", "OPS"} {
+		got, err := imageTakes(env[list], nil, mojang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if slices.ContainsFunc(got, func(e listEntry) bool { return e.UUID == other }) || !slices.ContainsFunc(got, func(e listEntry) bool { return e.UUID == stefan }) {
+			t.Errorf("%s: %v, want Stefan's account and not the new Steve's", list, got)
+		}
+	}
+	offline := envOf(server(func(mc *avsysv1.MinecraftServer) {
+		mc.Spec.Whitelist = []string{"Steve"}
+		mc.Spec.PlayerUUIDs = map[string]string{"steve": stefan}
+		mc.Spec.Properties = map[string]string{"online-mode": "false"}
+	}))
+	if offline["WHITELIST"] != "Steve" {
+		t.Errorf("online-mode off: WHITELIST %q, want the name", offline["WHITELIST"])
+	}
+}
+
+// Players' accounts noted, renamed or filled in, are given to a running
+// game as they change, as its operators and whitelist are: no restart.
+func TestPlayerUUIDsApplyLive(t *testing.T) {
+	was := avsysv1.MinecraftServerSpec{Whitelist: []string{"Steve"}}
+	now := avsysv1.MinecraftServerSpec{Whitelist: []string{"Stefan"}, PlayerUUIDs: map[string]string{"stefan": "8667ba71-b85a-4004-af54-457a9734eed7"}}
+	appliedLive(&was, &now)
+	if !slices.Equal(was.Whitelist, now.Whitelist) || was.PlayerUUIDs["stefan"] != now.PlayerUUIDs["stefan"] {
+		t.Errorf("as started, after what is applied live: %+v", was)
+	}
+}
