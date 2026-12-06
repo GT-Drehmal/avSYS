@@ -91,7 +91,7 @@ who can make one only once they have two-factor, where they have to.
   `conflict` (409), `rate_limited` (429), `internal` (500). Routes list
   others where they matter.
 - A server, in answers and in [events](#live-events), is
-  `{org, name, createdAt, revision, generation, java: {game, effective}, spec, status, unfinished?, notes, found}`;
+  `{org, name, createdAt, revision, generation, java: {game, effective}, spec, status, unfinished?, notes, group, found}`;
   `found` is content in its folders the panel did not add and has not
   taken into its list yet (see [A server's content](#a-servers-content)).
   `spec` is the `MinecraftServer` resource's spec, the same as in
@@ -645,6 +645,30 @@ by `join` and `enforceWhitelist` rather than as properties, and sleep
 after 1–1440 minutes. Saved lists the organization does not have are
 dropped. Returns them as kept.
 
+### `GET /orgs/{org}/groups`
+
+The organization's groups, by name. **Viewer.** Each is `{id, name, color?}`.
+One set of groups is shared by servers, library worlds and templates; each
+of those is in one group at most, said by its `group` (the group's `id`,
+`""` for none). Groups are the panel's own, like notes: not in a server's
+`spec`, its files or the game.
+
+### `POST /orgs/{org}/groups`
+
+Make one. **Admin.** Body: `{name, color?}`: a name of up to 40
+characters, unique in the organization whatever its case, and a colour of
+`amethyst`, `gold`, `teal`, `blue` or `rose`. `conflict` (409) for a name in
+use. Returns `201` with the group.
+
+### `PATCH /orgs/{org}/groups/{group}`
+
+Rename it or change its colour (`""` for none). **Admin.** Body: any of
+`{name, color}`. Returns the group.
+
+### `DELETE /orgs/{org}/groups/{group}`
+
+Delete it. **Admin.** What was in it stays, in no group. Returns `204`.
+
 ## Snapshots and backups
 
 A snapshot is `{id, time, server, trigger, by?, version?, loader?, size, added, files, offsite?, name?, color?}`.
@@ -721,7 +745,7 @@ library worlds included.
 One snapshot, with the server as it was: the snapshot's fields plus `spec`,
 `retention: {scheduled, kept?, paused?, named?}`, which says whether the
 schedule keeps it and why (`named`: a scheduled one it passes over, as it
-has a name), and `notes`, the notes of the server it is of as they are now.
+has a name), and `notes` and `group`, the notes and group of the server it is of as they are now.
 **Viewer**; below admin the spec's `image`, `env` and JVM flags are left
 out. `no_record` (422) for a snapshot with no record of its settings.
 
@@ -797,7 +821,7 @@ in versions, each a snapshot. A **settings-only** template has settings and
 no files. A template can also have its own world, given to the servers made
 from it.
 
-A template is `{id, name, description, createdBy, createdAt, updatedAt, current, versions, settingsOnly, spec?, world?, ownWorld?, extraFlags?}`.
+A template is `{id, name, description, createdBy, createdAt, updatedAt, current, versions, settingsOnly, spec?, world?, ownWorld?, extraFlags?, group}`.
 `current` is the version new servers get (`null`: always the newest);
 `world` is `new` (servers made from it start a new world) or `own` (it has
 its own world, described in `ownWorld`).
@@ -819,7 +843,10 @@ Make one. **Admin.** Body: `{name, description?}` and one source:
 - `spec`: a settings-only template. Returns `201`.
 
 With `server`, `snapshot` or `template`, `changes` is a partial spec laid
-over what was saved. `conflict` (409) for a name in use.
+over what was saved. `group` puts it in one of the organization's
+[groups](#get-orgsorggroups) (`""` for none); left out, it is in the group
+of the server, the snapshot's server or the template it is made from.
+`conflict` (409) for a name in use.
 
 ### `GET /orgs/{org}/templates/{template}`
 
@@ -827,7 +854,7 @@ over what was saved. `conflict` (409) for a name in use.
 
 ### `PATCH /orgs/{org}/templates/{template}`
 
-**Admin.** Body: any of `{name, description, current, spec, changes}`.
+**Admin.** Body: any of `{name, description, current, spec, changes, group}`.
 `current` is a version's ID (the newest means "always the newest"); `spec`
 is for settings-only templates; `changes` for the others. Returns the
 template.
@@ -975,7 +1002,7 @@ nobody has, `upstream` (502) when Mojang didn't answer.
 ## World library
 
 Worlds kept to give to servers. A world is
-`{id, name, description, createdBy, createdAt, updatedAt, root, version?, file?, size, unpacked?, source, saving?, ready, error?, kept?, unpacking?, unpackError?, resourcePack?, datapacks?, readingDatapacks?}`.
+`{id, name, description, createdBy, createdAt, updatedAt, root, version?, file?, size, unpacked?, source, saving?, ready, error?, kept?, unpacking?, unpackError?, resourcePack?, datapacks?, readingDatapacks?, group}`.
 `source` is `upload`, `server:<name>` or `snapshot:<server>`; `ready` is
 false while it is being saved. `kept` is `folders` for a world kept as its
 own files, whose `size` is the world's, or `archive` for one kept as the
@@ -994,8 +1021,8 @@ they are read.
 ### `POST /orgs/{org}/worlds`
 
 Save a server's world into the library. **Operator.** Body:
-`{name, description?, server | snapshot}`. From a server, a snapshot is
-taken first. The world, its nether and its end are kept, with the server's
+`{name, description?, server | snapshot, group?}`. From a server, a snapshot is
+taken first. Left out, `group` is the server's. The world, its nether and its end are kept, with the server's
 resource pack and icon. Returns `202` with the world (`saving: true`);
 with `?wait=true`, `201` once saved.
 
@@ -1003,7 +1030,7 @@ with `?wait=true`, `201` once saved.
 
 Add a world from an archive. **Operator.** Query: `name`, `description?`,
 `root?` (the folder in the archive that is the world), `version?`,
-`file?`. Body: the archive, a `.zip`, `.tar` or `.tar.gz` (up to 2 GB), or
+`file?`, `group?`. Body: the archive, a `.zip`, `.tar` or `.tar.gz` (up to 2 GB), or
 `?upload=<id>&size=<bytes>`. The archive is unpacked and the world kept as
 its own files: `400` if `root` has no `level.dat`, `507` if it does not fit
 on the panel's disk. Returns `201` with the world, once it is kept.
@@ -1014,7 +1041,7 @@ on the panel's disk. Returns `201` with the world, once it is kept.
 
 ### `PATCH /orgs/{org}/worlds/{world}`
 
-**Operator.** Body: any of `{name, description, resourcePack}`.
+**Operator.** Body: any of `{name, description, resourcePack, group}`.
 `resourcePack` is `null` (remove it), `{url, sha1?, project?, enforce?, prompt?}`
 (a pack from an address), or `{enforce?, prompt?}`. Returns the world.
 
@@ -1091,6 +1118,7 @@ Make a server. **Admin.** Body:
 | `node` | A node to put it on, in place of the panel's choice. |
 | `picture` | With one of the three above: a PNG, JPEG, GIF or WebP as base64, or `null` for none. |
 | `notes` | Notes for the panel, up to 500 characters. Left out, a server made from a snapshot or server has its original's notes, and one made from a template the template's `description`. |
+| `group` | One of the organization's [groups](#get-orgsorggroups), `""` for none. Left out, a server made from a snapshot or server is in its original's group, and one made from a template in the template's. |
 | `uploads` | With `?dryRun=true`: the files to be uploaded once it is made, `[{name, kind, provides}]`, `provides` as `POST /orgs/{org}/content/ids` reads it. |
 
 At most one of `fromSnapshot`, `fromServer` and `fromTemplate`.
@@ -1187,7 +1215,8 @@ needs each.
 look after the server; they are not in `spec`, its files or anything the
 game shows, and changing them alone works whatever the server is doing. A
 deleted server keeps its notes while it has snapshots to be brought back
-from.
+from. `group` does the same for the group it is in: one of the
+organization's [groups](#get-orgsorggroups), `""` for none.
 
 ```sh
 curl -H "Authorization: Bearer $TOKEN" -X PATCH -d '{"spec":{"resources":{"memory":"6Gi"}}}' $AVSYS/orgs/friends/servers/creative

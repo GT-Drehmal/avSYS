@@ -21,10 +21,11 @@ The panel also keeps, on its own volumes:
 - a SQLite database (`internal/store`) for people: accounts, sessions,
   organizations and roles, invites, API tokens, SSH keys, linked Minecraft
   accounts, saved player lists, templates and the world library's records,
-  notes on servers, names and colours of snapshots (by snapshot ID), each
+  notes on servers, the groups servers, worlds and templates are sorted
+  into, names and colours of snapshots (by snapshot ID), each
   organization's defaults for new servers (which only fill in the New
   server form), and the panel's settings, including its two SSH keys.
-  Notes and names are the panel's alone: never in a `MinecraftServer`, its
+  Notes, groups and names are the panel's alone: never in a `MinecraftServer`, its
   files or the game;
 - one [restic](https://restic.net) repository per organization
   (`internal/backup`) for snapshots;

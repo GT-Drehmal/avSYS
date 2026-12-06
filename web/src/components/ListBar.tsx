@@ -4,7 +4,21 @@ import type { List } from "../lib/list";
 import { Button, Menu, MenuCheck, MenuContent, MenuLabel, MenuRadio, MenuRadioGroup, MenuSeparator, MenuTrigger, SearchBox } from "./ui";
 
 /** What goes above a list: its search, and how it is put in order and narrowed. */
-export function ListBar<T>({ list, label, plain, children }: { list: List<T>; label: string; /** The search alone. */ plain?: boolean; children?: ReactNode }) {
+export function ListBar<T>({
+  list,
+  label,
+  plain,
+  grouping,
+  children,
+}: {
+  list: List<T>;
+  label: string;
+  /** The search alone. */
+  plain?: boolean;
+  /** Whether the list is shown in its groups, where it has any. */
+  grouping?: { on: boolean; toggle: () => void };
+  children?: ReactNode;
+}) {
   const filters = list.filters.filter((f) => f.choices.length > 1 || f.choices.some((c) => c.on));
   const chips = filters.flatMap((f) => f.choices.filter((c) => c.on).map((c) => ({ ...c, key: f.key, filter: f.label })));
   const sorting = list.total > 1 && list.sorts.length > 1;
@@ -20,6 +34,14 @@ export function ListBar<T>({ list, label, plain, children }: { list: List<T>; la
           </MenuRadio>
         ))}
       </MenuRadioGroup>
+      {grouping && (
+        <>
+          <MenuSeparator />
+          <MenuCheck checked={grouping.on} onChange={grouping.toggle}>
+            Show groups
+          </MenuCheck>
+        </>
+      )}
     </>
   );
   const filterItems = filters.map((f, i) => (

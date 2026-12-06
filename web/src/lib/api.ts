@@ -600,6 +600,14 @@ export interface Snapshot {
   color?: SnapshotColor;
 }
 
+/** One of an organization's groups, which its servers, worlds and templates are sorted into. */
+export interface Group {
+  id: string;
+  name: string;
+  /** One of the panel's accents, or none. */
+  color?: SnapshotColor;
+}
+
 /** The colours a snapshot can be marked with, which are the panel's accents. */
 export type SnapshotColor = "amethyst" | "gold" | "teal" | "blue" | "rose";
 
@@ -619,6 +627,8 @@ export interface SnapshotDetail extends Snapshot {
   };
   /** The notes of the server it is of, as they are now. */
   notes: string;
+  /** The group that server is in, as it is now: "" for none. */
+  group: string;
 }
 
 /** A snapshot or restore under way on a server, or a new server receiving its files. */
@@ -658,11 +668,15 @@ export interface Template {
   extraFlags?: string;
   /** What a server made from it is: for one template asked for, and every one of settings alone. */
   spec?: ServerSpec;
+  /** The ID of the group it is in: "" for none. */
+  group: string;
 }
 
 /** A world in an organization's library, kept to start servers from. */
 export interface LibraryWorld {
   id: string;
+  /** The ID of the group it is in: "" for none. */
+  group: string;
   name: string;
   description: string;
   createdBy: string;
@@ -904,6 +918,8 @@ export interface Server {
   unfinished?: string;
   /** What admins noted of it, in the panel only. */
   notes: string;
+  /** The ID of the group it is in: "" for none. */
+  group: string;
   /** Mods, plugins and datapacks in its folders that the panel did not add. */
   found?: FoundFile[] | null;
 }

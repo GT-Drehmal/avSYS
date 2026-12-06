@@ -1,6 +1,6 @@
 import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { api, ApiError, serverPath, type Activity, type BackupPolicy, type BinList, type Cluster, type KnownPlayer, type LibraryWorld, type Me, type Meta, type Offsite, type Operation, type OperationDone, type PanelState, type PlayerList, type Server, type ServerDefaults, type SnapshotList, type SpecPatch, type Template } from "./api";
+import { api, ApiError, serverPath, type Activity, type BackupPolicy, type BinList, type Cluster, type Group, type KnownPlayer, type LibraryWorld, type Me, type Meta, type Offsite, type Operation, type OperationDone, type PanelState, type PlayerList, type Server, type ServerDefaults, type SnapshotList, type SpecPatch, type Template } from "./api";
 import { presenceKey, tab, tellAgain, type Present } from "./presence";
 import { toast } from "./toast";
 
@@ -45,6 +45,8 @@ export const keys = {
   template: (org: string, id: string) => ["templates", org, id] as const,
   /** An organization's library of worlds. */
   worlds: (org: string) => ["worlds", org] as const,
+  /** The groups an organization's servers, worlds and templates are sorted into. */
+  groups: (org: string) => ["groups", org] as const,
   /** An organization's saved lists of players. */
   playerLists: (org: string) => ["player-lists", org] as const,
   knownPlayers: (org: string) => ["known-players", org] as const,
@@ -75,6 +77,8 @@ export const useMe = () =>
     },
     staleTime: 60_000,
   });
+
+export const useGroups = (org: string) => useQuery({ queryKey: keys.groups(org), queryFn: () => api.get<Group[]>(`/orgs/${org}/groups`), enabled: !!org });
 
 export const useServers = (org: string) =>
   useQuery({ queryKey: keys.servers(org), queryFn: () => api.get<Server[]>(`/orgs/${org}/servers`) });
@@ -332,6 +336,7 @@ export interface NewerWorldMeant {
 export interface ServerChange {
   spec?: SpecPatch;
   notes?: string;
+  group?: string;
   newerWorld?: true;
 }
 
@@ -343,10 +348,11 @@ export function useUpdateServer(org: string, name: string, { quiet = false }: { 
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (change: SpecPatch | NewerWorldMeant | ServerChange) => {
-      const whole: ServerChange = "spec" in change || "notes" in change || "newerWorld" in change ? (change as ServerChange) : { spec: change as SpecPatch };
+      const whole: ServerChange = "spec" in change || "notes" in change || "group" in change || "newerWorld" in change ? (change as ServerChange) : { spec: change as SpecPatch };
       return api.patch<Server>(`${serverPath(org, name)}${whole.newerWorld ? "?newerWorld=true" : ""}`, {
         ...(whole.spec ? { spec: whole.spec } : {}),
         ...(whole.notes !== undefined ? { notes: whole.notes } : {}),
+        ...(whole.group !== undefined ? { group: whole.group } : {}),
       });
     },
     onSuccess: (server) => applyServer(qc, server),

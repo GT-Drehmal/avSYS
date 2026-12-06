@@ -1,8 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Copy, History, MoreHorizontal, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ListBar } from "../components/ListBar";
+import { GroupButton, groupFilter, GroupedRows, GroupSubmenu, GroupTag, moveToGroup, useGroupDialog, useGroupList, useSections } from "../components/Groups";
 import { PictureZoom } from "../components/Picture";
 import { SoftwareLogo } from "../components/SoftwareLogo";
 import { SaveTemplate } from "../components/SaveTemplate";
@@ -12,7 +13,7 @@ import { Button, Chip, Confirm, cx, Empty, Loading, Menu, MenuContent, MenuItem,
 import { byCount, byText, byTime, type ListOptions, useList } from "../lib/list";
 import { type Selection, useSelection } from "../lib/selection";
 import { toast } from "../lib/toast";
-import { api, ApiError, atLeast, qs, snapshotIcon, type Template } from "../lib/api";
+import { api, ApiError, atLeast, qs, snapshotIcon, type Group, type Template } from "../lib/api";
 import { ago, bytes, loaderNames } from "../lib/format";
 import { newFrom } from "../lib/origin";
 import { keys, useMeta, useServers, useTemplates } from "../lib/queries";
@@ -56,9 +57,22 @@ export function Templates() {
   const [updating, setUpdating] = useState<Template | null>(null);
   const [versions, setVersions] = useState<Template | null>(null);
   const [deleting, setDeleting] = useState<Template | null>(null);
-  const listed = useList(templates.data ?? [], templateList);
-  const { shown } = listed;
+  const groups = useGroupList(org);
+  const groupDialog = useGroupDialog(org);
+  const qc = useQueryClient();
+  const options = useMemo(() => ({ ...templateList, filters: [...(templateList.filters ?? []), groupFilter<Template>(groups.list, (t) => t.group)] }), [groups.list]);
+  const listed = useList(templates.data ?? [], options);
+  const sections = useSections(org, "templates", listed.shown, groups.list, (t) => t.group);
+  // In the order they are shown, those folded away not at all.
+  const shown = sections.shown ? sections.sections.flatMap((p) => (sections.folded(p.key) ? [] : p.items)) : listed.shown;
   const shownIds = shown.map((t) => t.id);
+  const [grouping, setGrouping] = useState(false);
+  const move = async (chosen: Template[], to: Group | null) => {
+    setGrouping(true);
+    await moveToGroup(org, "template", chosen.map((t) => ({ id: t.id, name: t.name })), to);
+    await qc.invalidateQueries({ queryKey: keys.templates(org) });
+    setGrouping(false);
+  };
   // Several at once, as servers are: admins delete them.
   const selection = useSelection(canAdmin ? shownIds : [], org);
 
@@ -99,20 +113,22 @@ export function Templates() {
         <Empty title="No templates yet">Make one from settings, a server or a snapshot.</Empty>
       ) : (
         <>
-        <ListBar list={listed} label="Search templates" />
-        {shown.length === 0 ? (
+        <ListBar list={listed} label="Search templates" grouping={sections.available ? { on: sections.on, toggle: sections.toggle } : undefined} />
+        {listed.shown.length === 0 ? (
           <p className="rounded-lg border border-line bg-surface px-4 py-8 text-center text-[13px] text-muted">No templates match.</p>
         ) : (
         <div className="overflow-hidden rounded-lg border border-line bg-surface">
           {canAdmin && shown.length > 1 && <SelectAllRow selection={selection} ids={shownIds} noun="template" />}
-          <ul className="flex flex-col divide-y divide-line" aria-label="Templates">
-          {shown.map((t) => (
+          <GroupedRows label="Templates" sections={sections} items={shown} idOf={(t) => t.id} selection={canAdmin ? selection : undefined} row={(t) => (
             <li key={t.id} className={cx("group flex items-center gap-3 px-4 py-3", selection.has(t.id) && "bg-accent-wash")} aria-label={t.name}>
               {canAdmin && <RowCheckbox checked={selection.has(t.id)} quiet={selection.count === 0} label={`Select ${t.name}`} onChange={(range) => selection.toggle(t.id, range)} className="mr-1" />}
               <PictureZoom name={t.name} url={t.current ? snapshotIcon(org, t.current.id) : undefined} size={36} />
               <div className="min-w-0 flex-1">
-                <p className="line-clamp-2 text-[13px] font-medium break-words" title={t.name}>
-                  {t.name}
+                <p className="flex min-w-0 items-center gap-2 text-[13px] font-medium">
+                  <span className="line-clamp-2 min-w-0 break-words" title={t.name}>
+                    {t.name}
+                  </span>
+                  {!sections.shown && <GroupTag group={groups.byId.get(t.group)} className="font-normal max-sm:hidden" />}
                 </p>
                 {t.description && <p className="line-clamp-2 text-xs text-muted">{t.description}</p>}
                 <p className="mt-0.5 flex items-center gap-1.5 text-xs text-faint">
@@ -157,6 +173,7 @@ export function Templates() {
                           Versions
                         </MenuItem>
                       )}
+                      <GroupSubmenu groups={groups.list} current={t.group} onPick={(g) => void move([t], g)} onNew={() => groupDialog.open(null, (made) => void move([t], made))} />
                       <MenuItem icon={<Trash2 />} danger onSelect={() => setDeleting(t)}>
                         Delete
                       </MenuItem>
@@ -165,8 +182,7 @@ export function Templates() {
                 </>
               )}
             </li>
-          ))}
-        </ul>
+          )} />
         </div>
         )}
         </>
@@ -176,7 +192,18 @@ export function Templates() {
       {updating && <SaveTemplate key={updating.id} org={org} open onOpenChange={(o) => !o && setUpdating(null)} servers={servers.data} templates={list} into={updating} />}
       {latest(versions) && <Versions org={org} template={latest(versions)!} onClose={() => setVersions(null)} />}
       <DeleteTemplate org={org} template={deleting} onClose={() => setDeleting(null)} />
-      {canAdmin && <DeleteTemplates org={org} chosen={list.filter((t) => selection.has(t.id))} selection={selection} />}
+      {canAdmin && (
+        <DeleteTemplates org={org} chosen={list.filter((t) => selection.has(t.id))} selection={selection}>
+          <GroupButton
+            groups={groups.list}
+            chosen={list.filter((t) => selection.has(t.id)).map((t) => t.group)}
+            busy={grouping}
+            onPick={(g) => void move(list.filter((t) => selection.has(t.id)), g).then(selection.clear)}
+            onNew={() => groupDialog.open(null, (made) => void move(list.filter((t) => selection.has(t.id)), made).then(selection.clear))}
+          />
+        </DeleteTemplates>
+      )}
+      {groupDialog.dialog}
     </div>
   );
 }
@@ -276,7 +303,7 @@ function DeleteTemplate({ org, template, onClose }: { org: string; template: Tem
 }
 
 /** Deletes the templates ticked, one after another, with their versions. */
-function DeleteTemplates({ org, chosen, selection }: { org: string; chosen: Template[]; selection: Selection }) {
+function DeleteTemplates({ org, chosen, selection, children }: { org: string; chosen: Template[]; selection: Selection; children?: React.ReactNode }) {
   const qc = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -302,6 +329,7 @@ function DeleteTemplates({ org, chosen, selection }: { org: string; chosen: Temp
   return (
     <>
       <SelectionBar count={selection.count} noun="template" onClear={selection.clear}>
+        {children}
         <Button size="sm" variant="danger" icon={<Trash2 className="size-3.5" />} onClick={() => setConfirming(true)}>
           Delete
         </Button>

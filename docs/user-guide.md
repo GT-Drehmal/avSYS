@@ -115,7 +115,38 @@ organization**).
 
 The **Servers** page lists them newest activity first: the last time each
 was up, or when it was made if that is later. **Sort** puts them by name,
-status or players instead.
+status or players instead. Servers, worlds and templates can be sorted
+into [groups](#groups).
+
+### Groups
+
+![The server list in groups](images/servers-groups.png)
+
+Admins sort the organization's servers, library worlds and templates into
+**groups**, such as *Events*, *Tests* or *Dev*: one set of groups for all
+three, so a group can hold an event's server, its maps and its template.
+Each is in one group at most, or none.
+
+- **Make groups** in **Settings → Groups**: a name and, if you like, a
+  colour. Rename, recolour or delete them there. Deleting a group leaves
+  what was in it in no group.
+- **Put something in a group** from its row's **⋯** menu (**Group**),
+  for several at once with the **Group** button that shows when they are
+  selected, or on its form: a server's **Settings → General**, the New
+  server form, a template's form, a world's **Edit**. Each of those has
+  **New group** too. Operators can move worlds; servers and templates are
+  admins' to move.
+- **The lists** show each group as a part of its own, with how many are in
+  it, in order of the groups' names and those in no group last. Press a
+  group's name to fold it away; it stays folded in this browser. The
+  search, **Filter** and **Sort** work inside the groups. **Filter → Group**
+  shows only some groups. **Sort → Show groups** switches the parts off, and
+  each row then says its group.
+- **What is made from something starts in its group**: a copy of a server,
+  a server brought back from its snapshots, a server made from a template,
+  a template or world saved from a server or a snapshot, and a copy of a
+  template. Change it on the form before you make it.
+- Like [notes](#notes), groups are seen only in the panel, never in game.
 
 ### Roles
 
@@ -158,6 +189,9 @@ addresses under them can only be used by this organization's servers.
 snapshots too. While deleted snapshots are kept (see
 [Recently deleted](#recently-deleted)), delete its snapshots first and wait
 until they are gone; the panel's administrator can delete it at once.
+
+**Groups** (admins and owners) are the [groups](#groups) servers, worlds
+and templates are sorted into.
 
 **New servers** (admins and owners) is what the
 [New server form](#making-a-server) starts with in this organization: the
@@ -384,7 +418,7 @@ The tabs:
 | Settings | Admins | Everything else |
 
 Most settings apply at the next restart. **Settings** has: **General**
-(picture, name, message of the day, notes), **Software** (type, version, loader
+(picture, name, message of the day, notes, group), **Software** (type, version, loader
 build), **Gameplay**, **Players**, **Resources**, **Node**, **Network**,
 **Sleep**, **Advanced** (the image's environment and image), **World**, and
 **Delete server**. **Other properties** (under **Gameplay**) and

@@ -1,10 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, ApiError, type LibraryWorld, type Server, type Snapshot } from "../lib/api";
+import { api, ApiError, atLeast, type LibraryWorld, type Server, type Snapshot } from "../lib/api";
 import { keys } from "../lib/queries";
 import { toast } from "../lib/toast";
 import { Button, Field, Input, Modal, Notice } from "./ui";
 import { NotesField } from "./Notes";
+import { GroupField } from "./Groups";
+import { useOrg } from "./Shell";
 
 /**
  * Puts a server's world in the organization's library, as it is now (a
@@ -15,13 +17,16 @@ export function SaveWorld({ org, server, snapshot, onClose }: { org: string; ser
   const named = server ? server.spec.displayName || server.name : (snapshot?.server ?? "");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  // Until changed here, the group of the server it is saved from.
+  const [group, setGroup] = useState<string | null>(null);
+  const membership = useOrg();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const save = async () => {
     setBusy(true);
     setError(null);
     try {
-      const made = await api.post<LibraryWorld>(`/orgs/${org}/worlds`, { name: name.trim() || named, description, ...(server ? { server: server.name } : { snapshot: snapshot?.id }) });
+      const made = await api.post<LibraryWorld>(`/orgs/${org}/worlds`, { name: name.trim() || named, description, ...(server ? { server: server.name } : { snapshot: snapshot?.id }), ...(group !== null ? { group } : {}) });
       await qc.invalidateQueries({ queryKey: keys.worlds(org) });
       if (server) void qc.invalidateQueries({ queryKey: keys.snapshots(org) });
       toast.info(`Saving ${made.name} to Worlds`);
@@ -48,6 +53,7 @@ export function SaveWorld({ org, server, snapshot, onClose }: { org: string; ser
       >
         <Field label="Name">{(id) => <Input id={id} maxLength={60} value={name} placeholder={named} onChange={(e) => setName(e.target.value)} />}</Field>
         <NotesField value={description} onChange={setDescription} />
+        <GroupField org={org} value={group ?? server?.group ?? ""} onChange={setGroup} canManage={atLeast(membership?.role, "admin")} />
         {error && <Notice tone="danger">{error}</Notice>}
         <div className="flex justify-end gap-2">
           <Button onClick={onClose} disabled={busy}>
