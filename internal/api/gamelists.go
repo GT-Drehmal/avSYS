@@ -297,6 +297,9 @@ type listState struct {
 
 func (s *Server) listState(ctx context.Context, mc *avsysv1.MinecraftServer, list roleList, members []store.Member, saved map[string]*store.PlayerList, fg floodgate) listState {
 	on, err := s.readList(ctx, mc, list)
+	// Players the settings name by account are on it by the names they
+	// have now, whatever name the game has for them.
+	on = followRenames(&mc.Spec, notedNames(mc), on)
 	st := listState{
 		on: on, err: err,
 		made:    splitNames(mc.Annotations[list.note]),

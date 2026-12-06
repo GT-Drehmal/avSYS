@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -108,6 +109,7 @@ func appliedLive(was, now *avsysv1.MinecraftServerSpec) {
 	was.State = now.State
 	was.Ops = slices.Clone(now.Ops)
 	was.Whitelist = slices.Clone(now.Whitelist)
+	was.PlayerUUIDs = maps.Clone(now.PlayerUUIDs)
 }
 
 // podHash is the hash of the pod this panel makes for a server.
