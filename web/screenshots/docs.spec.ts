@@ -256,7 +256,7 @@ test("files", async ({ page }) => {
 
 test("content", async ({ page }) => {
   await page.goto("/o/friends/s/survival/content");
-  await page.getByRole("button", { name: "Add" }).first().click();
+  await page.getByRole("button", { name: "Add plugins" }).click();
   await expect(page.getByRole("dialog").getByText("EssentialsX", { exact: true })).toBeVisible();
   await shot(page, "content-add");
 });

@@ -738,6 +738,7 @@ checked with Mojang when you stop typing, as in the
 `give` and the like) offer only the players on.
 
 ![Completing a command at the console](images/console-completion.png)
+
 The **Log** menu opens earlier runs and crash reports, with search,
 **First error**, and **Download**.
 
