@@ -401,3 +401,27 @@ func TestMainWorldChangedKeepsTheOrigin(t *testing.T) {
 		t.Errorf("set by a request: %+v", o)
 	}
 }
+
+// A snapshot's main world is the one its record names, else the one its
+// server.properties does: a modpack's, whose settings leave it to the image.
+func TestSnapshotMainWorld(t *testing.T) {
+	props := func(s string) func() []byte { return func() []byte { return []byte(s) } }
+	none := func() []byte { return nil }
+	named := &avsysv1.MinecraftServerSpec{Env: []corev1.EnvVar{{Name: "LEVEL", Value: "hub"}}}
+	modpack := &avsysv1.MinecraftServerSpec{Env: []corev1.EnvVar{{Name: "CF_SET_LEVEL_FROM", Value: "WORLD_FILE"}}}
+	for _, c := range []struct {
+		spec  *avsysv1.MinecraftServerSpec
+		props func() []byte
+		want  string
+	}{
+		{named, props("level-name=other"), "hub"},
+		{modpack, props("motd=x\nlevel-name=Skyblock\n"), "Skyblock"},
+		{modpack, none, "world"},
+		{nil, props("level-name=../x"), "world"},
+		{&avsysv1.MinecraftServerSpec{}, none, "world"},
+	} {
+		if got := snapshotMain(c.spec, c.props); got != c.want {
+			t.Errorf("snapshotMain = %q, want %q", got, c.want)
+		}
+	}
+}

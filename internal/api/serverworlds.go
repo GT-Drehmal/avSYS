@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -334,7 +335,8 @@ func checkWorldFolder(files ServerFiles, level string) error {
 // listServerWorlds does a server's: each with its size, and when its
 // level.dat was last written (lastPlayed), from the snapshot's list of its
 // files, none of which is read but Multiverse's worlds.yml. The main one is
-// the one the snapshot's record of the server names.
+// the one the snapshot's record of the server names, else its
+// server.properties.
 func (s *Server) listSnapshotWorlds(w http.ResponseWriter, r *http.Request, u *store.User) error {
 	a, err := s.org(r, u, store.RoleViewer)
 	if err != nil {
@@ -348,12 +350,14 @@ func (s *Server) listSnapshotWorlds(w http.ResponseWriter, r *http.Request, u *s
 	if err != nil {
 		return snapshotError(err)
 	}
-	main := "world"
+	var spec *avsysv1.MinecraftServerSpec
 	if record, err := s.recordOf(ctx, org, snap.ID); err == nil {
-		if level := levelOf(&record.Spec); level != "" {
-			main = level
-		}
+		spec = &record.Spec
 	}
+	main := snapshotMain(spec, func() []byte {
+		raw, _ := s.Backups.File(ctx, org, snap.ID, path.Join(dataRoot, "server.properties"), 1<<20)
+		return raw
+	})
 	top, err := s.Backups.Entries(ctx, org, snap.ID, dataRoot)
 	if err != nil {
 		return snapshotError(err)
@@ -415,4 +419,23 @@ func (s *Server) listSnapshotWorlds(w http.ResponseWriter, r *http.Request, u *s
 	}
 	writeJSON(w, http.StatusOK, out)
 	return nil
+}
+
+// snapshotMain is a snapshot's main world's folder, as for a server
+// (mainLevel): as its record of the server's settings names it, else as its
+// server.properties does, else the game's own.
+func snapshotMain(spec *avsysv1.MinecraftServerSpec, properties func() []byte) string {
+	main := ""
+	if spec != nil {
+		main = levelOf(spec)
+	}
+	if main == "" {
+		if raw := properties(); raw != nil {
+			main = levelNamed(bytes.NewReader(raw))
+		}
+	}
+	if main == "" || !worldFolderName(main) {
+		return "world"
+	}
+	return main
 }
