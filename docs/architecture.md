@@ -361,7 +361,8 @@ sequenceDiagram
 
 For a stopped server the router says "Offline", for one starting "Starting
 up", for an archived one "Archived.", and for an address that is no
-server's "Unknown server".
+server's "Unknown server". In the server list, a server shows its own icon
+whatever its state.
 
 ### Archived servers
 
@@ -374,8 +375,7 @@ the stand-in answer as for a stopped server, and the panel's start, copy,
 snapshot, restore and move refuse it. Unarchiving `freed` sets
 `avsys.dev/restoring` to its newest snapshot in place of the mark, so the
 controller makes a new volume and holds the game off while the panel puts
-the snapshot back, as a restore does. In the
-server list, a server shows its own icon whatever its state.
+the snapshot back, as a restore does.
 
 ### Extra ports and the stand-in
 

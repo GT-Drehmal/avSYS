@@ -185,8 +185,8 @@ unless you tick **Show archived**.
 | Role | Can |
 | --- | --- |
 | Viewer | See servers, their status, console and snapshots |
-| Operator | Also start, stop and restart servers, run commands, use files, the terminal and SSH, take snapshots, save worlds to the library, and move worlds between groups |
-| Admin | Also make, change, copy and delete servers; restore, name and delete snapshots; make servers from them; set the backup schedule; manage templates, groups and player lists; invite people and change their roles |
+| Operator | Also start, stop and restart servers, run commands, use files, the terminal and SSH, take snapshots, save worlds to the library, and move worlds between groups or archive them |
+| Admin | Also make, change, copy and delete servers; restore, name and delete snapshots; make servers from them; set the backup schedule; archive servers and templates; manage templates, groups and player lists; invite people and change their roles |
 | Owner | Also make and change other owners, change the organization's name and picture, and delete it |
 
 The panel's administrator acts as an owner in every organization they are
@@ -452,8 +452,8 @@ The tabs:
 Most settings apply at the next restart. **Settings** has: **General**
 (picture, name, message of the day, notes, group), **Software** (type, version, loader
 build), **Gameplay**, **Players**, **Resources**, **Node**, **Network**,
-**Sleep**, **Advanced** (the image's environment and image), **World**, and
-**Delete server**. **Other properties** (under **Gameplay**) and
+**Sleep**, **Advanced** (the image's environment and image), **World**,
+**Archive** and **Delete server**. **Other properties** (under **Gameplay**) and
 **Environment** (under **Advanced**) link to the docs for what they take.
 
 **Changing the game version.** Under **Settings → Software**. Going to an
