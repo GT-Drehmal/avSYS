@@ -259,7 +259,8 @@ function Help({ org }: { org?: Org }) {
           Help
         </button>
       </MenuTrigger>
-      <MenuContent align="start">
+      {/* Up, over nothing: below it is the account menu. Where there is no room above, as at the top of a phone's page, it opens down. */}
+      <MenuContent align="start" side="top">
         <MenuItem icon={<BookOpen />} onSelect={() => window.open(docsURL, "_blank", "noreferrer")}>
           User guide
         </MenuItem>

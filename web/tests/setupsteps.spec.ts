@@ -239,7 +239,24 @@ test("hidden, the steps stay hidden until Help brings them back", async ({ brows
   await expect(step(page, "minecraft")).toBeVisible();
 
   await page.goto(`/o/${slug}/members`);
-  await page.getByRole("button", { name: "Help" }).click();
+  const help = page.getByRole("button", { name: "Help" });
+  // Measured before it opens: an open menu hides the rest of the page from roles.
+  const helpBox = (await help.boundingBox())!;
+  await help.click();
+  // It opens up, not over the account menu below it.
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  const menuBox = (await menu.boundingBox())!;
+  expect(menuBox.y).toBeLessThan(helpBox.y);
+  expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(helpBox.y);
+  // Whole on a short window, and on a phone, where Help is at the top and it opens down.
+  for (const size of [{ width: 1280, height: 420 }, { width: 390, height: 844 }]) {
+    await page.keyboard.press("Escape");
+    await page.setViewportSize(size);
+    await help.click();
+    await expect(page.getByRole("menuitem", { name: "Setup steps" })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("menuitem", { name: "User guide" })).toBeInViewport({ ratio: 1 });
+  }
   await page.getByRole("menuitem", { name: "Setup steps" }).click();
   await expect(page).toHaveURL(`/o/${slug}`);
   await expect(step(page, "minecraft")).toBeVisible();

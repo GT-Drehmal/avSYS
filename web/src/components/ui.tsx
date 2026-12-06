@@ -660,11 +660,12 @@ export function Confirm({ open, onOpenChange, title, description, action, typeTo
 export const Menu = Dropdown.Root;
 export const MenuTrigger = Dropdown.Trigger;
 
-export function MenuContent({ children, align = "end" }: { children: ReactNode; align?: "start" | "end" }) {
+export function MenuContent({ children, align = "end", side }: { children: ReactNode; align?: "start" | "end"; side?: "top" | "bottom" }) {
   return (
     <Dropdown.Portal>
       <Dropdown.Content
         align={align}
+        side={side}
         sideOffset={6}
         className="z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-44 animate-rise overflow-y-auto rounded-md border border-line-strong bg-surface p-1 shadow-xl shadow-shade/50"
       >
