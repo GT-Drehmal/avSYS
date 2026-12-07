@@ -4,6 +4,7 @@ How to put avSYS on a cluster, set it up, keep it current, and fix it when
 something is wrong. For what the panel does once it runs, see the
 [user guide](user-guide.md); for how it is built, [architecture](architecture.md).
 
+- [No cluster yet? Start with k3s](#no-cluster-yet-start-with-k3s)
 - [What you need](#what-you-need)
 - [Install with Helm](#install-with-helm)
 - [Install with kubectl alone](#install-with-kubectl-alone)
@@ -21,10 +22,151 @@ something is wrong. For what the panel does once it runs, see the
 - [Where data lives, and backing up the panel](#where-data-lives-and-backing-up-the-panel)
 - [Troubleshooting](#troubleshooting)
 
+## No cluster yet? Start with k3s
+
+[k3s](https://k3s.io) is a small Kubernetes that installs with one command.
+These steps take one Linux machine from nothing to a cluster avSYS can be
+installed on. With a cluster already, skip to [What you need](#what-you-need).
+
+### 1. What you need
+
+- A Linux machine or VPS, amd64 or arm64, with a recent Ubuntu, Debian,
+  Fedora, RHEL-like or other distribution
+  [k3s supports](https://docs.k3s.io/installation/requirements).
+- Memory: about 1 GB for k3s and the panel, plus what each Minecraft server
+  is given (4 GB by default; modpacks often want 6 to 10). 8 GB holds one
+  or two servers.
+- Disk: each server's files (10 GB by default) and its snapshots. An SSD
+  helps.
+
+### 2. Install k3s
+
+On the machine:
+
+```sh
+curl -sfL https://get.k3s.io | sh -s - --disable traefik
+```
+
+`--disable traefik` frees port 80 for the panel. k3s's Traefik takes ports
+80 and 443, and the panel's Service asks for 80, so with Traefik left on
+the panel never gets its address. To keep Traefik, install avSYS with
+`--set expose.ports.http=8080` instead. Leave ServiceLB on (the default):
+it is what gives the panel its ports on the machine.
+
+Check that it is ready:
+
+```sh
+sudo k3s kubectl get nodes
+```
+
+The node should say `Ready` within a minute.
+
+### 3. kubectl
+
+On the machine, `sudo k3s kubectl` works as it is. For plain `kubectl`
+and Helm as your own user:
+
+```sh
+mkdir -p ~/.kube
+sudo cp /etc/rancher/k3s/k3s.yaml ~/.kube/config
+sudo chown "$(id -u):$(id -g)" ~/.kube/config
+```
+
+From a laptop, copy the same file and point it at the machine:
+
+```sh
+scp root@my-server:/etc/rancher/k3s/k3s.yaml ~/.kube/config
+sed -i.bak 's/127.0.0.1/my-server/' ~/.kube/config
+```
+
+Port 6443 must then be reachable from the laptop. Keep it off the
+internet: use Tailscale (below), or an SSH tunnel
+(`ssh -N -L 6443:127.0.0.1:6443 root@my-server`, leaving the file at
+`127.0.0.1`). If you reach the machine by a name or address that is not
+its own, add `--tls-san my-server` to the install command in step 2.
+
+### 4. Storage
+
+Nothing to do. k3s comes with `local-path` as its default storage class,
+which keeps volumes under `/var/lib/rancher/k3s/storage`. To use other
+disks, see [Servers on several disks](#servers-on-several-disks).
+
+### 5. Ports
+
+With the defaults, the panel's Service gets these ports on the machine's
+own address:
+
+| Port | What |
+| --- | --- |
+| 80 | The panel (8080 if you kept Traefik) |
+| 25565 | Minecraft |
+| 2222 | SSH and SFTP |
+
+Open them in the machine's firewall (and the VPS provider's, if it has
+one), and forward them on the router for a machine at home. See
+[Reaching the panel](#reaching-the-panel-ssh-and-the-router), and
+[SSH from the internet](#ssh-from-the-internet) before opening 2222 to
+everyone.
+
+### 6. Install avSYS
+
+Go on with [Install with Helm](#install-with-helm) (Helm:
+[install it](https://helm.sh/docs/intro/install/)) or
+[Install with kubectl alone](#install-with-kubectl-alone). Set
+`publicURL` to `http://` and the machine's address or name, then open it
+and make the [first account](#first-sign-in). The panel speaks plain HTTP:
+put it behind [HTTPS](#behind-a-reverse-proxy) before others sign in from
+the internet.
+
+### More (optional)
+
+- **A second machine.** On it, join the first:
+
+  ```sh
+  curl -sfL https://get.k3s.io | K3S_URL=https://my-server:6443 K3S_TOKEN=<token> sh -
+  ```
+
+  The token is in `/var/lib/rancher/k3s/server/node-token` on the first.
+  Servers then go to the faster node with room: see
+  [Which node a server runs on](#which-node-a-server-runs-on) and
+  [k3s's docs](https://docs.k3s.io/quick-start).
+- **Private access with [Tailscale](https://tailscale.com/kb/1017/install).**
+  Install it on the machine and run `tailscale serve --bg 80`: the panel
+  is then at `https://<machine>.<tailnet>.ts.net`, for your tailnet only.
+  Set `publicURL` to that address, and see
+  [Behind a reverse proxy](#behind-a-reverse-proxy).
+
+::: tip Trying it on a Mac or Windows PC
+For a look at avSYS, not for hosting: it stops while the computer sleeps,
+and friends cannot join without extra network setup.
+
+- **Easiest:** turn on Kubernetes in
+  [OrbStack](https://docs.orbstack.dev/kubernetes/) or
+  [Docker Desktop](https://docs.docker.com/desktop/features/kubernetes/)
+  (one switch in Settings), then install as below with
+  `--set publicURL=http://localhost --set router.domain=127.0.0.1.nip.io`.
+  The panel is at <http://localhost>. Servers get addresses like
+  `survival.myorg.127.0.0.1.nip.io`, which lead back to this computer:
+  join that in Minecraft.
+- **[k3d](https://k3d.io)** runs k3s in Docker. Map the ports when you make
+  the cluster:
+
+  ```sh
+  k3d cluster create avsys --k3s-arg "--disable=traefik@server:0" \
+    -p "8080:80@loadbalancer" -p "2222:2222@loadbalancer" -p "25565:25565@loadbalancer"
+  ```
+
+  and install with `--set publicURL=http://localhost:8080` and the same
+  `router.domain`.
+- **Windows:** the k3s steps above also work in
+  [WSL2](https://learn.microsoft.com/windows/wsl/install), with
+  [systemd turned on](https://learn.microsoft.com/windows/wsl/systemd).
+:::
+
 ## What you need
 
 - A Kubernetes cluster. k3s works well; so does any other with a default
-  storage class.
+  storage class. No cluster? [Start with k3s](#no-cluster-yet-start-with-k3s).
 - A way to give the panel's Service an address: a load balancer (k3s
   ServiceLB, MetalLB, a cloud's), or node ports, or one node's own ports.
   See [Reaching the panel](#reaching-the-panel-ssh-and-the-router).
