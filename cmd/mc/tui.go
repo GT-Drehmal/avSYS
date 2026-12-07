@@ -124,6 +124,9 @@ type model struct {
 
 	// joined is when each player on joined, as the log says.
 	joined map[string]time.Time
+	// day is the day the log's last line was written on, 2026-12-07, and
+	// clock its time: a time earlier than the one before is the next day.
+	day, clock string
 
 	// queue are commands typed while one before them is still being sent.
 	queue   []string
@@ -250,6 +253,24 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // addLog puts a line of the log at the end: an entry of its own, or the
 // next line of the one before, where it has no time of its own.
 func (m *model) addLog(line string) {
+	if day, ok := console.Day(line); ok {
+		m.newDay(day)
+		m.clock = ""
+		return
+	}
+	if l, ok := console.ParseLog(line); ok {
+		switch {
+		case m.day == "":
+			if at, ok := console.At(l.Time, m.now()); ok {
+				m.day = at.Format("2006-01-02")
+			}
+		case m.clock != "" && seconds(m.clock)-seconds(l.Time) > 60:
+			if d, err := time.Parse("2006-01-02", m.day); err == nil {
+				m.newDay(d.AddDate(0, 0, 1).Format("2006-01-02"))
+			}
+		}
+		m.clock = l.Time
+	}
 	if last := m.last(); last != nil && last.tone == console.ToneLog && !console.Stamped(line) {
 		before := m.entryRows(last)
 		if len(last.extra) < 2000 {
@@ -270,6 +291,23 @@ func (m *model) addLog(line string) {
 		}
 	}
 	m.add(line, console.ToneLog)
+}
+
+// newDay marks where the log goes on to another day.
+func (m *model) newDay(day string) {
+	if m.day != "" && day != m.day {
+		m.add("── "+day+" ──", console.ToneNote)
+	}
+	m.day = day
+}
+
+// seconds is a log line's time of day, 12:00:00, in seconds.
+func seconds(clock string) int {
+	t, err := time.Parse("15:04:05", clock)
+	if err != nil {
+		return 0
+	}
+	return t.Hour()*3600 + t.Minute()*60 + t.Second()
 }
 
 func (m *model) last() *entry {
