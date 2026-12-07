@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"syscall"
 	"time"
 )
@@ -36,6 +37,18 @@ func Tail(ctx context.Context, path string, last int, every time.Duration, out c
 				if first && info != nil {
 					lines, at := lastLines(f, info.Size(), last)
 					_, _ = f.Seek(at, io.SeekStart)
+					// Short, as just after the game or the day began: the
+					// logs before it make up the rest.
+					if len(lines) < last {
+						back := Backlog(filepath.Dir(path), last-len(lines))
+						if len(back) > 0 {
+							day := time.Now()
+							if clock, ok := firstClock(lines); ok {
+								day, _ = At(clock, time.Now())
+							}
+							lines = append(append(back, DayMark+day.Format("2006-01-02")), lines...)
+						}
+					}
 					if len(lines) > 0 && !send(ctx, out, lines) {
 						return
 					}

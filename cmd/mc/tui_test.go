@@ -1,9 +1,12 @@
 package main
 
 import (
+	"compress/gzip"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -45,16 +48,16 @@ func newTest(t *testing.T, width, height int) (*model, *fakeGame) {
 	return m, g
 }
 
-func withTree(t *testing.T, m *model) {
-	t.Helper()
+// testTree is the game's commands with a mod's, as the panel puts them:
+// the mod's first. Read once.
+var testTree = sync.OnceValues(func() (*console.Node, error) {
 	tree, err := console.LoadTree("../../web/tests/upstream/commands/1.21.4.json.gz")
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
-	// With a mod's commands too, as the panel puts them first.
 	bingo, err := console.LoadTree("../../web/tests/upstream/commands/help/bingo.tree.json")
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
 	modded := *tree
 	modded.Children = nil
@@ -69,8 +72,17 @@ func withTree(t *testing.T, m *model) {
 			modded.Children = append(modded.Children, c)
 		}
 	}
+	return &modded, nil
+})
+
+func withTree(t *testing.T, m *model) {
+	t.Helper()
+	tree, err := testTree()
+	if err != nil {
+		t.Fatal(err)
+	}
 	st := m.st
-	st.tree, st.treeAt = &modded, time.Now()
+	st.tree, st.treeAt = tree, time.Now()
 	st.players = console.Players{Online: []string{"Steve", "Alex"}}
 	m.Update(stateMsg(st))
 }
@@ -740,5 +752,106 @@ func TestCtrlL(t *testing.T) {
 	cmd := press(m, 'l', tea.ModCtrl)
 	if cmd == nil || cmd() != tea.ClearScreen() || m.scroll != 0 || len(m.entries) != 30 {
 		t.Fatalf("Ctrl-L: scroll %d, %d entries", m.scroll, len(m.entries))
+	}
+}
+
+// Any size the terminal says it is, down to nothing, draws, and the keys
+// work: the console never falls over while a window is made small.
+func TestEverySize(t *testing.T) {
+	for w := 0; w <= 20; w++ {
+		for h := 0; h <= 20; h++ {
+			func() {
+				defer func() {
+					if r := recover(); r != nil {
+						t.Fatalf("%dx%d: %v", w, h, r)
+					}
+				}()
+				m, _ := newTest(t, 80, 24)
+				withTree(t, m)
+				m.Update(someLog)
+				m.Update(tea.WindowSizeMsg{Width: w, Height: h})
+				for _, step := range []func(){
+					func() {},
+					func() { typeIn(m, "ti") },
+					func() { press(m, tea.KeyDown, 0) },
+					func() { press(m, tea.KeyTab, 0) },
+					func() { press(m, tea.KeyPgUp, 0) },
+					func() { m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp}) },
+					func() { m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, Y: 1}) },
+					func() { m.Update(linesMsg{"[12:30:00] [Server thread/INFO]: more"}) },
+					func() { press(m, 'f', tea.ModCtrl); typeIn(m, "save") },
+					func() { press(m, tea.KeyEscape, 0); press(m, 'r', tea.ModCtrl); typeIn(m, "t") },
+					func() { press(m, tea.KeyEscape, 0) },
+				} {
+					step()
+					v := m.View()
+					if rows := strings.Count(v.Content, "\n") + 1; rows > max(h, 1) {
+						t.Fatalf("%dx%d: %d rows drawn", w, h, rows)
+					}
+				}
+			}()
+		}
+	}
+}
+
+// The day changing in the log is marked: between the logs kept and
+// today's, and at midnight while the console is open.
+func TestDaysInTheLog(t *testing.T) {
+	m, _ := newTest(t, 80, 16)
+	m.Update(linesMsg{
+		console.DayMark + "2026-12-06",
+		"[23:26:25] [Server thread/INFO]: Starting minecraft server version 1.20.1",
+		console.DayMark + "2026-12-06",
+		"[23:59:50] [Server thread/INFO]: Steve joined the game",
+		console.DayMark + "2026-12-07",
+		"[00:14:31] [Server thread/INFO]: Steve left the game",
+		"[23:59:59] [Server thread/INFO]: late",
+		"[00:00:05] [Server thread/INFO]: the next day",
+	})
+	got := strings.Join(strings.Split(screen(m), "\n")[2:9], "\n")
+	want := `│ 23:26:25 INFO  Starting minecraft server version 1.20.1                      │
+│ 23:59:50 INFO  Steve joined the game                                         │
+│ ── 2026-12-07 ──                                                             │
+│ 00:14:31 INFO  Steve left the game                                           │
+│ 23:59:59 INFO  late                                                          │
+│ ── 2026-12-08 ──                                                             │
+│ 00:00:05 INFO  the next day                                                  │`
+	if got != want {
+		t.Fatalf("the log is\n%s\nnot\n%s", got, want)
+	}
+}
+
+// When the game started and what it is come from the log it started in,
+// kept after the log began again at midnight; read again when a new run
+// starts a new log.
+func TestRunAfterTheLogBeganAgain(t *testing.T) {
+	dir := t.TempDir()
+	was := logFile
+	logFile = filepath.Join(dir, "latest.log")
+	defer func() { logFile = was }()
+	start := time.Now().Add(-50 * time.Minute).Truncate(time.Second)
+	f, _ := os.Create(filepath.Join(dir, start.Format("2006-01-02")+"-1.log.gz"))
+	z := gzip.NewWriter(f)
+	fmt.Fprintf(z, "[%s] [main/INFO]: Loading Minecraft 1.20.1 with Fabric Loader 0.16.9\n", start.Format("15:04:05"))
+	fmt.Fprintf(z, "[%s] [Server thread/INFO]: Starting minecraft server version 1.20.1\n", start.Format("15:04:05"))
+	z.Close()
+	f.Close()
+	os.WriteFile(logFile, []byte("["+time.Now().Format("15:04:05")+"] [Server thread/INFO]: hello\n"), 0o644)
+	w := &workspace{}
+	if run := w.runStart(); !run.started.Equal(start) || run.software != "Fabric 1.20.1" {
+		t.Fatalf("run %+v, not from %v", run, start)
+	}
+	// Shown as such.
+	m, g := newTest(t, 80, 16)
+	g.st.started, g.st.software = w.run.started, w.run.software
+	m.now = time.Now
+	m.Update(stateMsg(g.st))
+	if !strings.Contains(row(m, 0), "Fabric 1.20.1") || !strings.Contains(row(m, 0), "up 50m") {
+		t.Fatalf("the bar is %q", row(m, 0))
+	}
+	// Started again: a new log, read again.
+	os.WriteFile(logFile, []byte("["+time.Now().Format("15:04:05")+"] [Server thread/INFO]: Starting minecraft server version 1.20.1\n"), 0o644)
+	if run := w.runStart(); run.started.Equal(start) || run.software != "Minecraft 1.20.1" {
+		t.Fatalf("after a new start, run %+v", run)
 	}
 }

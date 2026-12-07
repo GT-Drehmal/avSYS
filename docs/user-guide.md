@@ -784,7 +784,9 @@ never break into, and the keys you can press.
 The log shows each line's time and level, with warnings yellow and errors
 red, the game's own colours, and players' chat with their names set apart.
 A long stack trace is folded to its first lines: click it, or press
-**Ctrl-O** for all of them, to open it.
+**Ctrl-O** for all of them, to open it. When the game starts a new log
+(each day, and each time it starts), the console goes on from the ones
+before it, with a faint line where the day changes.
 
 It completes commands as the **Console** tab does, from the same list of
 commands: what can come next pops up above the box, each with what follows

@@ -62,8 +62,9 @@ func (m *model) mark(code, s string) string {
 
 // frame is where everything goes on a screen of the size the model has.
 type frame struct {
-	// compact: too small for boxes, the log takes the whole width.
-	compact bool
+	// compact: too small for boxes, the log takes the whole width; tiny:
+	// too small for the bar and the keys too, only the log and the line.
+	compact, tiny bool
 	// boxW is the width of the log's box; side that of the players'.
 	boxW, side int
 	// The log's rows, and where they start.
@@ -75,6 +76,9 @@ type frame struct {
 
 func (m *model) layout() frame {
 	w, h := max(m.width, 1), max(m.height, 1)
+	if w < 12 || h < 4 {
+		return frame{compact: true, tiny: true, boxW: w, logW: w, logH: h - 1, inputTop: h - 1, inputY: h - 1}
+	}
 	if w < 60 || h < 14 {
 		return frame{compact: true, boxW: w, logX: 0, logY: 1, logW: w, logH: max(h-3, 1), inputTop: h - 2, inputY: h - 2, inputX: 0}
 	}
@@ -106,9 +110,17 @@ func (m *model) screen() string {
 	f := m.layout()
 	w, h := max(m.width, 1), max(m.height, 1)
 	rows := make([]string, h)
-	rows[0] = m.titleBar(w)
 	m.rowEntry = map[int]*entry{}
 	logRows, from, total := m.logView(f)
+	if f.tiny {
+		copy(rows, logRows)
+		rows[f.inputY] = m.inputLine(w)
+		for i, r := range rows {
+			rows[i] = pad(r, w)
+		}
+		return strings.Join(rows, "\n")
+	}
+	rows[0] = m.titleBar(w)
 	if f.compact {
 		for i, r := range logRows {
 			rows[f.logY+i] = r
