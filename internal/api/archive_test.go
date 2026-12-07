@@ -7,9 +7,11 @@ import (
 	"testing"
 	"time"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	avsysv1 "github.com/GT-Drehmal/avSYS/api/v1alpha1"
+	"github.com/GT-Drehmal/avSYS/internal/backup"
 	"github.com/GT-Drehmal/avSYS/internal/controller"
 )
 
@@ -154,5 +156,47 @@ func TestArchivingWorldsAndTemplates(t *testing.T) {
 	}
 	if code, got := p.call("operator", "PATCH", worldPath, `{"archived":false}`); code != 200 || got["archivedAt"] != nil {
 		t.Errorf("unarchiving a world: %d %v", code, got)
+	}
+}
+
+// An archive that frees a server's space leaves its files only in the
+// snapshot taken then: that one is whole, the workspace home in it (tools
+// put there, the console's history), and taken even where nothing changed,
+// since the last one does not have the home. One that keeps its files is an
+// ordinary snapshot, skipped where nothing changed.
+func TestAFreedArchiveKeepsTheWorkspaceHome(t *testing.T) {
+	for _, c := range []struct {
+		trigger     string
+		whole       bool
+		wantWhole   bool
+		wantSkipped bool
+	}{
+		{backup.TriggerArchive, true, true, false},
+		{backup.TriggerArchive, false, false, true},
+		{backup.TriggerMove, false, true, false},
+		{backup.TriggerManual, false, false, false},
+		{backup.TriggerScheduled, false, false, true},
+	} {
+		whole, skip := snapshotKind(c.trigger, c.whole)
+		if whole != c.wantWhole || skip != c.wantSkipped {
+			t.Errorf("%s (whole asked %v): whole %v, skipped if unchanged %v; want %v, %v", c.trigger, c.whole, whole, skip, c.wantWhole, c.wantSkipped)
+		}
+	}
+
+	// Unarchiving puts the home back from it, as a move's.
+	freed := &backup.Snapshot{ID: "abcd1234", Trigger: backup.TriggerArchive, Whole: true}
+	if !freed.KeepsHome() || (&backup.Snapshot{Trigger: backup.TriggerArchive}).KeepsHome() || !(&backup.Snapshot{Trigger: backup.TriggerMove}).KeepsHome() {
+		t.Error("which snapshots have the workspace home is not as they were taken")
+	}
+	// An unarchiving cut short is finished by restoring that snapshot, home and all.
+	halfway := &avsysv1.MinecraftServer{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{avsysv1.AnnotationRestoring: "abcd1234"}}}
+	if !finishesMove(halfway, freed) {
+		t.Error("restoring the whole snapshot of an unarchiving cut short does not put the home back")
+	}
+	if finishesMove(&avsysv1.MinecraftServer{}, freed) {
+		t.Error("restoring an archive's snapshot later puts the home back over the one there now")
+	}
+	if finishesMove(halfway, &backup.Snapshot{ID: "abcd1234", Trigger: backup.TriggerArchive}) {
+		t.Error("an archive's ordinary snapshot puts a home back that it does not have")
 	}
 }

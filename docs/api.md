@@ -1281,7 +1281,9 @@ has no pod and holds no memory, and nothing starts or wakes it, joining
 included, until it is unarchived. It keeps its address, settings,
 snapshots and group; scheduled snapshots pass it over, and its own are
 not let go of. With `free: true` (needs snapshots) its volume is removed
-too, so that its files are in its snapshots alone. Its `archived` is then
+too, so that its files are in its snapshots alone: that snapshot is then
+whole, the workspace home in it (`.workspace`, as a move's), and always
+taken, and unarchiving puts the home back. Its `archived` is then
 `"freed"`, otherwise `"kept"`. Deleting an archived server takes no final
 snapshot: it has one. One archived where snapshots were not set up has
 none, and is only deleted with `?snapshot=false` (`409 no_snapshot`). Returns `202` with the operation; with `?wait=true`,

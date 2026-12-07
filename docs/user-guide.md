@@ -167,7 +167,9 @@ A server you are done with for now, such as last season's event, can be
   notes and snapshots stay; it keeps its address, so no other server can
   take it. Scheduled snapshots pass it over, and let none of its own go.
 - **Archive and free space** also removes its files, keeping only its
-  snapshots. Use it for one you may never need again.
+  snapshots. Its last snapshot then has everything, the server's own
+  tools and console history too, so it comes back as it was. Use it for
+  one you may never need again.
 - **Unarchive** (on its row, or **Settings → Archive**) brings it back,
   stopped. One that kept its files is back at once. One whose space was
   freed is made again from its **newest snapshot**, whose date and size

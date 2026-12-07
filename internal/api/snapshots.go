@@ -635,6 +635,27 @@ func (s *Server) takeSnapshot(ctx context.Context, org string, mc *avsysv1.Minec
 // takeSnapshotAs is takeSnapshot, the snapshot taken under host rather than
 // the server's name: as a template's, which is not part of its history.
 func (s *Server) takeSnapshotAs(ctx context.Context, org string, mc *avsysv1.MinecraftServer, op *operation, trigger, by, host string) (*backup.Snapshot, error) {
+	return s.takeSnapshotWith(ctx, org, mc, op, trigger, by, host, false)
+}
+
+// snapshotKind says whether a snapshot is taken whole, with the workspace's
+// home, and whether it is skipped when nothing changed since the last one.
+// One that carries a server to another node, or that is all there will be
+// of its files once its volume is gone, is whole: it is always taken, as
+// the last one does not have the home.
+func snapshotKind(trigger string, whole bool) (wholeOut, skipUnchanged bool) {
+	if whole || trigger == backup.TriggerMove {
+		return true, false
+	}
+	// A scheduled snapshot of a server nothing has happened to is not
+	// taken, and neither is a final one or one to copy from: the last one is
+	// as good.
+	return false, trigger == backup.TriggerScheduled || trigger == backup.TriggerFinal || trigger == backup.TriggerCopy || trigger == backup.TriggerArchive
+}
+
+// takeSnapshotWith is takeSnapshotAs, the snapshot taken whole where whole
+// is set: see snapshotKind.
+func (s *Server) takeSnapshotWith(ctx context.Context, org string, mc *avsysv1.MinecraftServer, op *operation, trigger, by, host string, whole bool) (*backup.Snapshot, error) {
 	// The caller read the server before it held the claim, and it may have
 	// been started, stopped or changed since. From here it cannot be.
 	mc, err := s.fresh(ctx, mc)
@@ -678,14 +699,8 @@ func (s *Server) takeSnapshotAs(ctx context.Context, org string, mc *avsysv1.Min
 	meta := backup.Meta{
 		Server: host, Trigger: trigger, By: by, Version: version, Loader: loader,
 		Record: snapshotRecord{Format: 1, Org: org, Server: mc.Name, Spec: recorded, AutoOps: mc.Annotations[avsysv1.AnnotationAutoOps], AutoWhitelist: mc.Annotations[avsysv1.AnnotationAutoWhitelist]},
-		// A scheduled snapshot of a server nothing has happened to is not
-		// taken, and neither is a final one or one to copy from: the last
-		// one is as good.
-		SkipUnchanged: trigger == backup.TriggerScheduled || trigger == backup.TriggerFinal || trigger == backup.TriggerCopy || trigger == backup.TriggerArchive,
-		// One that carries a server to another node is all there will be of
-		// its files, its workspace home among them, and is always taken.
-		Whole: trigger == backup.TriggerMove,
 	}
+	meta.Whole, meta.SkipUnchanged = snapshotKind(trigger, whole)
 	s.setOperation(mc.Namespace, op, "Copying files", 0)
 	last := time.Time{}
 	snap, err := s.Backups.Snapshot(ctx, org, ws, meta, func(p backup.Progress) {
@@ -1084,12 +1099,22 @@ func (s *Server) restoreSnapshot(w http.ResponseWriter, r *http.Request, u *stor
 }
 
 // finishesMove says whether restoring this snapshot finishes the move it was
-// taken for, which was cut short before the files were put back. Only then
-// does the workspace home go back too. Any other restore of it, as of any
+// taken for, or the unarchiving from the whole snapshot of an archive that
+// freed its space, cut short before the files were put back. Only then does
+// the workspace home go back too. Any other restore of it, as of any
 // snapshot, leaves the home as it is now: tools put there since are not
 // taken away.
 func finishesMove(mc *avsysv1.MinecraftServer, snap *backup.Snapshot) bool {
-	return snap.Trigger == backup.TriggerMove && mc.Annotations[avsysv1.AnnotationMoving] != "" && mc.Annotations[avsysv1.AnnotationRestoring] == snap.ID
+	if mc.Annotations[avsysv1.AnnotationRestoring] != snap.ID {
+		return false
+	}
+	switch {
+	case snap.Trigger == backup.TriggerMove:
+		return mc.Annotations[avsysv1.AnnotationMoving] != ""
+	case snap.Trigger == backup.TriggerArchive:
+		return snap.Whole
+	}
+	return false
 }
 
 // restore returns the snapshot it took of the state it replaced, once there
