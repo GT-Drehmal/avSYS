@@ -416,3 +416,51 @@ func sorted(s []string) []string {
 	slices.Sort(s)
 	return s
 }
+
+// Accounts noted for players a server's lists name already, as the panel
+// fills them in for servers made before it noted them, ask no restart of a
+// running game, and make no stopped or sleeping server's pod again.
+func TestFilledAccountsAreNotPending(t *testing.T) {
+	scheme := runtime.NewScheme()
+	if err := clientgoscheme.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	if err := avsysv1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	ready := corev1.ContainerStatus{Name: MinecraftContainer, Ready: true, State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{StartedAt: metav1.NewTime(time.Now().Add(-time.Hour))}}}
+	cfg := Config{WorkspaceImage: "workspace:1.0.0"}
+	lists := func(mc *avsysv1.MinecraftServer) {
+		mc.Spec.Ops = []string{"SkyLegoMan"}
+		mc.Spec.Whitelist = []string{"SkyLegoMan", "Alex"}
+	}
+	for _, c := range []struct {
+		name  string
+		state func(*avsysv1.MinecraftServer)
+	}{
+		{"running", func(*avsysv1.MinecraftServer) {}},
+		{"stopped", func(mc *avsysv1.MinecraftServer) { mc.Spec.State = avsysv1.StateStopped }},
+		{"asleep", func(mc *avsysv1.MinecraftServer) {
+			mc.Annotations = map[string]string{avsysv1.AnnotationAsleep: "true"}
+		}},
+	} {
+		pod := buildPod(server(func(mc *avsysv1.MinecraftServer) { lists(mc); c.state(mc) }), cfg)
+		if WantsMinecraft(server(c.state)) {
+			pod.Status.ContainerStatuses = []corev1.ContainerStatus{ready}
+		}
+		mc := server(func(mc *avsysv1.MinecraftServer) {
+			lists(mc)
+			c.state(mc)
+			mc.Spec.PlayerUUIDs = map[string]string{"skylegoman": "0be3bd65-7518-4cbb-bad3-2b571163c6e2"}
+		})
+		cl := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(&avsysv1.MinecraftServer{}).WithObjects(mc, pod).Build()
+		r := &Reconciler{Client: cl, Reader: cl, Scheme: scheme, Config: cfg}
+		got, pending, _, _, err := r.ensurePod(context.Background(), mc)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if !got.DeletionTimestamp.IsZero() || pending {
+			t.Errorf("%s: pod replaced %v, restart pending %v", c.name, !got.DeletionTimestamp.IsZero(), pending)
+		}
+	}
+}

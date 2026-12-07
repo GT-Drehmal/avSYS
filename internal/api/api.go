@@ -193,6 +193,9 @@ type Server struct {
 	// keptNameChecks is the same for each player a server's own lists
 	// name by account, by UUID.
 	keptNameChecks sync.Map
+	// keptFills is when each server whose lists name players with no
+	// account noted may next be looked at for them, by namespace/name.
+	keptFills sync.Map
 	// memberNameChecks is when each member's linked account was last
 	// looked up for a new name, by UUID.
 	memberNameChecks sync.Map

@@ -1374,6 +1374,10 @@ func (s *Server) opsTick(ctx context.Context) {
 		// changed. A name changed here is acted on with the next look.
 		s.refreshListNames(ctx, org.ID, &names)
 	}
+	// Players named in servers' own lists with no account noted, as on
+	// servers made before accounts were, given theirs from the servers'
+	// files: then they too are followed through a change of name.
+	s.fillKeptUUIDs(ctx, all.Items)
 	// And players named in servers' own lists, of every server: one that
 	// is not running is given them as it starts.
 	s.refreshKeptNames(ctx, all.Items, &names)
