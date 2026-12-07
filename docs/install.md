@@ -70,7 +70,12 @@ and Helm as your own user:
 mkdir -p ~/.kube
 sudo cp /etc/rancher/k3s/k3s.yaml ~/.kube/config
 sudo chown "$(id -u):$(id -g)" ~/.kube/config
+echo 'export KUBECONFIG=~/.kube/config' >> ~/.bashrc
+export KUBECONFIG=~/.kube/config
 ```
+
+The `kubectl` k3s installs reads `/etc/rancher/k3s/k3s.yaml`, which only
+root can read, unless `KUBECONFIG` says otherwise.
 
 From a laptop, copy the same file and point it at the machine:
 
