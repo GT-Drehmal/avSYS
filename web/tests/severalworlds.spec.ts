@@ -161,7 +161,7 @@ test("a world is saved to the library by its folder", async ({ page, org }) => {
   await expect(dialog.getByLabel("Name")).toHaveAttribute("placeholder", "Lava Rising");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
-  expect(sent).toEqual({ name: "Lava Rising", description: "", server: "maps", level: "arena_lava" });
+  expect(sent).toEqual({ name: "Lava Rising", description: "", server: "maps", level: "arena_lava", group: "" });
 });
 
 const worldsOf = (worlds: { level: string; alias?: string; main?: boolean; size: number; with?: string[] }[]) =>
