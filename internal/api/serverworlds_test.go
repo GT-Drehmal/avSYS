@@ -255,11 +255,14 @@ func TestCheckWorldFolder(t *testing.T) {
 		// A world of its own by a name a new world's End would take.
 		"sky_the_end/level.dat": "s",
 	})
-	if err := os.MkdirAll(filepath.Join(root, "empty"), 0o755); err != nil {
-		t.Fatal(err)
+	// Empty folders, one with a folder beside it where its Nether would go.
+	for _, d := range []string{"empty", "bare", "bare_nether/stuff", "endless", "endless_the_end"} {
+		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	files := DirFiles(root)
-	for level, ok := range map[string]bool{"hub": true, "new": true, "empty": true, "plugins": false, "eula.txt": false, "world_nether": false, "hub_the_end": false, "lone_nether": false, "other_nether": true, "sky": false, "lone": false} {
+	for level, ok := range map[string]bool{"hub": true, "new": true, "empty": true, "bare": false, "endless": false, "plugins": false, "eula.txt": false, "world_nether": false, "hub_the_end": false, "lone_nether": false, "other_nether": true, "sky": false, "lone": false} {
 		if err := checkWorldFolder(files, level); (err == nil) != ok {
 			t.Errorf("%s: %v", level, err)
 		}

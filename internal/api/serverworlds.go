@@ -301,32 +301,33 @@ func checkWorldFolder(files ServerFiles, level string) error {
 	}
 	dir := path.Join(dataRoot, level)
 	info, err := files.Stat(dir)
-	if errors.Is(err, os.ErrNotExist) {
-		// A new world's Nether and End go beside it, in place of what is
-		// there: not another world kept there, nor anything else.
-		for _, beside := range []string{level + "_nether", level + "_the_end"} {
-			if _, err := files.Stat(path.Join(dataRoot, beside)); err == nil {
-				return &Error{Status: http.StatusConflict, Code: "not_a_world", Message: "The folder " + beside + " is in the way of a world in " + level + "."}
-			} else if !errors.Is(err, os.ErrNotExist) {
-				return err
-			}
+	if err == nil {
+		if !info.IsDir() {
+			return errNotAWorld(level)
 		}
-		return nil
-	} else if err != nil {
+		// A world's own Nether and End are replaced with it.
+		if _, err := files.Stat(path.Join(dir, "level.dat")); err == nil {
+			return nil
+		}
+		entries, err := files.ReadDir(dir)
+		if err != nil {
+			return err
+		}
+		if len(entries) > 0 {
+			return errNotAWorld(level)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if !info.IsDir() {
-		return errNotAWorld(level)
-	}
-	if _, err := files.Stat(path.Join(dir, "level.dat")); err == nil {
-		return nil
-	}
-	entries, err := files.ReadDir(dir)
-	if err != nil {
-		return err
-	}
-	if len(entries) > 0 {
-		return errNotAWorld(level)
+	// A new world, in a folder that is empty or not there, has its Nether
+	// and End put beside it in place of what is there: not another world
+	// kept there, nor anything else.
+	for _, beside := range []string{level + "_nether", level + "_the_end"} {
+		if _, err := files.Stat(path.Join(dataRoot, beside)); err == nil {
+			return &Error{Status: http.StatusConflict, Code: "not_a_world", Message: "The folder " + beside + " is in the way of a world in " + level + "."}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 	}
 	return nil
 }
