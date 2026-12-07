@@ -154,6 +154,7 @@ func plainConsole(in io.Reader, out *os.File) int {
 	defer cancel()
 	lines := make(chan []string)
 	go console.Tail(ctx, logFile, 30, 100*time.Millisecond, lines)
+	var days dayLines
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -161,7 +162,9 @@ func plainConsole(in io.Reader, out *os.File) int {
 			select {
 			case batch := <-lines:
 				for _, l := range batch {
-					fmt.Fprintln(out, paint(console.Style(l, console.ToneLog), colour))
+					if l, ok := days.line(l); ok {
+						fmt.Fprintln(out, paint(l, colour))
+					}
 				}
 			case <-ctx.Done():
 				return
@@ -208,12 +211,15 @@ func logs() int {
 	defer cancel()
 	lines := make(chan []string)
 	go console.Tail(ctx, logFile, 200, 250*time.Millisecond, lines)
+	var days dayLines
 	w := bufio.NewWriter(os.Stdout)
 	for {
 		select {
 		case batch := <-lines:
 			for _, l := range batch {
-				fmt.Fprintln(w, paint(console.Style(l, console.ToneLog), colour))
+				if l, ok := days.line(l); ok {
+					fmt.Fprintln(w, paint(l, colour))
+				}
 			}
 			if w.Flush() != nil {
 				return 0
@@ -293,4 +299,21 @@ func serverName() string {
 		return n
 	}
 	return filepath.Base(dataDir)
+}
+
+// dayLines is the log as printed: each line styled, and a faint line where
+// the day changes between the logs it was read from.
+type dayLines struct{ day string }
+
+func (d *dayLines) line(l string) (string, bool) {
+	day, ok := console.Day(l)
+	if !ok {
+		return console.Style(l, console.ToneLog), true
+	}
+	changed := d.day != "" && day != d.day
+	d.day = day
+	if !changed {
+		return "", false
+	}
+	return console.Style("── "+day+" ──", console.ToneNote), true
 }

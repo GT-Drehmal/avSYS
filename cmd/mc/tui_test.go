@@ -1,7 +1,9 @@
 package main
 
 import (
+	"compress/gzip"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -789,5 +791,67 @@ func TestEverySize(t *testing.T) {
 				}
 			}()
 		}
+	}
+}
+
+// The day changing in the log is marked: between the logs kept and
+// today's, and at midnight while the console is open.
+func TestDaysInTheLog(t *testing.T) {
+	m, _ := newTest(t, 80, 16)
+	m.Update(linesMsg{
+		console.DayMark + "2026-12-06",
+		"[23:26:25] [Server thread/INFO]: Starting minecraft server version 1.20.1",
+		console.DayMark + "2026-12-06",
+		"[23:59:50] [Server thread/INFO]: Steve joined the game",
+		console.DayMark + "2026-12-07",
+		"[00:14:31] [Server thread/INFO]: Steve left the game",
+		"[23:59:59] [Server thread/INFO]: late",
+		"[00:00:05] [Server thread/INFO]: the next day",
+	})
+	got := strings.Join(strings.Split(screen(m), "\n")[2:9], "\n")
+	want := `│ 23:26:25 INFO  Starting minecraft server version 1.20.1                      │
+│ 23:59:50 INFO  Steve joined the game                                         │
+│ ── 2026-12-07 ──                                                             │
+│ 00:14:31 INFO  Steve left the game                                           │
+│ 23:59:59 INFO  late                                                          │
+│ ── 2026-12-08 ──                                                             │
+│ 00:00:05 INFO  the next day                                                  │`
+	if got != want {
+		t.Fatalf("the log is\n%s\nnot\n%s", got, want)
+	}
+}
+
+// When the game started and what it is come from the log it started in,
+// kept after the log began again at midnight; read again when a new run
+// starts a new log.
+func TestRunAfterTheLogBeganAgain(t *testing.T) {
+	dir := t.TempDir()
+	was := logFile
+	logFile = filepath.Join(dir, "latest.log")
+	defer func() { logFile = was }()
+	start := time.Now().Add(-50 * time.Minute).Truncate(time.Second)
+	f, _ := os.Create(filepath.Join(dir, start.Format("2006-01-02")+"-1.log.gz"))
+	z := gzip.NewWriter(f)
+	fmt.Fprintf(z, "[%s] [main/INFO]: Loading Minecraft 1.20.1 with Fabric Loader 0.16.9\n", start.Format("15:04:05"))
+	fmt.Fprintf(z, "[%s] [Server thread/INFO]: Starting minecraft server version 1.20.1\n", start.Format("15:04:05"))
+	z.Close()
+	f.Close()
+	os.WriteFile(logFile, []byte("["+time.Now().Format("15:04:05")+"] [Server thread/INFO]: hello\n"), 0o644)
+	w := &workspace{}
+	if run := w.runStart(); !run.started.Equal(start) || run.software != "Fabric 1.20.1" {
+		t.Fatalf("run %+v, not from %v", run, start)
+	}
+	// Shown as such.
+	m, g := newTest(t, 80, 16)
+	g.st.started, g.st.software = w.run.started, w.run.software
+	m.now = time.Now
+	m.Update(stateMsg(g.st))
+	if !strings.Contains(row(m, 0), "Fabric 1.20.1") || !strings.Contains(row(m, 0), "up 50m") {
+		t.Fatalf("the bar is %q", row(m, 0))
+	}
+	// Started again: a new log, read again.
+	os.WriteFile(logFile, []byte("["+time.Now().Format("15:04:05")+"] [Server thread/INFO]: Starting minecraft server version 1.20.1\n"), 0o644)
+	if run := w.runStart(); run.started.Equal(start) || run.software != "Minecraft 1.20.1" {
+		t.Fatalf("after a new start, run %+v", run)
 	}
 }
