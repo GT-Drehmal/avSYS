@@ -51,3 +51,40 @@ func startedServer(srv *api.Server, cluster client.Client) http.HandlerFunc {
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
+
+// archivedServer stands in for the controller putting away a server the
+// panel marked archived, which here nothing would: POST
+// /uitest/archived?org=&server=&how=kept|freed marks it and says so, as an
+// archive that finished leaves it.
+func archivedServer(srv *api.Server, cluster client.Client) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		org, name, how := r.URL.Query().Get("org"), r.URL.Query().Get("server"), r.URL.Query().Get("how")
+		if !seedName.MatchString(org) || !seedName.MatchString(name) || (how != controller.ArchivedKept && how != controller.ArchivedFreed) {
+			http.Error(w, "org, server and how", http.StatusBadRequest)
+			return
+		}
+		ctx := r.Context()
+		mc := &avsysv1.MinecraftServer{}
+		if err := cluster.Get(ctx, client.ObjectKey{Namespace: srv.Namespace(org), Name: name}, mc); err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		mc.Spec.State = avsysv1.StateStopped
+		if mc.Annotations == nil {
+			mc.Annotations = map[string]string{}
+		}
+		delete(mc.Annotations, avsysv1.AnnotationAsleep)
+		mc.Annotations[avsysv1.AnnotationArchived] = how
+		if err := cluster.Update(ctx, mc); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		mc.Status.Phase, mc.Status.Message, mc.Status.Players = avsysv1.PhaseStopped, "Archived.", nil
+		if err := cluster.Status().Update(ctx, mc); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		_ = cluster.Delete(ctx, &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: mc.Namespace, Name: mc.Name}})
+		w.WriteHeader(http.StatusNoContent)
+	}
+}

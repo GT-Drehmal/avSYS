@@ -165,10 +165,11 @@ export function ServerPage() {
   // Asked for while it is held; what is already known of it, as after a
   // restore was started from its Backups tab, is shown from the start.
   const snapshots = useServerSnapshots(org, name, held);
-  const holding = snapshots.data?.operations.find(holdsTheServer);
+  const running = useRunning(org, name);
+  // Archiving holds it as it stops, before it says so.
+  const holding = snapshots.data?.operations.find(holdsTheServer) ?? (running && (running.kind === "archive" || running.kind === "unarchive") ? running : undefined);
   // Whether something is being done to its snapshots: as the event stream
   // has said, on any tab, or as its list says where that was loaded.
-  const running = useRunning(org, name);
   const busy = !!running || (snapshots.data?.operations.length ?? 0) > 0;
   // Once started, the lists are asked for again and show it as running. The
   // answer is not put into them directly: an operation that failed at once
@@ -231,12 +232,12 @@ export function ServerPage() {
               Connect
             </Button>
             {/* A copy is made from a snapshot, and making a server is for admins. */}
-            {atLeast(role, "admin") && meta?.snapshots && (
+            {atLeast(role, "admin") && meta?.snapshots && !server.archived && (
               <Button icon={<Copy className="size-3.5" />} onClick={() => navigate(newFrom(server.org, { kind: "server", name: server.name }))}>
                 Duplicate
               </Button>
             )}
-            {meta?.snapshots && (
+            {meta?.snapshots && !server.archived && (
               <Button
                 icon={<Camera className="size-3.5" />}
                 aria-label="Snapshot"
@@ -294,7 +295,11 @@ export function ServerPage() {
       </dl>
 
       <div className="mt-3 flex flex-col gap-2 empty:hidden">
-        {status.message && <Notice tone={status.phase === "Error" ? "danger" : "info"}>{status.message}</Notice>}
+        {server.archived ? (
+          <Notice>{server.archived === "freed" ? "Archived. Only its snapshots are kept; unarchiving puts back the newest." : "Archived. Its files are kept."}</Notice>
+        ) : (
+          status.message && <Notice tone={status.phase === "Error" ? "danger" : "info"}>{status.message}</Notice>
+        )}
         {holding && <OperationRow op={holding} />}
         {status.snapshots?.error && (
           <Notice

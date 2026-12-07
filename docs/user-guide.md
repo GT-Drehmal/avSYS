@@ -6,6 +6,7 @@ the panel itself is in [Install and operate](install.md).
 - [Signing in](#signing-in)
 - [Your account](#your-account)
 - [Organizations and roles](#organizations-and-roles)
+- [Setup steps](#setup-steps)
 - [Making a server](#making-a-server)
 - [The World choice](#the-world-choice)
 - [A server's page](#a-servers-page)
@@ -116,7 +117,7 @@ organization**).
 The **Servers** page lists them newest activity first: the last time each
 was up, or when it was made if that is later. **Sort** puts them by name,
 status or players instead. Servers, worlds and templates can be sorted
-into [groups](#groups).
+into [groups](#groups), and put away by [archiving](#archiving) them.
 
 ### Groups
 
@@ -150,13 +151,71 @@ Each is in one group at most, or none.
   template. Change it on the form before you make it.
 - Like [notes](#notes), groups are seen only in the panel, never in game.
 
+### Archiving
+
+![Archiving a server](images/archive-server.png)
+
+A server you are done with for now, such as last season's event, can be
+**archived** rather than deleted (admins). From its row's **⋯** menu, or
+**Settings → Archive**:
+
+- It is stopped, and a snapshot is taken first. It then takes no memory
+  on its node, and nothing starts it: not **Start**, not a player joining
+  (they are told it is archived), not starting several at once.
+- It leaves the server list for **Archived**, the button next to the
+  search, which shows how many there are. Its address, settings, group,
+  notes and snapshots stay; it keeps its address, so no other server can
+  take it. Scheduled snapshots pass it over, and let none of its own go.
+- **Archive and free space** also removes its files, keeping only its
+  snapshots. Its last snapshot then has everything, the server's own
+  tools and console history too, so it comes back as it was. Use it for
+  one you may never need again.
+- **Unarchive** (on its row, or **Settings → Archive**) brings it back,
+  stopped. One that kept its files is back at once. One whose space was
+  freed is made again from its **newest snapshot**, whose date and size
+  the confirmation shows; that takes a few minutes for a big world.
+- An archived server can't be copied, snapshotted, restored or moved, and
+  its files and console are closed. Copy it from one of its snapshots on
+  **Backups** instead. Deleting it takes no final snapshot: it has one.
+
+Library worlds and templates can be archived too, from their row's **⋯**
+menu or for several at once. They stay usable but move to their page's
+**Archived** list, and the New server form leaves them out of its choices
+unless you tick **Show archived**.
+
+### Setup steps
+
+At the top of the **Servers** page, **Finish setting up** is a short
+checklist of the steps that apply to you, with how many are done. A step
+is ticked and struck through once it is done; one still open has a button
+that goes straight to where you do it. Click the heading to fold the list
+to that one line.
+
+- **Link your Minecraft account**, on your account page.
+- **Add an SSH key**, once you have opened a server's terminal.
+
+Admins and owners also see:
+
+- **Make your first server**.
+- **Invite people to this organization**: done once someone else has
+  joined or an invite link is open.
+- **Turn on two-factor**, unless their role already has to.
+
+When every step is done, the heading says **All set** once, and the list is
+gone for good after that. If everything is done already the first time it
+would show, it never shows. **Hide** puts it away for you in that
+organization, in this browser; **Help** › **Setup steps** brings it back.
+Folding is remembered the same way.
+
+![Finish setting up, in an organization just made](images/setup-steps.png)
+
 ### Roles
 
 | Role | Can |
 | --- | --- |
 | Viewer | See servers, their status, console and snapshots |
-| Operator | Also start, stop and restart servers, run commands, use files, the terminal and SSH, take snapshots, save worlds to the library, and move worlds between groups |
-| Admin | Also make, change, copy and delete servers; restore, name and delete snapshots; make servers from them; set the backup schedule; manage templates, groups and player lists; invite people and change their roles |
+| Operator | Also start, stop and restart servers, run commands, use files, the terminal and SSH, take snapshots, save worlds to the library, and move worlds between groups or archive them |
+| Admin | Also make, change, copy and delete servers; restore, name and delete snapshots; make servers from them; set the backup schedule; archive servers and templates; manage templates, groups and player lists; invite people and change their roles |
 | Owner | Also make and change other owners, change the organization's name and picture, and delete it |
 
 The panel's administrator acts as an owner in every organization they are
@@ -364,13 +423,42 @@ Its buttons:
 
 Replacing, putting back and deleting the world need the server stopped.
 
-**Servers with several worlds.** Some servers keep more than one world:
-maps for Multiverse, or folders a mod switches between. All of them are
-kept, copied, imported and backed up with the server. But **Settings →
-World** shows and changes only the main one (the one `level-name` in
-`server.properties` names, with its Nether and End), and saving a server's
-world to the library takes only that one. Use **Files**, SFTP or the
-terminal for the others.
+### Servers with several worlds
+
+![Settings → World, with a server's Multiverse maps](images/server-worlds.png)
+
+Some servers keep more than one world: maps that Multiverse loads on
+Paper, or map folders a server switches between. Under the buttons above,
+**Settings → World** lists every world in the server's folder (each folder
+with a `level.dat`), main first, with its name, folder, the game version it
+was last opened in, when it was last played and its size. The **Main** one
+is the world the server opens as it starts; the buttons above are for it.
+A Nether and End that Paper keeps beside a world (`world_nether`,
+`world_the_end`) are part of that world, not worlds of their own. Where
+Multiverse is installed, its names for the worlds are shown, and *Not
+loaded at start* for one it does not load. With more than six worlds, a
+search box finds one by name or folder.
+
+Each world has a download button, and under **⋯**:
+
+- **Make main world**: the server opens this one from its next start. A
+  running server shows **Restart to apply pending changes**. It sets the
+  server's `LEVEL` (see **Settings → Advanced → Environment**), so it is
+  off for a modpack whose world the pack picks.
+- **Save to library**: keeps it in the [world library](#the-world-library),
+  as **Save world** does for the main one.
+- **Replace**: from an upload, the library or a template's own world, the
+  same as **Replace the world**. The dialog's **In place of** can pick another world instead, or
+  **None, add it** to add the world beside the others, in a folder you
+  name.
+- **Delete**: removes it, its Nether and End included, after asking.
+
+**Add a world** puts one from an upload, the library or a template beside
+the others.
+As for the main world, replacing, adding and deleting need the server
+stopped, and a snapshot is taken first. A world added or replaced this way
+goes in its own folder; Multiverse still has to be told to load a new one
+(`/mv import <folder> normal`).
 
 ## A server's page
 
@@ -422,8 +510,8 @@ The tabs:
 Most settings apply at the next restart. **Settings** has: **General**
 (picture, name, message of the day, notes, group), **Software** (type, version, loader
 build), **Gameplay**, **Players**, **Resources**, **Node**, **Network**,
-**Sleep**, **Advanced** (the image's environment and image), **World**, and
-**Delete server**. **Other properties** (under **Gameplay**) and
+**Sleep**, **Advanced** (the image's environment and image), **World**,
+**Archive** and **Delete server**. **Other properties** (under **Gameplay**) and
 **Environment** (under **Advanced**) link to the docs for what they take.
 
 **Changing the game version.** Under **Settings → Software**. Going to an
@@ -433,7 +521,8 @@ pack's version under **Content** instead.
 
 **Deleting a server.** **Settings → Delete server**. Type its name to
 confirm. A last snapshot is taken first, so it can be brought back; you can
-switch that off. Its snapshots stay on the **Backups** page until someone
+switch that off. To put one away without deleting it,
+[archive](#archiving) it. Its snapshots stay on the **Backups** page until someone
 deletes them, and then wait in **Recently deleted** for a while.
 
 **Pictures.** A server's picture is the icon players see in their server
@@ -651,6 +740,7 @@ checked with Mojang when you stop typing, as in the
 `give` and the like) offer only the players on.
 
 ![Completing a command at the console](images/console-completion.png)
+
 The **Log** menu opens earlier runs and crash reports, with search,
 **First error**, and **Download**.
 
@@ -672,6 +762,11 @@ commands below. Commands run over SSH, like `rsync` or `scp`, get nothing
 extra. To hide it, make an empty file called `.hushlogin` in your home
 (`touch ~/.hushlogin`).
 
+The **Full screen** button at the terminal's top right gives it the whole
+window (in Chrome, Edge and Brave the whole screen), still the same
+session; the button there, or leaving the page, brings it back. Esc and
+every other key stay the terminal's.
+
 On the server, the `mc` command talks to the game:
 
 ```console
@@ -681,6 +776,53 @@ There are 3 of a max of 20 players online: ...
 $ mc logs        # follow the log
 $ mc restart     # restart the game, keeping this shell
 ```
+
+`mc console` fills the terminal. At the top: the server's name, whether it
+is running, what it runs, how many are on and how long it has been up. In
+the middle, its log, with who is on and for how long beside it on a wide
+enough terminal. At the bottom, the box you type in, which new log lines
+never break into, and the keys you can press.
+
+The log shows each line's time and level, with warnings yellow and errors
+red, the game's own colours, and players' chat with their names set apart.
+A long stack trace is folded to its first lines: click it, or press
+**Ctrl-O** for all of them, to open it. When the game starts a new log
+(each day, and each time it starts), the console goes on from the ones
+before it, with a faint line where the day changes.
+
+It completes commands as the **Console** tab does, from the same list of
+commands: what can come next pops up above the box, each with what follows
+it, and the argument wanted under them; the one marked shows faintly after
+what you typed. **↑**/**↓** mark another; **Tab** (or **→** at the end of
+the line) puts it in with a space after it, and what comes next pops up,
+as when you type the word out and a space; **Esc** puts them away.
+
+- **↑**/**↓** go back through what you typed before, kept for each server
+  between sessions; **Ctrl-R** searches it.
+- **Ctrl-F** finds text in the log, marking where it is; **Enter** goes to
+  the one before.
+- **PgUp**/**PgDn** or the mouse wheel scroll the log; while you are
+  scrolled back, it counts the new lines, and **Esc** goes back to the end.
+  To select text with the mouse, hold **Shift** (**Option** on a Mac).
+- The line edits as a shell's does: **Ctrl-A**/**Home** and
+  **Ctrl-E**/**End** go to its start and end, **Ctrl-B** and the arrows
+  move a letter, **Alt-B**/**Alt-F** (or **Ctrl**/**Alt** with an arrow) a
+  word. **Ctrl-K** cuts to the end, **Ctrl-U** to the start, **Ctrl-W** or
+  **Alt-Backspace** the word before, **Alt-D** the word after, and
+  **Ctrl-Y** puts back what was cut. **Ctrl-T** swaps two letters, and
+  **Ctrl-L** draws the screen again at the end of the log. **Ctrl-F**
+  finds in the log rather than moving a letter: **→** does that.
+- **Ctrl-D** deletes the letter under the cursor; on an empty line it
+  leaves, as **Ctrl-C** does. The server keeps running.
+
+Completion needs the panel to have put the server's list of commands in
+the terminal, which it does while one is open; until then, everything
+else works. On a small terminal the boxes go, to leave room for the log.
+With `NO_COLOR` set there are no colours. Fed from a script
+(`echo list | mc console`), it types each line it reads and prints the
+log, as before. `mc logs` shows the log in colour too.
+
+![The console in a terminal](images/terminal-console.png)
 
 The files, terminal and SSH keep working while the game is stopped, so a
 server that will not start can still be fixed.
@@ -789,6 +931,10 @@ left as they are. Only what changed since is written back, so putting a
 server back to the same snapshot again, as between rounds of an event, is
 quick even for a large world.
 
+**What it holds.** Click a snapshot to see its details: when and why it
+was taken, its size, how the server was set up, and the worlds among its
+files, each with its size, the main one marked.
+
 **A new server from a snapshot.** **New server** on any snapshot. Under the
 name of a server that was deleted, it brings that server back. Otherwise it
 is a copy, and the original is not touched.
@@ -855,8 +1001,10 @@ The **Worlds** page keeps maps to start servers from.
 
 - **Add world**: upload a `.zip` or `.tar.gz` of a world or a save, or save
   one from a server or a snapshot (operators and up). **Save world** on a
-  server's **Backups** tab does the same. The nether and the end come
-  along, and so does the server's resource pack.
+  server's **Backups** tab does the same. A server or snapshot with
+  [several worlds](#servers-with-several-worlds) lists them, with their
+  sizes, to pick one; the main one is picked to begin with. The nether and
+  the end come along, and so does the server's resource pack.
 - A world can carry a resource pack, with **Required** and **Prompt**.
 - A world has [notes](#notes), written as it is added and changed with
   **Edit**.

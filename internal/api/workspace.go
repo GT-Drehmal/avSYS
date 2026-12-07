@@ -25,6 +25,7 @@ import (
 
 	avsysv1 "github.com/GT-Drehmal/avSYS/api/v1alpha1"
 
+	"github.com/GT-Drehmal/avSYS/internal/controller"
 	"github.com/GT-Drehmal/avSYS/internal/sshgw"
 	"github.com/GT-Drehmal/avSYS/internal/store"
 )
@@ -56,8 +57,15 @@ func (s *Server) AuthorizeWorkspace(ctx context.Context, u *store.User, orgSlug,
 			doing = "deleted"
 		case kindImport:
 			doing = "imported"
+		case kindArchive:
+			doing = "archived"
+		case kindUnarchive:
+			doing = "unarchived"
 		}
 		return "", errors.New(server + "." + orgSlug + " is being " + doing + ". Try again when that has finished.")
+	}
+	if controller.Archived(mc) {
+		return "", errors.New(server + "." + orgSlug + " is archived. Unarchive it first.")
 	}
 	// Nor while a move that did not finish waits for its files: what was
 	// written now would be lost to the restore that finishes it.
@@ -118,6 +126,7 @@ func (s *Server) terminal(w http.ResponseWriter, r *http.Request, u *store.User)
 		return fail("Could not start a shell.")
 	}
 	s.audit(ctx, u, a.Org, "terminal.open", mc.Name, "")
+	go s.WorkspaceOpened(ctx, a.Namespace, mc.Name)
 
 	go func() {
 		defer cancel()

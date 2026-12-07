@@ -88,9 +88,17 @@ func (s *Server) downloadServerWorld(w http.ResponseWriter, r *http.Request, u *
 		return s.unreachable(mc.Name, err)
 	}
 	defer ws.Close()
-	level, err := s.levelIn(ctx, ws, mc)
+	// The main world, or another the request names.
+	level, err := levelAsked(r)
 	if err != nil {
 		return err
+	}
+	main, err := s.levelIn(ctx, ws, mc)
+	if err != nil {
+		return err
+	}
+	if level == "" {
+		level = main
 	}
 	if err := runIn(ws, "test -d "+shellQuote(path.Join(dataRoot, level))); err != nil {
 		var exit *ssh.ExitError
@@ -128,6 +136,9 @@ func (s *Server) downloadServerWorld(w http.ResponseWriter, r *http.Request, u *
 	}
 	before := s.gameInstance(ctx, mc)
 	name := saveName(displayNameOf(mc))
+	if level != main {
+		name = saveName(displayNameOf(mc) + " " + level)
+	}
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(name+" world.zip"))
 	sent := &countWriter{}

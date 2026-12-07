@@ -51,8 +51,12 @@ const expectFaces = (page: Page, count: number) =>
     .poll(() => page.locator('main img[src*="/players/"]').evaluateAll((imgs) => imgs.filter((i) => (i as HTMLImageElement).naturalWidth > 0).length))
     .toBe(count);
 
-test.beforeEach(async ({ as, page }) => {
+test.beforeEach(async ({ as, api, page }) => {
   await as("owner");
+  // The setup steps have a picture of their own: the seeded organization's
+  // are hidden, as their owner would have them, so no other picture has them.
+  const me = await api("owner").get<{ user: { id: string } }>("/me");
+  await page.addInitScript((user) => localStorage.setItem(`avsys.setup.hidden.${user}.friends`, "1"), me.user.id);
   await page.route("**/api/v1/players/*/head?*", (route) =>
     route.fulfill({ body: faceOf(new URL(route.request().url()).pathname.split("/").at(-2) ?? ""), contentType: "image/png" }),
   );
@@ -104,6 +108,25 @@ test("servers in groups", async ({ page }) => {
   await page.goto("/o/friends");
   await expect(page.getByRole("region", { name: "Events" })).toBeVisible();
   await shot(page, "servers-groups");
+});
+
+test("archiving a server", async ({ page }) => {
+  await page.goto("/o/friends");
+  await page.getByRole("button", { name: "More for creative" }).click();
+  await page.getByRole("menuitem", { name: "Archive" }).click();
+  const dialog = page.getByRole("dialog", { name: "Archive creative?" });
+  await dialog.getByText("Archive and free space").click();
+  await expect(dialog).toContainText("Unarchiving puts back its newest snapshot");
+  await shot(page, "archive-server");
+});
+
+test("setup steps", async ({ page, org }) => {
+  // An organization just made, as its owner finds it.
+  await page.goto(`/o/${await org([])}`);
+  const card = page.getByRole("region", { name: "Finish setting up" });
+  await expect(card.locator("[data-step]")).toHaveCount(4);
+  await page.waitForLoadState("networkidle").catch(() => {});
+  await card.screenshot({ path: "../docs/images/setup-steps.png", animations: "disabled" });
 });
 
 test("new server", async ({ page }) => {
@@ -185,6 +208,29 @@ test("completing a command", async ({ page }) => {
   await shot(page, "console-completion");
 });
 
+// The console in a server's terminal (mc console): the screen the program
+// draws (screenshots/terminal-console.ans, written by cmd/mc's
+// TestDocsScreen for the size the terminal has here), played into the
+// panel's terminal, a little taller than the other pictures.
+test("the console in a terminal", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 820 });
+  const screen = readFileSync(join("screenshots", "terminal-console.ans"));
+  let drawn = false;
+  await page.routeWebSocket(/\/terminal$/, (ws) => {
+    ws.onMessage((message) => {
+      if (drawn || typeof message !== "string" || !message.includes("resize")) return;
+      drawn = true;
+      if (process.env.TERMINAL_SIZE) console.log(message);
+      ws.send(screen);
+    });
+  });
+  await page.goto("/o/friends/s/survival/terminal");
+  // Drawn on a canvas, where the browser can, so not read back as text.
+  await expect.poll(() => drawn).toBe(true);
+  await page.waitForTimeout(500);
+  await shot(page, "terminal-console");
+});
+
 test("files", async ({ page }) => {
   const tree: Record<string, string[]> = {
     "/": ["config/", "logs/", "plugins/", "world/", "banned-players.json", "eula.txt", "ops.json", "server.properties", "whitelist.json"],
@@ -210,7 +256,7 @@ test("files", async ({ page }) => {
 
 test("content", async ({ page }) => {
   await page.goto("/o/friends/s/survival/content");
-  await page.getByRole("button", { name: "Add" }).first().click();
+  await page.getByRole("button", { name: "Add plugins" }).click();
   await expect(page.getByRole("dialog").getByText("EssentialsX", { exact: true })).toBeVisible();
   await shot(page, "content-add");
 });
@@ -331,4 +377,24 @@ test("sign-in", async ({ page, context }) => {
   await page.goto("/login");
   await expect(page.getByText("Continue with GitHub")).toBeVisible();
   await shot(page, "sign-in");
+});
+
+test("a server's worlds", async ({ page, api }) => {
+  // An event server with Multiverse maps (cmd/avsys-uitest/loose.go), stopped.
+  await api("owner").post("/orgs", { name: "Events", slug: "events" });
+  await api("owner").post("/orgs/events/servers", {
+    name: "maps",
+    spec: { eula: true, displayName: "Event maps", loader: "paper", version: "1.21.4", state: "Stopped", resources: { memory: "4Gi" }, storage: { size: "10Gi" } },
+  });
+  const stopped = (s: { status: object }) => ({ ...s, status: { ...s.status, phase: "Stopped" } });
+  await page.route("**/api/v1/orgs/events/servers", async (route) => route.fulfill({ json: (await (await route.fetch()).json()).map(stopped) }));
+  await page.route("**/api/v1/orgs/events/servers/maps", async (route) =>
+    route.request().method() === "GET" ? route.fulfill({ json: stopped(await (await route.fetch()).json()) }) : route.fallback(),
+  );
+  await page.goto("/o/events/s/maps/settings");
+  const world = page.getByRole("region", { name: "World" });
+  await expect(world.getByRole("listitem", { name: "Lava Rising" })).toBeVisible();
+  await world.scrollIntoViewIfNeeded();
+  await page.waitForLoadState("networkidle").catch(() => {});
+  await world.screenshot({ path: "../docs/images/server-worlds.png", animations: "disabled", caret: "hide" });
 });

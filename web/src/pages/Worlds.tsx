@@ -1,10 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, MoreHorizontal, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { Archive, ArchiveRestore, Download, MoreHorizontal, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { ArchivedSwitch, archiveItems, useArchivedView } from "../components/Archive";
 import { useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { PictureChange, PictureZoom } from "../components/Picture";
 import { useOrg } from "../components/Shell";
 import { ServerPicker, SnapshotPicker } from "../components/StartPicker";
+import { useServerWorlds, useSnapshotWorlds, WorldInPicker, worldLabel } from "../components/ServerWorlds";
 import { AddContentDialog, packTitle } from "../components/Content";
 import { ProjectIcon } from "../components/ModrinthSearch";
 import { Button, Confirm, cx, Empty, Field, Input, Loading, Menu, MenuContent, MenuItem, MenuTrigger, Modal, Notice, PageHeader, RowCheckbox, SelectAllRow, SelectionBar, Spinner, Toggle } from "../components/ui";
@@ -13,7 +15,7 @@ import { ListBar } from "../components/ListBar";
 import { GroupButton, GroupField, groupFilter, GroupedRows, GroupSubmenu, GroupTag, moveToGroup, useGroupDialog, useGroupList, useSections } from "../components/Groups";
 import { McText } from "../components/McText";
 import { cancelled, UploadProgress, useUpload } from "../components/Uploading";
-import { api, ApiError, atLeast, qs, type Group, type LibraryWorld, type ResourcePack, type WorldDatapack, worldDatapackIcon, worldIcon } from "../lib/api";
+import { api, ApiError, atLeast, qs, type Group, type LibraryWorld, type ResourcePack, type Server, type Snapshot, type WorldDatapack, worldDatapackIcon, worldIcon } from "../lib/api";
 import { ArchiveError } from "../lib/archive";
 import { ago, bytes } from "../lib/format";
 import { keys, useMeta, useWorlds } from "../lib/queries";
@@ -51,7 +53,11 @@ export function Worlds() {
   const groupDialog = useGroupDialog(org);
   const qc = useQueryClient();
   const options = useMemo(() => ({ ...worldList, filters: [...(worldList.filters ?? []), groupFilter<LibraryWorld>(groups.list, (w) => w.group)] }), [groups.list]);
-  const listed = useList(worlds.data ?? [], options);
+  // Archived ones are listed apart.
+  const [archivedView, setArchivedView] = useArchivedView();
+  const archivedCount = worlds.data?.filter((w) => w.archivedAt).length ?? 0;
+  const inView = useMemo(() => (worlds.data ?? []).filter((w) => !!w.archivedAt === archivedView), [worlds.data, archivedView]);
+  const listed = useList(inView, options);
   const sections = useSections(org, "worlds", listed.shown, groups.list, (w) => w.group);
   // In the order they are shown: each group's in turn where they are in groups.
   // Those in a folded group are still there to tick; only a search hides any.
@@ -60,6 +66,12 @@ export function Worlds() {
   const move = async (chosen: LibraryWorld[], to: Group | null) => {
     setGrouping(true);
     await moveToGroup(org, "world", chosen.map((w) => ({ id: w.id, name: w.name })), to);
+    await qc.invalidateQueries({ queryKey: keys.worlds(org) });
+    setGrouping(false);
+  };
+  const archive = async (chosen: LibraryWorld[], on: boolean) => {
+    setGrouping(true);
+    await archiveItems(org, "world", chosen.map((w) => ({ id: w.id, name: w.name })), on);
     await qc.invalidateQueries({ queryKey: keys.worlds(org) });
     setGrouping(false);
   };
@@ -111,9 +123,13 @@ export function Worlds() {
         <Empty title="No worlds yet">Upload a map, or save a server's world.</Empty>
       ) : (
         <>
-          <ListBar list={listed} label="Search worlds" grouping={sections.available || canDelete ? { on: sections.on, toggle: sections.available ? sections.toggle : undefined, onNew: canDelete ? () => groupDialog.open(null) : undefined } : undefined} />
+          <ListBar list={listed} label="Search worlds" grouping={sections.available || canDelete ? { on: sections.on, toggle: sections.available ? sections.toggle : undefined, onNew: canDelete ? () => groupDialog.open(null) : undefined } : undefined}>
+            <ArchivedSwitch on={archivedView} count={archivedCount} onChange={setArchivedView} />
+          </ListBar>
           {listed.shown.length === 0 ? (
-            <p className="rounded-lg border border-line bg-surface px-4 py-8 text-center text-[13px] text-muted">No worlds match.</p>
+            <p className="rounded-lg border border-line bg-surface px-4 py-8 text-center text-[13px] text-muted">
+              {listed.total > 0 ? "No worlds match." : archivedView ? "No archived worlds." : "Every world is archived."}
+            </p>
           ) : (
             <div className="overflow-hidden rounded-lg border border-line bg-surface">
               {canDelete && shown.length > 1 && <SelectAllRow selection={selection} ids={shownIds} noun="world" />}
@@ -169,6 +185,9 @@ export function Worlds() {
                           Download
                         </MenuItem>
                         <GroupSubmenu groups={groups.list} current={w.group} onPick={(g) => void move([w], g)} onNew={canDelete ? () => groupDialog.open(null, (made) => void move([w], made)) : undefined} />
+                        <MenuItem icon={w.archivedAt ? <ArchiveRestore /> : <Archive />} onSelect={() => void archive([w], !w.archivedAt)}>
+                          {w.archivedAt ? "Unarchive" : "Archive"}
+                        </MenuItem>
                         {canDelete && (
                           <MenuItem icon={<Trash2 />} danger disabled={w.saving} onSelect={() => setDeleting(w)}>
                             Delete
@@ -197,6 +216,9 @@ export function Worlds() {
             onPick={(g) => void move(list.filter((w) => selection.has(w.id)), g).then(selection.clear)}
             onNew={() => groupDialog.open(null, (made) => void move(list.filter((w) => selection.has(w.id)), made).then(selection.clear))}
           />
+          <Button size="sm" icon={archivedView ? <ArchiveRestore className="size-3.5" /> : <Archive className="size-3.5" />} disabled={grouping} onClick={() => void archive(list.filter((w) => selection.has(w.id)), !archivedView).then(selection.clear)}>
+            {archivedView ? "Unarchive" : "Archive"}
+          </Button>
         </DeleteWorlds>
       )}
       {groupDialog.dialog}
@@ -261,7 +283,13 @@ function AddWorld({ org, onClose }: { org: string; onClose: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [found, setFound] = useState<FoundWorld | null>(null);
   const [reading, setReading] = useState(false);
-  const [picked, setPicked] = useState<{ server?: string; snapshot?: string; label: string; group?: string } | null>(null);
+  const [picked, setPicked] = useState<{ server?: Server; snapshot?: Snapshot; label: string } | null>(null);
+  // Which of its worlds: the main one unless another is picked.
+  const serverWorlds = useServerWorlds(picked?.server);
+  const snapshotWorlds = useSnapshotWorlds(org, picked?.snapshot);
+  const itsWorlds = (picked?.server ? serverWorlds.data : picked?.snapshot ? snapshotWorlds.data : undefined) ?? [];
+  const [level, setLevel] = useState<string | null>(null);
+  const itsWorld = itsWorlds.find((w) => w.level === level) ?? itsWorlds.find((w) => w.main);
   // Left alone, one saved from a server is in that server's group.
   const [group, setGroup] = useState<string | null>(null);
   const membership = useOrg();
@@ -287,6 +315,7 @@ function AddWorld({ org, onClose }: { org: string; onClose: () => void }) {
     setFrom(next);
     setError(null);
     setPicked(null);
+    setLevel(null);
     setFile(null);
     setFound(null);
     // A picture read from an archive is that world's.
@@ -333,7 +362,13 @@ function AddWorld({ org, onClose }: { org: string; onClose: () => void }) {
         );
       } else {
         if (!picked) return setError(from === "server" ? "Pick a server." : "Pick a snapshot.");
-        made = await api.post<LibraryWorld>(`/orgs/${org}/worlds`, { name, description, ...(picked.server ? { server: picked.server } : { snapshot: picked.snapshot }), ...(group !== null ? { group } : {}) });
+        made = await api.post<LibraryWorld>(`/orgs/${org}/worlds`, {
+          name,
+          description,
+          ...(picked.server ? { server: picked.server.name } : { snapshot: picked.snapshot?.id }),
+          ...(itsWorld && !itsWorld.main ? { level: itsWorld.level } : {}),
+          ...(group !== null ? { group } : {}),
+        });
       }
       if (from === "upload" && picture.kind === "file") await api.putRaw(`/orgs/${org}/worlds/${made.id}/icon`, picture.file).catch(() => undefined);
       if (from === "upload" && usePack && found?.pack) {
@@ -423,7 +458,14 @@ function AddWorld({ org, onClose }: { org: string; onClose: () => void }) {
         ) : picked ? (
           <div className="flex items-center gap-3 rounded-md border border-accent bg-accent-wash px-3 py-2.5">
             <p className="min-w-0 flex-1 truncate text-[13px] font-medium">{picked.label}</p>
-            <Button size="sm" disabled={busy} onClick={() => setPicked(null)}>
+            <Button
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                setPicked(null);
+                setLevel(null);
+              }}
+            >
               Change
             </Button>
           </div>
@@ -431,7 +473,7 @@ function AddWorld({ org, onClose }: { org: string; onClose: () => void }) {
           <ServerPicker
             org={org}
             onPick={(s) => {
-              setPicked({ server: s.name, label: s.spec.displayName || s.name, group: s.group });
+              setPicked({ server: s, label: s.spec.displayName || s.name });
               fillName(s.spec.displayName || s.name);
             }}
           />
@@ -439,13 +481,26 @@ function AddWorld({ org, onClose }: { org: string; onClose: () => void }) {
           <SnapshotPicker
             org={org}
             onPick={(s) => {
-              setPicked({ snapshot: s.id, label: `${s.server} · ${new Date(s.time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` });
+              setPicked({ snapshot: s, label: `${s.server} · ${new Date(s.time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` });
               fillName(s.server);
             }}
           />
         )}
         {from === "upload" && found?.pack && (
           <Toggle checked={usePack} onChange={setUsePack} disabled={busy} label="Use the map's resource pack" hint={`resources.zip · ${bytes(found.pack.size)}. Given to each server made with this world.`} />
+        )}
+        {picked && itsWorld && (
+          <div className="flex flex-col gap-1.5">
+            <p className="text-[13px] font-medium">World</p>
+            <WorldInPicker
+              worlds={itsWorlds}
+              picked={itsWorld.level}
+              onPick={(w) => {
+                setLevel(w.level);
+                fillName(w.main ? (picked.server ? picked.server.spec.displayName || picked.server.name : (picked.snapshot?.server ?? "")) : worldLabel(w));
+              }}
+            />
+          </div>
         )}
         {from === "server" && picked && <p className="text-xs text-muted">A snapshot of the server is taken first, and the world is saved from that.</p>}
         <Field label="Name" missing="Give it a name.">
@@ -463,7 +518,7 @@ function AddWorld({ org, onClose }: { org: string; onClose: () => void }) {
           )}
         </Field>
         <NotesField value={description} onChange={setDescription} />
-        <GroupField org={org} value={group ?? picked?.group ?? ""} onChange={setGroup} canManage={canManage} />
+        <GroupField org={org} value={group ?? picked?.server?.group ?? ""} onChange={setGroup} canManage={canManage} />
         {from === "upload" && <PictureChange name={name} value={picture} onChange={setPicture} optional="Optional. Shown in the library." />}
         {error && <Notice tone="danger">{error}</Notice>}
         {sending && <UploadProgress sending={sending} onCancel={cancel} />}

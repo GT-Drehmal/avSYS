@@ -271,6 +271,15 @@ CREATE TABLE IF NOT EXISTS grouped (
 	group_id TEXT NOT NULL REFERENCES item_groups(id) ON DELETE CASCADE,
 	PRIMARY KEY (org_id, kind, item)
 );
+-- The library worlds and templates that are archived: kept, but out of
+-- the way. A server is archived on itself.
+CREATE TABLE IF NOT EXISTS archived (
+	org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+	kind   TEXT NOT NULL,
+	item   TEXT NOT NULL,
+	at     INTEGER NOT NULL,
+	PRIMARY KEY (org_id, kind, item)
+);
 CREATE INDEX IF NOT EXISTS audit_org ON audit(org_id, id);
 CREATE INDEX IF NOT EXISTS audit_target ON audit(org_id, target, id);
 `

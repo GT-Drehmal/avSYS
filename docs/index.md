@@ -31,6 +31,9 @@ import servers from "./images/servers.png";
 import backups from "./images/backups.png";
 import files from "./images/files.png";
 import signIn from "./images/sign-in.png";
+import groups from "./images/servers-groups.png";
+import worlds from "./images/server-worlds.png";
+import terminal from "./images/terminal-console.png";
 
 const features = [
   {
@@ -62,6 +65,24 @@ const features = [
     details: "A file editor and a terminal in the browser. Or ssh, scp, sftp and VS Code with your own keys.",
     image: files,
     link: "/user-guide#ssh-sftp-and-vs-code",
+  },
+  {
+    title: "Groups and archiving",
+    details: "Sort servers, worlds and templates into groups. Put away last season's event without deleting it.",
+    image: groups,
+    link: "/user-guide#groups",
+  },
+  {
+    title: "Every world on a server",
+    details: "See each world in a server's folder, Multiverse maps included. Make one the main world, save it to the library, or swap it.",
+    image: worlds,
+    link: "/user-guide#servers-with-several-worlds",
+  },
+  {
+    title: "The console in a terminal",
+    details: "mc console, in the browser or over SSH: the live log, who is on, and commands completed as you type.",
+    image: terminal,
+    link: "/user-guide#console-files-and-terminal",
   },
   {
     title: "Sign in your way",

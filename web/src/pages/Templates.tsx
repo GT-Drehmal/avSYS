@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Copy, History, MoreHorizontal, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Copy, History, MoreHorizontal, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ArchivedSwitch, archiveItems, useArchivedView } from "../components/Archive";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ListBar } from "../components/ListBar";
@@ -61,7 +62,11 @@ export function Templates() {
   const groupDialog = useGroupDialog(org);
   const qc = useQueryClient();
   const options = useMemo(() => ({ ...templateList, filters: [...(templateList.filters ?? []), groupFilter<Template>(groups.list, (t) => t.group)] }), [groups.list]);
-  const listed = useList(templates.data ?? [], options);
+  // Archived ones are listed apart.
+  const [archivedView, setArchivedView] = useArchivedView();
+  const archivedCount = templates.data?.filter((t) => t.archivedAt).length ?? 0;
+  const inView = useMemo(() => (templates.data ?? []).filter((t) => !!t.archivedAt === archivedView), [templates.data, archivedView]);
+  const listed = useList(inView, options);
   const sections = useSections(org, "templates", listed.shown, groups.list, (t) => t.group);
   // In the order they are shown: each group's in turn where they are in groups.
   // Those in a folded group are still there to tick; only a search hides any.
@@ -71,6 +76,12 @@ export function Templates() {
   const move = async (chosen: Template[], to: Group | null) => {
     setGrouping(true);
     await moveToGroup(org, "template", chosen.map((t) => ({ id: t.id, name: t.name })), to);
+    await qc.invalidateQueries({ queryKey: keys.templates(org) });
+    setGrouping(false);
+  };
+  const archive = async (chosen: Template[], on: boolean) => {
+    setGrouping(true);
+    await archiveItems(org, "template", chosen.map((t) => ({ id: t.id, name: t.name })), on);
     await qc.invalidateQueries({ queryKey: keys.templates(org) });
     setGrouping(false);
   };
@@ -114,9 +125,13 @@ export function Templates() {
         <Empty title="No templates yet">Make one from settings, a server or a snapshot.</Empty>
       ) : (
         <>
-        <ListBar list={listed} label="Search templates" grouping={sections.available || canAdmin ? { on: sections.on, toggle: sections.available ? sections.toggle : undefined, onNew: canAdmin ? () => groupDialog.open(null) : undefined } : undefined} />
+        <ListBar list={listed} label="Search templates" grouping={sections.available || canAdmin ? { on: sections.on, toggle: sections.available ? sections.toggle : undefined, onNew: canAdmin ? () => groupDialog.open(null) : undefined } : undefined}>
+          <ArchivedSwitch on={archivedView} count={archivedCount} onChange={setArchivedView} />
+        </ListBar>
         {listed.shown.length === 0 ? (
-          <p className="rounded-lg border border-line bg-surface px-4 py-8 text-center text-[13px] text-muted">No templates match.</p>
+          <p className="rounded-lg border border-line bg-surface px-4 py-8 text-center text-[13px] text-muted">
+            {listed.total > 0 ? "No templates match." : archivedView ? "No archived templates." : "Every template is archived."}
+          </p>
         ) : (
         <div className="overflow-hidden rounded-lg border border-line bg-surface">
           {canAdmin && shown.length > 1 && <SelectAllRow selection={selection} ids={shownIds} noun="template" />}
@@ -175,6 +190,9 @@ export function Templates() {
                         </MenuItem>
                       )}
                       <GroupSubmenu groups={groups.list} current={t.group} onPick={(g) => void move([t], g)} onNew={() => groupDialog.open(null, (made) => void move([t], made))} />
+                      <MenuItem icon={t.archivedAt ? <ArchiveRestore /> : <Archive />} onSelect={() => void archive([t], !t.archivedAt)}>
+                        {t.archivedAt ? "Unarchive" : "Archive"}
+                      </MenuItem>
                       <MenuItem icon={<Trash2 />} danger onSelect={() => setDeleting(t)}>
                         Delete
                       </MenuItem>
@@ -202,6 +220,9 @@ export function Templates() {
             onPick={(g) => void move(list.filter((t) => selection.has(t.id)), g).then(selection.clear)}
             onNew={() => groupDialog.open(null, (made) => void move(list.filter((t) => selection.has(t.id)), made).then(selection.clear))}
           />
+          <Button size="sm" icon={archivedView ? <ArchiveRestore className="size-3.5" /> : <Archive className="size-3.5" />} disabled={grouping} onClick={() => void archive(list.filter((t) => selection.has(t.id)), !archivedView).then(selection.clear)}>
+            {archivedView ? "Unarchive" : "Archive"}
+          </Button>
         </DeleteTemplates>
       )}
       {groupDialog.dialog}

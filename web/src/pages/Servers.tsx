@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Camera, Copy, MoreHorizontal, Play, Plus, RotateCw, Square, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Camera, Copy, MoreHorizontal, Play, Plus, RotateCw, Square, Trash2 } from "lucide-react";
+import { ArchivedSwitch, ArchiveDialog, UnarchiveDialog, useArchivedView } from "../components/Archive";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { BackupMark, scheduleOf } from "../components/BackupSchedule";
@@ -8,9 +9,10 @@ import { GroupButton, groupFilter, GroupSubmenu, GroupTag, moveToGroup, SectionH
 import { Picture } from "../components/Picture";
 import { ListBar } from "../components/ListBar";
 import { ServerActions } from "../components/ServerActions";
+import { SetupSteps } from "../components/SetupSteps";
 import { SoftwareLogo } from "../components/SoftwareLogo";
 import { useOrg } from "../components/Shell";
-import { Button, Confirm, CopyText, Empty, Menu, MenuContent, MenuTrigger, PageHeader, RowCheckbox, LinkStatusDot, SelectionBar, Loading, Toggle } from "../components/ui";
+import { Button, Confirm, CopyText, Empty, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, PageHeader, RowCheckbox, LinkStatusDot, SelectionBar, Loading, Toggle } from "../components/ui";
 import { byCount, byPlace, byText, byTime, type ListOptions, useList } from "../lib/list";
 import { api, ApiError, atLeast, serverIcon, serverPath, type Group, type Server } from "../lib/api";
 import { describeSoftware, displayName, loaderNames } from "../lib/format";
@@ -51,7 +53,7 @@ const activeAt = (s: Server) => {
 };
 
 const serverList: ListOptions<Server> = {
-  said: (s) => [s.name, displayName(s), describeSoftware(s), phaseWords[phaseOf(s)], s.status.address, s.notes],
+  said: (s) => [s.name, displayName(s), describeSoftware(s), s.archived ? "Archived" : phaseWords[phaseOf(s)], s.status.address, s.notes],
   then: byText(displayName),
   // Newest activity first: with many servers, those in use are the ones looked for.
   sorts: [
@@ -80,11 +82,12 @@ const done: Record<Act, string> = { start: "Started", stop: "Stopped", restart: 
 
 /** Which of the selected servers an action makes sense for: one that is stopped is not stopped again. */
 const fits: Record<Act, (s: Server) => boolean> = {
-  start: (s) => s.spec.state === "Stopped" || s.status.phase === "Sleeping",
+  // Nothing archived is started, or snapshotted: it is put away as it was.
+  start: (s) => !s.archived && (s.spec.state === "Stopped" || s.status.phase === "Sleeping"),
   stop: (s) => s.spec.state !== "Stopped",
-  restart: (s) => s.spec.state !== "Stopped" && s.status.phase !== "Sleeping",
+  restart: (s) => !s.archived && s.spec.state !== "Stopped" && s.status.phase !== "Sleeping",
   // Running or not: a snapshot of a stopped server is of its files as they are.
-  snapshot: () => true,
+  snapshot: (s) => !s.archived,
   delete: () => true,
 };
 
@@ -175,7 +178,7 @@ function BulkActions({
       {meta.data?.snapshots && button("snapshot", "Snapshot", <Camera className="size-3.5" />)}
       {/* One at a time: the form it opens is filled in from that one server. */}
       {/* A copy is made through a snapshot, so only where the panel can take them, as on the server's own page. */}
-      {canAdmin && chosen.length === 1 && meta.data?.snapshots && (
+      {canAdmin && chosen.length === 1 && meta.data?.snapshots && !chosen[0].archived && (
         <Button size="sm" icon={<Copy className="size-3.5" />} disabled={running !== null} onClick={() => navigate(newFrom(org, { kind: "server", name: chosen[0].name }))}>
           Duplicate
         </Button>
@@ -222,7 +225,13 @@ export function Servers() {
   const groupDialog = useGroupDialog(org);
   const qc = useQueryClient();
   const options = useMemo(() => ({ ...serverList, filters: [...(serverList.filters ?? []), groupFilter<Server>(groups.list, (s) => s.group)] }), [groups.list]);
-  const list = useList(servers.data ?? [], options);
+  // Archived servers are listed apart.
+  const [archivedView, setArchivedView] = useArchivedView();
+  const archivedCount = servers.data?.filter((s) => s.archived).length ?? 0;
+  const inView = useMemo(() => (servers.data ?? []).filter((s) => !!s.archived === archivedView), [servers.data, archivedView]);
+  const [archiving, setArchiving] = useState<Server | null>(null);
+  const [unarchiving, setUnarchiving] = useState<Server | null>(null);
+  const list = useList(inView, options);
   const sections = useSections(org, "servers", list.shown, groups.list, (s) => s.group);
   // In the order they are shown: each group's in turn where they are in groups.
   // Those in a folded group are still there to tick; only a search hides any.
@@ -260,7 +269,7 @@ export function Servers() {
               {!sections.shown && <GroupTag group={groups.byId.get(s.group)} className="max-md:hidden" />}
             </span>
             <span className="block truncate text-xs text-muted">
-              {phaseWords[s.status.phase ?? "Stopped"]}
+              {s.archived ? "Archived" : phaseWords[s.status.phase ?? "Stopped"]}
               {s.status.pendingRestart && <span className="text-warn"> · restart to apply changes</span>}
               <BackupMark server={s} scheduled={!!policy.data && scheduleOf(policy.data, s.spec.backups).enabled} />
             </span>
@@ -299,6 +308,16 @@ export function Servers() {
                 </MenuTrigger>
                 <MenuContent>
                   <GroupSubmenu groups={groups.list} current={s.group} onPick={(g) => void moveOne(s, g)} onNew={() => groupDialog.open(null, (made) => void moveOne(s, made))} />
+                  <MenuSeparator />
+                  {s.archived ? (
+                    <MenuItem icon={<ArchiveRestore />} onSelect={() => setUnarchiving(s)}>
+                      Unarchive
+                    </MenuItem>
+                  ) : (
+                    <MenuItem icon={<Archive />} onSelect={() => setArchiving(s)}>
+                      Archive
+                    </MenuItem>
+                  )}
                 </MenuContent>
               </Menu>
             </span>
@@ -318,6 +337,7 @@ export function Servers() {
   return (
     <>
       <PageHeader title="Servers" description={membership?.name} actions={newButton} />
+      <SetupSteps />
       {servers.isPending ? (
         <Loading />
       ) : servers.isError ? (
@@ -330,9 +350,13 @@ export function Servers() {
         // Room for the bar that the selection brings up, so it covers nothing.
         // On a narrow screen its buttons wrap onto a second row.
         <div className="flex flex-col gap-3">
-        <ListBar list={list} label="Search servers" grouping={sections.available || canCreate ? { on: sections.on, toggle: sections.available ? sections.toggle : undefined, onNew: canCreate ? () => groupDialog.open(null) : undefined } : undefined} />
+        <ListBar list={list} label="Search servers" grouping={sections.available || canCreate ? { on: sections.on, toggle: sections.available ? sections.toggle : undefined, onNew: canCreate ? () => groupDialog.open(null) : undefined } : undefined}>
+          <ArchivedSwitch on={archivedView} count={archivedCount} onChange={setArchivedView} />
+        </ListBar>
         {list.shown.length === 0 ? (
-          <p className="rounded-lg border border-line bg-surface px-4 py-8 text-center text-[13px] text-muted">No servers match.</p>
+          <p className="rounded-lg border border-line bg-surface px-4 py-8 text-center text-[13px] text-muted">
+            {list.total > 0 ? "No servers match." : archivedView ? "No archived servers." : "Every server is archived."}
+          </p>
         ) : (
         <div className={`overflow-hidden rounded-lg border border-line bg-surface ${table}`}>
           <div className={`${columns} label-mono relative hidden h-9 border-b border-line ${canOperate ? "pl-10" : ""}`}>
@@ -375,6 +399,8 @@ export function Servers() {
         </div>
       )}
       {groupDialog.dialog}
+      {archiving && <ArchiveDialog server={archiving} open onOpenChange={(open) => !open && setArchiving(null)} />}
+      {unarchiving && <UnarchiveDialog server={unarchiving} open onOpenChange={(open) => !open && setUnarchiving(null)} />}
       <SelectionBar count={selection.count} noun="server" onClear={selection.clear}>
         <BulkActions org={org} chosen={chosen} canAdmin={canCreate} groups={groups.list} onNewGroup={(then) => groupDialog.open(null, then)} onDone={selection.keep} />
       </SelectionBar>

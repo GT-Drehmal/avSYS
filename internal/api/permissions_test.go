@@ -307,6 +307,7 @@ func TestOrganizationRoutes(t *testing.T) {
 		// 503 below: allowed, and then told that this panel has no restic.
 		{"GET /orgs/{org}/snapshots/{id}", "", "", store.RoleViewer, 503},
 		{"GET /orgs/{org}/snapshots/{id}/icon", "", "", store.RoleViewer, 503},
+		{"GET /orgs/{org}/snapshots/{id}/worlds", "", "", store.RoleViewer, 503},
 		// Naming a snapshot keeps it from the schedule: admins only, as deleting it is.
 		{"PATCH /orgs/{org}/snapshots/{id}", "", `{"name":"Before the update","color":"teal"}`, store.RoleAdmin, 503},
 		{"DELETE /orgs/{org}/snapshots/{id}", "", "", store.RoleAdmin, 503},
@@ -333,6 +334,10 @@ func TestOrganizationRoutes(t *testing.T) {
 		{"POST " + server + "/{action}", "/orgs/alpha/servers/world/explode", "", store.RoleOperator, 404},
 		// 409: allowed, and then nothing waits for a restart to put back.
 		{"POST " + server + "/discard", "/orgs/alpha/servers/world/discard", "", store.RoleAdmin, 409},
+		// 503: allowed, and there are no snapshots to free its space into.
+		// 409: allowed, and it is not archived.
+		{"POST " + server + "/archive", "/orgs/alpha/servers/world/archive", `{"free":true}`, store.RoleAdmin, 503},
+		{"POST " + server + "/unarchive", "/orgs/alpha/servers/world/unarchive", "", store.RoleAdmin, 409},
 		// 409: allowed, and then refused because the server is not running.
 		{"POST " + server + "/console", "", `{"command":"list"}`, store.RoleOperator, 409},
 		{"GET " + server + "/console", "", "", store.RoleViewer, 0},
@@ -342,6 +347,7 @@ func TestOrganizationRoutes(t *testing.T) {
 		{"GET " + server + "/activity", "", "", store.RoleViewer, 200},
 		// 502: allowed, and this panel reaches no server's files.
 		{"GET " + server + "/world", "", "", store.RoleViewer, 502},
+		{"GET " + server + "/worlds", "", "", store.RoleViewer, 502},
 		// 200: allowed, and the lists could not be read, which it says. 502:
 		// allowed, and this panel reaches no server to take anyone off.
 		{"GET " + server + "/lists", "", "", store.RoleAdmin, 200},

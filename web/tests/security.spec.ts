@@ -341,7 +341,10 @@ test("someone who has to set up two-factor is sent to do that first", async ({ p
 
 test("someone who comes to need two-factor while the panel is open is sent to set it up", async ({ page, as }) => {
   await as("owner");
+  // The setup steps ask after the organization's members too: answered before the panel changes its mind.
+  const asked = Promise.all(["members", "invites"].map((what) => page.waitForResponse((r) => r.url().endsWith(`/api/v1/orgs/friends/${what}`))));
   await page.goto("/o/friends");
+  await asked;
   const members = page.getByRole("link", { name: "Members" }).first();
   await expect(members).toBeVisible();
   // Made an admin somewhere, say: from then on the panel answers so.

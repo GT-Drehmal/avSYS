@@ -14,6 +14,7 @@ import { toast } from "../lib/toast";
 import { Picture } from "./Picture";
 import { SaveTemplate } from "./SaveTemplate";
 import { SaveWorld } from "./SaveWorld";
+import { useSnapshotWorlds, worldLabel, worldLine } from "./ServerWorlds";
 import { Button, Chip, Confirm, CopyText, Field, Input, Loading, Modal, Notice, RowCheckbox, SelectAllRow, SelectionBar } from "./ui";
 import { sourceNames } from "../lib/catalog";
 import { Choice, Swatch } from "./Look";
@@ -85,6 +86,7 @@ export const triggerLabel = (s: Snapshot) => {
   if (s.trigger === "final") return s.by ? `Before ${s.by} deleted the server` : "Before the server was deleted";
   if (s.trigger === "copy") return s.by ? `For a copy ${s.by} made` : "For a copy";
   if (s.trigger === "move") return s.by ? `For a move ${s.by} made` : "For a move";
+  if (s.trigger === "archive") return s.by ? `When ${s.by} archived it` : "When it was archived";
   if (s.trigger === "template") return s.by ? `Saved by ${s.by}` : "Saved";
   return s.by ? `By ${s.by}` : "Manual";
 };
@@ -107,10 +109,13 @@ const doing: Record<Operation["kind"], [title: string, noun: string]> = {
   move: ["Moving", "Move"],
   import: ["Importing files into", "Import"],
   template: ["Saving a template of", "Saving"],
+  archive: ["Archiving", "Archiving"],
+  unarchive: ["Unarchiving", "Unarchiving"],
 };
 
 /** Whether an operation holds its server stopped, and is shown on all of its pages rather than with its snapshots. */
-export const holdsTheServer = (op: Operation) => op.kind === "create" || op.kind === "restore" || op.kind === "move" || op.kind === "import";
+export const holdsTheServer = (op: Operation) =>
+  op.kind === "create" || op.kind === "restore" || op.kind === "move" || op.kind === "import" || op.kind === "archive" || op.kind === "unarchive";
 
 /** A snapshot or restore that is running, with how far along it is. */
 export function OperationRow({ op }: { op: Operation }) {
@@ -399,6 +404,8 @@ export function SnapshotDetails({ org, snapshot, onClose, actions }: DetailsProp
     retry: false,
   });
   const offsite = useOffsite(org);
+  // The worlds among its files, with their sizes.
+  const worlds = useSnapshotWorlds(org, snapshot ?? undefined);
   // The saved lists it used, by name: one deleted since is left out, as a server made from it would.
   const savedLists = usePlayerLists(org, !!snapshot);
   const listNames = (ids?: string[] | null) => (savedLists.data ?? []).filter((l) => ids?.includes(l.id)).map((l) => l.name);
@@ -451,6 +458,19 @@ export function SnapshotDetails({ org, snapshot, onClose, actions }: DetailsProp
                   </Fact>
                   <Fact label="Memory">{toGigabytes(spec.resources.memory)} GB</Fact>
                   <Fact label="Storage">{toGigabytes(spec.storage.size)} GB</Fact>
+                  {worlds.data && worlds.data.length > 0 && (
+                    <Fact label={worlds.data.length === 1 ? "World" : "Worlds"}>
+                      <ul className="flex flex-col gap-0.5" aria-label="Worlds in the snapshot">
+                        {worlds.data.map((w) => (
+                          <li key={w.level} className="flex min-w-0 items-baseline gap-2">
+                            <span className="truncate">{worldLabel(w)}</span>
+                            {w.main && <span className="text-xs text-muted">Main</span>}
+                            <span className="truncate text-xs text-muted">{worldLine(w)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </Fact>
+                  )}
                   {properties.length > 0 && (
                     <Fact label="Game settings">
                       <ul className="flex flex-col gap-0.5 font-mono text-xs">

@@ -897,6 +897,12 @@ spec:
                     - snapshot
                     - template
                     type: string
+                  level:
+                    description: |-
+                      Level is the world's folder, for a server that keeps several: the
+                      one it was put in as the server's main world. Empty for the main
+                      world as the server's settings name it.
+                    type: string
                   library:
                     description: Library is the library's world, for kind library.
                     properties:

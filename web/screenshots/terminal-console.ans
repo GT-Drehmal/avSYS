@@ -1,0 +1,22 @@
+[2J[H [1;35msurvival[0m  [32m● running[0m[90m  ·  [0mPaper 1.21.4[90m  ·  [0m3/20 players                                  [90mup 3h 12m[0m 
+[90m╭─[0m [1;90mLog[0m [90m─────────────────────────────────────────────────────────────────[0m[90m─╮[0m[90m╭─[0m [1;90mPlayers[0m [90m─────[0m [90m3/20[0m [90m─╮[0m
+[90m│[0m [90m11:52:33[0m [90mINFO [0m [1;96mAlex[0m[90m › [0manyone up for the nether? meet at the portal by  [90m│[0m[90m│[0m [32m●[0m Steve       [90m1h 27m[0m [90m│[0m
+[90m│[0m                spawn                                                   [90m│[0m[90m│[0m [32m●[0m Alex           [90m42m[0m [90m│[0m
+[90m│[0m [90m11:52:40[0m [90mINFO [0m [1;96mSteve[0m[90m › [0mon my way                                       [90m│[0m[90m│[0m [32m●[0m Notch_Fan       [90m5m[0m [90m│[0m
+[90m│[0m [90m12:05:12[0m [1;33mWARN [0m [33mCan't keep up! Is the server overloaded? Running 2034ms[0m [35m┃[0m[90m│[0m                      [90m│[0m
+[90m│[0m                [33mor 40 ticks behind[0m[0m                                      [35m┃[0m[90m│[0m                      [90m│[0m
+[90m│[0m [90m12:11:57[0m [1;31mERROR[0m [31mCould not pass event PlayerInteractEvent to Shopkeepers[0m [35m┃[0m[90m│[0m                      [90m│[0m
+[90m│[0m                [31mv2.23.3[0m[0m                                                 [35m┃[0m[90m│[0m                      [90m│[0m
+[90m│[0m                [2;31mjava.lang.NullPointerException: Cannot invoke "org.[0m     [35m┃[0m[90m│[0m                      [90m│[0m
+[90m│[0m                [2;31mbukkit.Location.getWorld()" because "loc" is null[0m[0m       [35m┃[0m[90m│[0m                      [90m│[0m
+[90m│[0m                [2;31m    at com.nisovin.shopkeepers.ShopkeepersPlugin.[0m       [35m┃[0m[90m│[0m                      [90m│[0m
+[90m│[0m[2;31m[0m[0m[35m[0m[90m[0m[90m[0m [90m╭─[0m[90m──────────────────────────[0m[90m─╮[0m [90m[0m[2;31meepersPlugin.java:412)[0m[0m                  [35m┃[0m[90m│[0m                      [90m│[0m
+[90m│[0m[35m[0m[90m[0m[35m[0m[90m[0m[90m[0m [90m│[0m[35;7m tick   freeze|query|rate|… [0m[90m│[0m [90m[0m[35m[0m[90m click or Ctrl-O[0m                        [35m┃[0m[90m│[0m                      [90m│[0m
+[90m│[0m[90m[0m[90m[0m[32m[0m[35m[0m[90m[0m[90m[0m [90m│[0m time   [90madd|query|set      [0m [90m│[0m [90m[0m[90m[0m[90m[0m[32m the game[0m                               [35m┃[0m[90m│[0m                      [90m│[0m
+[90m│[0m[35m[0m[1;35m[0m[35m[0m[90m[0m[90m[0m [90m│[0m title  [90m<targets>          [0m [90m│[0m [90m[0m[35m[0m[1;35m[0m                                        [35m┃[0m[90m│[0m                      [90m│[0m
+[90m│[0m[90m[0m[90m[0m[90m[0m[90m[0m[90m[0m [90m╰────────────────────────────╯[0m [90m[0m[90m[0m[90m[0m1000                                    [90m│[0m[90m│[0m                      [90m│[0m
+[90m╰────────────────────────────────────────────────────────────────────────╯[0m[90m╰──────────────────────╯[0m
+[35m╭─[0m [1;35mConsole[0m [35m─────────────────────────────────────────────────────────────────────────────────────[0m[35m─╮[0m
+[35m│[0m [35m› [0mti[90mck[0m                                                                                         [35m│[0m
+[35m╰────────────────────────────────────────────────────────────────────────────────────────────────╯[0m
+ [1m↑↓[0m [90mchoose[0m   [1mTab[0m [90mtake[0m   [1mEnter[0m [90mrun[0m   [1mEsc[0m [90mclose[0m                                                     [20;7H

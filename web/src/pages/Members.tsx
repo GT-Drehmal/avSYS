@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { KeyRound, Link2, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { useParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
 import { useOrg } from "../components/Shell";
 import { ListBar } from "../components/ListBar";
 import { Picture } from "../components/Picture";
@@ -160,7 +160,9 @@ export function Members() {
   const isOwner = membership?.role === "owner";
   const members = useQuery({ queryKey: keys.members(org), queryFn: () => api.get<Member[]>(`/orgs/${org}/members`) });
   const invites = useQuery({ queryKey: keys.invites(org), queryFn: () => api.get<Invite[]>(`/orgs/${org}/invites`), enabled: canManage });
-  const [inviting, setInviting] = useState(false);
+  // Linked to from the setup steps, it opens with the invite.
+  const [params, setParams] = useSearchParams();
+  const [inviting, setInviting] = useState(() => params.has("invite") && canManage);
   const [removing, setRemoving] = useState<Member | null>(null);
   const [resetting, setResetting] = useState<Member | null>(null);
   const options: ListOptions<Member> = {
@@ -276,7 +278,10 @@ export function Members() {
         </section>
       )}
 
-      {inviting && membership && <InviteDialog org={org} myRole={membership.role} onClose={() => setInviting(false)} />}
+      {inviting && membership && <InviteDialog org={org} myRole={membership.role} onClose={() => {
+            setInviting(false);
+            if (params.has("invite")) setParams({}, { replace: true });
+          }} />}
       {resetting && <ResetDialog member={resetting} passwords={passwords} onClose={() => setResetting(null)} />}
       <Confirm
         open={!!removing}

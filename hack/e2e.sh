@@ -1058,6 +1058,11 @@ expect "shell lands in the server directory" "$out" /data
 expect "shell sees the same files" "$out" "written by e2e"
 expect "mc helper reaches the game" "$out" "players online"
 expect "mc console types at the server console and shows the log" "$out" "[Server] hello from a shell"
+# While a terminal is open, the panel keeps the server's commands in it, and
+# mc console completes from them as the panel's Console does.
+completes=$(ssh -i "$WORK/key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
+  -p "$SSH_PORT" "probe.$ORG@$ssh_host" 'for i in $(seq 60); do mc complete "time s" 2>/dev/null | grep -qx set && { echo completes; exit; }; sleep 2; done; echo "no list of commands"') || true
+expect "the terminal's console completes commands" "$completes" completes
 # What someone installs for themselves goes in their home, which is on the
 # server's storage, and is found; what would need root says what to do instead.
 own=$(ssh -i "$WORK/key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \

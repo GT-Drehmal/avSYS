@@ -660,11 +660,12 @@ export function Confirm({ open, onOpenChange, title, description, action, typeTo
 export const Menu = Dropdown.Root;
 export const MenuTrigger = Dropdown.Trigger;
 
-export function MenuContent({ children, align = "end" }: { children: ReactNode; align?: "start" | "end" }) {
+export function MenuContent({ children, align = "end", side }: { children: ReactNode; align?: "start" | "end"; side?: "top" | "bottom" }) {
   return (
     <Dropdown.Portal>
       <Dropdown.Content
         align={align}
+        side={side}
         sideOffset={6}
         className="z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-44 animate-rise overflow-y-auto rounded-md border border-line-strong bg-surface p-1 shadow-xl shadow-shade/50"
       >
@@ -970,9 +971,9 @@ export function PageHeader({ title, description, actions }: { title: ReactNode; 
 }
 
 /** A settings block: what it is on the left, the controls on the right. */
-export function Section({ title, description, region, children }: { title: string; description?: ReactNode; region?: boolean; children: ReactNode }) {
+export function Section({ title, description, region, id, children }: { title: string; description?: ReactNode; region?: boolean; id?: string; children: ReactNode }) {
   return (
-    <section aria-label={region ? title : undefined} className="grid gap-x-10 gap-y-4 border-t border-line py-7 first:border-t-0 first:pt-0 md:grid-cols-[220px_minmax(0,1fr)]">
+    <section id={id} aria-label={region ? title : undefined} className="grid scroll-mt-6 gap-x-10 gap-y-4 border-t border-line py-7 first:border-t-0 first:pt-0 md:grid-cols-[220px_minmax(0,1fr)]">
       <div>
         <h2 className="text-[13px] font-semibold">{title}</h2>
         {description && <p className="mt-1 text-xs leading-relaxed text-muted">{description}</p>}

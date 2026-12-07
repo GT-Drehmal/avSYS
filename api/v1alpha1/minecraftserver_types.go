@@ -91,6 +91,12 @@ const (
 	// ports of a server that shares the router's address, as name=port,...
 	// They are the server's for as long as it has those ports.
 	AnnotationPublicPorts = "avsys.dev/public-ports"
+	// AnnotationArchived is set on a server put away: it is stopped and has
+	// no pod, so it takes no memory, and cannot be started or woken until it
+	// is taken off. "kept" keeps its volume; "freed" removed it, and the
+	// server's files are only in its snapshots, the newest of which is put
+	// back when it is unarchived.
+	AnnotationArchived = "avsys.dev/archived"
 	// AnnotationRestart is copied to the pod template; changing it rolls the pod.
 	AnnotationRestart = "avsys.dev/restarted-at"
 )
@@ -347,6 +353,10 @@ type WorldOrigin struct {
 	Library *WorldRef `json:"library,omitempty"`
 	// Seed is what a new world was made with; empty for a random one.
 	Seed string `json:"seed,omitempty"`
+	// Level is the world's folder, for a server that keeps several: the
+	// one it was put in as the server's main world. Empty for the main
+	// world as the server's settings name it.
+	Level string `json:"level,omitempty"`
 	// File is the archive's name, for kinds upload and archive.
 	File string `json:"file,omitempty"`
 	// Server, Snapshot and Template say what the world came by way of: the

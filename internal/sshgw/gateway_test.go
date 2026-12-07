@@ -427,3 +427,44 @@ func TestGatewayEndsADeletedKey(t *testing.T) {
 		t.Error("the deleted key got in")
 	}
 }
+
+// opener is allow, told of each connection while it is open.
+type opener struct {
+	allow
+	opened chan string
+	closed chan struct{}
+}
+
+func (o opener) WorkspaceOpened(ctx context.Context, namespace, server string) {
+	o.opened <- namespace + "/" + server
+	<-ctx.Done()
+	close(o.closed)
+}
+
+// The panel is told of a connection to a workspace while it is open, so
+// that it can keep the server's list of commands there for its console.
+func TestGatewayTellsOfAnOpenConnection(t *testing.T) {
+	ws := &workspace{key: signer(t), seen: make(chan string, 100)}
+	steve := signer(t)
+	g, addr, _ := gatewayOf(t, ws, ws.key, steve)
+	o := opener{allow: allow{"steve", "alpha", "world"}, opened: make(chan string, 1), closed: make(chan struct{})}
+	g.Authz = o
+	c, _, err := connect(t, addr, "world.alpha", steve)
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-o.opened:
+		if got != "mc-alpha/world" {
+			t.Errorf("told of %q", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("not told of the connection")
+	}
+	c.Close()
+	select {
+	case <-o.closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("not told the connection closed")
+	}
+}

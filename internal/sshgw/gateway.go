@@ -35,6 +35,12 @@ type Authorizer interface {
 	AuthorizeWorkspace(ctx context.Context, user *store.User, org, server string) (namespace string, err error)
 }
 
+// Opener is an Authorizer that is told of each connection to a workspace
+// while it is open: ctx ends when it closes.
+type Opener interface {
+	WorkspaceOpened(ctx context.Context, namespace, server string)
+}
+
 type Gateway struct {
 	Store  *store.Store
 	Authz  Authorizer
@@ -284,6 +290,11 @@ func (g *Gateway) handle(ctx context.Context, nc net.Conn, cfg *ssh.ServerConfig
 	defer up.Close()
 
 	log.Info("ssh session opened", "remote", nc.RemoteAddr().String())
+	if o, ok := g.Authz.(Opener); ok {
+		openCtx, closed := context.WithCancel(ctx)
+		defer closed()
+		go o.WorkspaceOpened(openCtx, ext[extNamespace], ext[extServer])
+	}
 	_ = g.Store.Audit(ctx, store.AuditEntry{UserID: ext[extUserID], Action: "ssh.connect", Target: ext[extNamespace] + "/" + ext[extServer]})
 
 	// A side that has gone without a word, as a laptop that sleeps or a pod

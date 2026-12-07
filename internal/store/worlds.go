@@ -54,21 +54,28 @@ type World struct {
 	// Group is the ID of the group it is in, "" for none: read with it,
 	// and put with SetGroupOf.
 	Group string
+	// Archived is when it was archived, zero if it is not: read with it,
+	// and put with SetArchived.
+	Archived time.Time
 }
 
 const worldColumns = `id, org_id, name, description, created_by, created_at, updated_at, root, version, file, size, unpacked, source, failed, pack, unpack_failed, datapacks`
 
 // worldSelect is what is read of a world: its columns and its group.
-const worldSelect = worldColumns + `, (SELECT g.group_id FROM grouped g WHERE g.org_id = worlds.org_id AND g.kind = 'world' AND g.item = worlds.id)`
+const worldSelect = worldColumns + `, (SELECT g.group_id FROM grouped g WHERE g.org_id = worlds.org_id AND g.kind = 'world' AND g.item = worlds.id), (SELECT a.at FROM archived a WHERE a.org_id = worlds.org_id AND a.kind = 'world' AND a.item = worlds.id)`
 
 func scanWorld(row interface{ Scan(...any) error }) (*World, error) {
 	var w World
 	var created, updated int64
 	var group sql.NullString
-	if err := row.Scan(&w.ID, &w.OrgID, &w.Name, &w.Description, &w.CreatedBy, &created, &updated, &w.Root, &w.Version, &w.File, &w.Size, &w.Unpacked, &w.Source, &w.Failed, &w.Pack, &w.UnpackFailed, &w.Datapacks, &group); err != nil {
+	var archived sql.NullInt64
+	if err := row.Scan(&w.ID, &w.OrgID, &w.Name, &w.Description, &w.CreatedBy, &created, &updated, &w.Root, &w.Version, &w.File, &w.Size, &w.Unpacked, &w.Source, &w.Failed, &w.Pack, &w.UnpackFailed, &w.Datapacks, &group, &archived); err != nil {
 		return nil, err
 	}
 	w.Group = group.String
+	if archived.Valid {
+		w.Archived = time.Unix(archived.Int64, 0)
+	}
 	w.CreatedAt, w.UpdatedAt = time.Unix(created, 0), time.Unix(updated, 0)
 	return &w, nil
 }
@@ -241,6 +248,9 @@ func (s *Store) DeleteWorld(ctx context.Context, orgID, id string) error {
 		return err
 	}
 	if err := s.SetGroupOf(ctx, orgID, GroupWorld, id, ""); err != nil {
+		return err
+	}
+	if err := s.SetArchived(ctx, orgID, GroupWorld, id, false); err != nil {
 		return err
 	}
 	return s.DeleteImage(ctx, WorldImage(id))

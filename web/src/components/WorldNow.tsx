@@ -50,8 +50,10 @@ export const useWorldFacts = (server: Server) =>
  * What a server's world is: where it came from, as the panel put it in, and
  * what the world says of itself, read from its files after the page is up.
  */
-export function WorldNow({ server, library }: { server: Server; library: LibraryWorld | null }) {
-  const o = server.spec.worldOrigin ?? null;
+export function WorldNow({ server, library, mainLevel }: { server: Server; library: LibraryWorld | null; mainLevel?: string }) {
+  // Where the world came from, while that world is the main one.
+  const kept = server.spec.worldOrigin ?? null;
+  const o = kept && (!kept.level || !mainLevel || kept.level === mainLevel) ? kept : null;
   const servers = useServers(server.org).data;
   const nameOf = (name: string) => servers?.find((s) => s.name === name)?.spec.displayName || name;
   const f = useWorldFacts(server).data;

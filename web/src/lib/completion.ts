@@ -4,6 +4,11 @@
 // The commands a server's mods and plugins add are in it too, read from the
 // server's help: their arguments have names but no parser, as what they
 // take is not known.
+//
+// The console in a server's terminal completes the same way, in Go
+// (internal/console/complete.go). Both are held to the answers in
+// unit/completion-cases.json: a change here is made there too, and the
+// answers written again with UPDATE_CASES=1 bun test unit.
 
 /** A node of the game's command tree. */
 export interface CommandNode {
@@ -407,7 +412,7 @@ function offer(node: CommandNode, word: string, players: string[], profiles: str
   }
   const suggestions: string[] = [];
   const add = (s: string) => {
-    if (startsWith(s, word) && s !== word && !suggestions.includes(s)) suggestions.push(s);
+    if (startsWith(s, word) && !suggestions.includes(s)) suggestions.push(s);
   };
   const literals = children
     .filter(([, c]) => c.type === "literal")

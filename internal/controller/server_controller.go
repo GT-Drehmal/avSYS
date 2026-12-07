@@ -112,6 +112,11 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 			return ctrl.Result{}, fmt.Errorf("curseforge secret: %w", err)
 		}
 	}
+	// Archived: no pod, and no volume either where its space was freed. Its
+	// services stay, keeping its address.
+	if Archived(mc) {
+		return ctrl.Result{}, r.archive(ctx, mc)
+	}
 	if target := mc.Annotations[avsysv1.AnnotationMoving]; target != "" {
 		waiting, err := r.moveVolume(ctx, mc, target)
 		if err != nil {
@@ -272,6 +277,50 @@ func (r *Reconciler) moveVolume(ctx context.Context, mc *avsysv1.MinecraftServer
 		}
 	}
 	return true, nil
+}
+
+// archive puts a server away: its pod goes, and its volume too where its
+// space is freed, and it says it is archived.
+func (r *Reconciler) archive(ctx context.Context, mc *avsysv1.MinecraftServer) error {
+	pod := &corev1.Pod{}
+	switch err := r.Get(ctx, client.ObjectKeyFromObject(mc), pod); {
+	case err == nil:
+		if pod.DeletionTimestamp.IsZero() {
+			if err := r.Delete(ctx, pod); client.IgnoreNotFound(err) != nil {
+				return err
+			}
+		}
+	case !apierrors.IsNotFound(err):
+		return err
+	}
+	if SpaceFreed(mc) {
+		pvc := &corev1.PersistentVolumeClaim{}
+		switch err := r.Get(ctx, types.NamespacedName{Namespace: mc.Namespace, Name: DataPVCName(mc.Name)}, pvc); {
+		case err == nil:
+			// Only its own: a volume someone made by hand for it is theirs.
+			if owner := metav1.GetControllerOf(pvc); owner != nil && owner.UID == mc.UID && pvc.DeletionTimestamp.IsZero() {
+				log.FromContext(ctx).Info("deleting the volume of a server archived to free its space")
+				if err := r.Delete(ctx, pvc); client.IgnoreNotFound(err) != nil {
+					return err
+				}
+			}
+		case !apierrors.IsNotFound(err):
+			return err
+		}
+	}
+	orig := mc.DeepCopy()
+	mc.Status.Phase = avsysv1.PhaseStopped
+	mc.Status.Message = "Archived."
+	mc.Status.Players = nil
+	mc.Status.PendingRestart = false
+	mc.Status.PendingPicture = false
+	mc.Status.Outdated = false
+	mc.Status.Discardable = nil
+	mc.Status.ObservedGeneration = mc.Generation
+	if equality.Semantic.DeepEqual(orig.Status, mc.Status) {
+		return nil
+	}
+	return r.Status().Patch(ctx, mc, client.MergeFrom(orig))
 }
 
 // waitForMove says on the server what it is waiting for.

@@ -24,9 +24,10 @@ export function StartPicker({ org, kind }: { org: string; kind: StartKind }) {
 }
 
 /** The organization's templates to pick one of, but those still being saved. */
-export function TemplatePicker({ org, onPick, picked }: { org: string; onPick: (t: Template) => void; picked?: string }) {
+export function TemplatePicker({ org, onPick, picked, only }: { org: string; onPick: (t: Template) => void; picked?: string; only?: (t: Template) => boolean }) {
   const templates = useTemplates(org);
   const [query, setQuery] = useState("");
+  const [withArchived, setWithArchived] = useState(false);
   if (templates.isPending) return <Loading />;
   if (!templates.data) return <Empty>{failed(templates.error, "Could not load templates.")}</Empty>;
   if (templates.data.length === 0)
@@ -39,9 +40,11 @@ export function TemplatePicker({ org, onPick, picked }: { org: string; onPick: (
         page.
       </Empty>
     );
-  const shown = templates.data.filter((t) => matches(query, t.name, t.description, templateSummary(t)));
+  const archived = templates.data.filter((t) => (!only || only(t)) && t.archivedAt).length;
+  // What is archived is out of the way, but the one picked already.
+  const shown = templates.data.filter((t) => (!only || only(t)) && (withArchived || !t.archivedAt || t.id === picked) && matches(query, t.name, t.description, templateSummary(t)));
   return (
-    <Searched query={query} onQuery={setQuery} label="Search templates" none={shown.length === 0}>
+    <Searched query={query} onQuery={setQuery} label="Search templates" none={shown.length === 0} more={<ShowArchived count={archived} on={withArchived} onChange={setWithArchived} />}>
     <List label="Templates">
       {shown.map((t) => (
         <Row
@@ -51,6 +54,7 @@ export function TemplatePicker({ org, onPick, picked }: { org: string; onPick: (
           onClick={() => onPick(t)}
           picture={<Picture name={t.name} url={t.current ? snapshotIcon(org, t.current.id) : undefined} size={32} />}
           title={t.name}
+          chip={t.archivedAt ? "archived" : undefined}
           sub={templateSummary(t) ?? "Saving"}
         />
       ))}
@@ -63,6 +67,7 @@ export function TemplatePicker({ org, onPick, picked }: { org: string; onPick: (
 export function WorldPicker({ org, onPick, picked }: { org: string; onPick: (w: LibraryWorld) => void; picked?: string }) {
   const worlds = useWorlds(org);
   const [query, setQuery] = useState("");
+  const [withArchived, setWithArchived] = useState(false);
   if (worlds.isPending) return <Loading />;
   if (!worlds.data) return <Empty>{failed(worlds.error, "Could not load worlds.")}</Empty>;
   if (worlds.data.length === 0)
@@ -75,9 +80,10 @@ export function WorldPicker({ org, onPick, picked }: { org: string; onPick: (w: 
         page.
       </Empty>
     );
-  const shown = worlds.data.filter((w) => matches(query, w.name, w.description, worldSummary(w)));
+  const archived = worlds.data.filter((w) => w.archivedAt).length;
+  const shown = worlds.data.filter((w) => (withArchived || !w.archivedAt || w.id === picked) && matches(query, w.name, w.description, worldSummary(w)));
   return (
-    <Searched query={query} onQuery={setQuery} label="Search worlds" none={shown.length === 0}>
+    <Searched query={query} onQuery={setQuery} label="Search worlds" none={shown.length === 0} more={<ShowArchived count={archived} on={withArchived} onChange={setWithArchived} />}>
       <List label="Worlds">
         {shown.map((w) => (
           <Row
@@ -87,6 +93,7 @@ export function WorldPicker({ org, onPick, picked }: { org: string; onPick: (w: 
             onClick={() => onPick(w)}
             picture={<Picture name={w.name} url={worldIcon(org, w.id)} size={32} />}
             title={w.name}
+            chip={w.archivedAt ? "archived" : undefined}
             sub={w.ready ? worldSummary(w) : "Saving"}
           />
         ))}
@@ -107,7 +114,8 @@ export function ServerPicker({ org, onPick, picked }: { org: string; onPick: (s:
   if (servers.isPending) return <Loading />;
   if (!servers.data) return <Empty>{failed(servers.error, "Could not load servers.")}</Empty>;
   if (servers.data.length === 0) return <Empty>No servers yet.</Empty>;
-  const shown = servers.data.filter((s) => matches(query, s.name, displayName(s), describeSoftware(s), s.notes));
+  // One archived is used from its snapshots, in the snapshot picker.
+  const shown = servers.data.filter((s) => !s.archived && matches(query, s.name, displayName(s), describeSoftware(s), s.notes));
   return (
     <Searched query={query} onQuery={setQuery} label="Search servers" none={shown.length === 0}>
       <List label="Servers">
@@ -209,12 +217,24 @@ const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 const failed = (err: unknown, otherwise: string) => (err instanceof ApiError ? err.message : otherwise);
 
 /** A list with a search box above it, and a word for when nothing matches. */
-function Searched({ query, onQuery, label, none, children }: { query: string; onQuery: (q: string) => void; label: string; none: boolean; children: ReactNode }) {
+function Searched({ query, onQuery, label, none, more, children }: { query: string; onQuery: (q: string) => void; label: string; none: boolean; more?: ReactNode; children: ReactNode }) {
   return (
     <>
       <SearchBox value={query} onChange={onQuery} label={label} />
+      {more}
       {none ? <Empty>Nothing matches.</Empty> : children}
     </>
+  );
+}
+
+/** Shows what is archived in a list to pick from too, where there is any. */
+function ShowArchived({ count: n, on, onChange }: { count: number; on: boolean; onChange: (on: boolean) => void }) {
+  if (n === 0) return null;
+  return (
+    <label className="flex w-fit cursor-pointer items-center gap-2 text-xs text-muted">
+      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} className="accent-accent" />
+      Show archived ({n})
+    </label>
   );
 }
 

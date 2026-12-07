@@ -82,8 +82,8 @@ export const useMe = () =>
 // Looked at again on coming back to the tab: another admin may have changed them.
 export const useGroups = (org: string) => useQuery({ queryKey: keys.groups(org), queryFn: () => api.get<Group[]>(`/orgs/${org}/groups`), enabled: !!org, refetchOnWindowFocus: true });
 
-export const useServers = (org: string) =>
-  useQuery({ queryKey: keys.servers(org), queryFn: () => api.get<Server[]>(`/orgs/${org}/servers`) });
+export const useServers = (org: string, enabled = true) =>
+  useQuery({ queryKey: keys.servers(org), queryFn: () => api.get<Server[]>(`/orgs/${org}/servers`), enabled });
 
 /** One server, read from the organization's list so both views share a cache entry. */
 export function useServer(org: string, name: string) {
@@ -214,6 +214,8 @@ export function useLiveServers() {
       qc.invalidateQueries({ queryKey: keys.snapshots(done.org) });
       // And it is new to the offsite copy, or still to be removed there.
       qc.invalidateQueries({ queryKey: keys.offsite(done.org) });
+      // Its worlds, which a world put in, deleted or restored changes.
+      qc.invalidateQueries({ queryKey: ["server-worlds", done.org, done.server] });
       // A scheduled run is not something anyone just did. How it went shows
       // on the server, and a failed one is tried again each hour.
       if (done.calledOff || done.scheduled) return;
@@ -231,6 +233,11 @@ export function useLiveServers() {
         // The page that sent it says how it went, or, for one answered once
         // its archive was in, this tab does when it ends.
         heardImport(done);
+      } else if (done.kind === "archive" || done.kind === "unarchive") {
+        qc.invalidateQueries({ queryKey: keys.servers(done.org) });
+        const what = done.kind === "archive" ? "Archiving" : "Unarchiving";
+        if (done.error) toast.error(`${what} ${done.server} failed: ${done.error}`);
+        else toast.info(done.kind === "archive" ? `${done.server} was archived` : `${done.server} is back`);
       } else if (done.kind === "move") {
         qc.invalidateQueries({ queryKey: ["placement", done.org, done.server] });
         qc.invalidateQueries({ queryKey: ["nodes"] });

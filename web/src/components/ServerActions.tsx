@@ -1,4 +1,5 @@
 import { Play, RotateCw, Square, Upload } from "lucide-react";
+import { UnarchiveButton } from "./Archive";
 import { useEffect, useState } from "react";
 import type { Server } from "../lib/api";
 import { useServerAction } from "../lib/queries";
@@ -44,6 +45,8 @@ export function ServerActions({ server, compact }: { server: Server; compact?: b
     action.mutate(name, { onSuccess: () => name === "restart" && setRestarted(true) });
   };
 
+  // Put away: nothing starts it until it is unarchived.
+  if (server.archived) return <UnarchiveButton server={server} compact={compact} />;
   // Being given its files from this tab: it is started once they are in.
   if (sending && server.spec.state === "Stopped") {
     return (

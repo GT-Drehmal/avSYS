@@ -24,6 +24,7 @@ import { NewerWorldConfirm } from "../../components/NewerWorld";
 import { newerThan, newerWorldWarning, runsOn } from "../../lib/worlds";
 import { NotesField } from "../../components/Notes";
 import { GroupField } from "../../components/Groups";
+import { ArchiveDialog, UnarchiveButton } from "../../components/Archive";
 import { useServerContext } from "./ServerPage";
 
 // server.properties entries with their own control. Anything else is edited
@@ -209,6 +210,7 @@ export function Settings() {
   const noBuild = draft.version !== "LATEST" && !!versions.data && !versions.isPlaceholderData && !versions.data.all.has(draft.version);
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   const [deleting, setDeleting] = useState(false);
+  const [archiving, setArchiving] = useState(false);
   const [savingList, setSavingList] = useState<"whitelist" | "ops" | null>(null);
 
   // Pick up changes made elsewhere, unless there are local edits to protect.
@@ -233,7 +235,8 @@ export function Settings() {
   // A last snapshot is taken unless this is switched off, so that what is
   // deleted can be brought back.
   const [finalSnapshot, setFinalSnapshot] = useState(true);
-  const keeps = !!meta.data?.snapshots && finalSnapshot;
+  // Archived, it has a snapshot already, taken as it was archived.
+  const keeps = !!meta.data?.snapshots && (finalSnapshot || !!server.archived);
   const remove = useAction(() => api.del(serverPath(server.org, server.name) + (keeps ? "" : "?snapshot=false")));
 
   // Every version of the game, in the order they came out, to tell which is newer.
@@ -511,8 +514,18 @@ export function Settings() {
         </Field>
       </Section>
 
-      <Section title="World" description="Download, replace or delete the world.">
+      <Section title="World" description="Download, replace or delete the worlds." region>
         <ReplaceWorld server={server} />
+      </Section>
+
+      <Section title="Archive" description="Stops the server and moves it to Archived, where it can't be started.">
+        <div>
+          {server.archived ? (
+            <UnarchiveButton server={server} />
+          ) : (
+            <Button onClick={() => setArchiving(true)}>Archive {server.name}</Button>
+          )}
+        </div>
       </Section>
 
       <Section title="Delete server" description="Removes the server and all of its files.">
@@ -561,14 +574,21 @@ export function Settings() {
         open={deleting}
         onOpenChange={setDeleting}
         title={`Delete ${server.name}?`}
-        description={keeps ? "A final snapshot is taken, so you can bring the server back from Backups." : "The server's world and files are deleted. This cannot be undone."}
+        description={
+          server.archived && keeps
+            ? "Its snapshots stay, so you can bring the server back from Backups."
+            : keeps
+              ? "A final snapshot is taken, so you can bring the server back from Backups."
+              : "The server's world and files are deleted. This cannot be undone."
+        }
         action={remove.isPending && keeps ? "Taking a snapshot" : "Delete server"}
         typeToConfirm={server.name}
         loading={remove.isPending}
         onConfirm={() => remove.mutate(undefined, { onSuccess: () => navigate(`/o/${server.org}`) })}
       >
-        {meta.data?.snapshots && <Toggle checked={finalSnapshot} onChange={setFinalSnapshot} disabled={remove.isPending} label="Take a final snapshot" />}
+        {meta.data?.snapshots && !server.archived && <Toggle checked={finalSnapshot} onChange={setFinalSnapshot} disabled={remove.isPending} label="Take a final snapshot" />}
       </Confirm>
+      <ArchiveDialog server={server} open={archiving} onOpenChange={setArchiving} />
     </>
   );
 }

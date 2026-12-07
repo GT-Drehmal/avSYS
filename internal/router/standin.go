@@ -184,7 +184,7 @@ func (s *StandIn) state(mc *avsysv1.MinecraftServer) standInState {
 // wake wakes a sleeping server, once however many reach it at once. by says
 // what reached it, for the log.
 func (s *StandIn) wake(mc *avsysv1.MinecraftServer, port, by string) {
-	if mc.Status.Phase != avsysv1.PhaseSleeping {
+	if mc.Status.Phase != avsysv1.PhaseSleeping || controller.Archived(mc) {
 		return
 	}
 	key := client.ObjectKeyFromObject(mc)

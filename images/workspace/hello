@@ -84,7 +84,7 @@ done
 echo
 printf '  %s\n' \
   "${v}mc console${r}       the server console: its log, and a line to type commands on" \
-  "                   ${d}Ctrl-D leaves it; the server keeps running${r}" \
+  "                   ${d}Tab completes, Ctrl-D leaves; the server keeps running${r}" \
   "${v}mc run${r} list      run one command and print its answer" \
   "${v}mc logs${r}          follow the server log" \
   "${v}mc restart${r}       save and restart the game" \

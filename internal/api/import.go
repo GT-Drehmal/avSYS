@@ -277,6 +277,24 @@ func (s *Server) importFiles(w http.ResponseWriter, r *http.Request, u *store.Us
 			return err
 		}
 	}
+	// The world replaced, deleted or added: the main one, or another of
+	// the server's worlds by its folder.
+	level, err := levelAsked(r)
+	if err != nil {
+		return err
+	}
+	if level != "" && !replace {
+		return errBadRequest("A world is named by its folder to replace it: add replace=true.")
+	}
+	main := levelOf(&mc.Spec)
+	if level == main {
+		level = ""
+	}
+	// Another than the main one is made by whatever opens it, as it is
+	// when first opened: there are no settings to make it with.
+	if level != "" && len(made) > 0 {
+		return errBadRequest("Only the main world is made with settings. Leave them out to delete this one.")
+	}
 	if replace && !s.Backups.Available() {
 		// What it replaces could not be got back.
 		return errNoBackups
@@ -284,7 +302,7 @@ func (s *Server) importFiles(w http.ResponseWriter, r *http.Request, u *store.Us
 	if replace && createUnfinished(mc) {
 		return errCreateIncomplete
 	}
-	if replace && levelOf(&mc.Spec) == "" {
+	if replace && level == "" && main == "" {
 		return errBadRequest("Which folder this server's world is in could not be told from the server's settings, so the world cannot be replaced here.")
 	}
 	if mc.Spec.State != avsysv1.StateStopped {
@@ -402,7 +420,7 @@ func (s *Server) importFiles(w http.ResponseWriter, r *http.Request, u *store.Us
 		}
 	}
 	go func() {
-		undo, err := s.importInto(r, w, mc, root, archive, folders, op, replace, made, origin, a.Org.Slug, u.Username, onReceived)
+		undo, err := s.importInto(r, w, mc, root, archive, folders, op, replace, level, made, origin, a.Org.Slug, u.Username, onReceived)
 		ctx := context.WithoutCancel(r.Context())
 		if err == nil && givePack != nil {
 			if perr := givePack(ctx); perr != nil {
@@ -451,7 +469,12 @@ func (s *Server) importFiles(w http.ResponseWriter, r *http.Request, u *store.Us
 // is one, whether or not the rest then succeeded. received, if given, is
 // called once the archive is in. With folders, the world is the one kept as
 // its own files in that snapshot, put back where an archive is unpacked.
-func (s *Server) importInto(r *http.Request, w http.ResponseWriter, mc *avsysv1.MinecraftServer, root string, archive func(io.Writer) error, folders string, op *operation, replace bool, made map[string]*string, origin *avsysv1.WorldOrigin, org, by string, received func()) (undo *backup.Snapshot, err error) {
+//
+// other is the folder of a world other than the main one that replace puts
+// the world in, or takes away: "" for the main one. The server keeps where
+// one world came from: the main one's, or the one it kept before another
+// became the main one; origin is kept only for that world.
+func (s *Server) importInto(r *http.Request, w http.ResponseWriter, mc *avsysv1.MinecraftServer, root string, archive func(io.Writer) error, folders string, op *operation, replace bool, other string, made map[string]*string, origin *avsysv1.WorldOrigin, org, by string, received func()) (undo *backup.Snapshot, err error) {
 	ctx := r.Context()
 	key := client.ObjectKeyFromObject(mc)
 	wasMarked := importUnfinished(mc)
@@ -511,6 +534,12 @@ func (s *Server) importInto(r *http.Request, w http.ResponseWriter, mc *avsysv1.
 	// A world replaced goes among files that are there, and so does one
 	// given to a server that has none yet, as one copied with a new world.
 	fill := wasFill && !replace && r.URL.Query().Get("world") == "true"
+	// Another world goes only where there is a world, or nothing.
+	if other != "" {
+		if err := checkWorldFolder(sftpFiles{sc}, other); err != nil {
+			return undo, fileError(err)
+		}
+	}
 	if !wasMarked && !replace {
 		level := levelOf(&mc.Spec)
 		if has, err := hasFiles(sc); err != nil {
@@ -657,6 +686,9 @@ func (s *Server) importInto(r *http.Request, w http.ResponseWriter, mc *avsysv1.
 	again, level := "", ""
 	if replace {
 		again, level = "replace", levelOf(&mc.Spec)
+		if other != "" {
+			level = other
+		}
 	} else if fill {
 		again, level = "fill", levelOf(&mc.Spec)
 	}
@@ -673,6 +705,10 @@ func (s *Server) importInto(r *http.Request, w http.ResponseWriter, mc *avsysv1.
 	restored := ""
 	if folders != "" {
 		restored = "restored"
+	} else if fresh && other != "" {
+		// Another world than the main one is taken away whole: its
+		// datapacks are not the server's content.
+		restored = "whole"
 	}
 	session.Stdin = strings.NewReader(root + "\n" + split + "\n" + listed + "\n" + again + "\n" + level + "\n" + without + "\n" + restored + "\n")
 	var stderr bytes.Buffer
@@ -715,7 +751,15 @@ func (s *Server) importInto(r *http.Request, w http.ResponseWriter, mc *avsysv1.
 	// And says where it came from. A server's archive whose world is left
 	// out has a new one, made as its settings say.
 	if err := s.patchSpec(ctx, key, func(spec *avsysv1.MinecraftServerSpec) {
+		if other != "" && (spec.WorldOrigin == nil || spec.WorldOrigin.Level != other) {
+			return
+		}
 		spec.WorldOrigin = origin.DeepCopy()
+		spec.WorldOrigin.Level = other
+		if other != "" && fresh {
+			// Made by whatever opens it, not as the main world's settings say.
+			spec.WorldOrigin.Seed = ""
+		}
 		if r.URL.Query().Get("world") == "none" {
 			spec.WorldOrigin.Seed = strings.TrimSpace(spec.Properties["level-seed"])
 		}
@@ -745,6 +789,7 @@ IFS= read -r listed || true
 IFS= read -r replace || true
 IFS= read -r level || true
 IFS= read -r defaults || true
+IFS= read -r whole || true
 lv=${level:-world}
 p=` + dataRoot + `/server.properties
 for key in $defaults; do
@@ -755,7 +800,7 @@ w=` + dataRoot + `/$lv
 k=` + importStaging + `.datapacks
 rm -rf "$k"
 mkdir -p "${k%/*}"
-if [ -d "$w/datapacks" ]; then mv -- "$w/datapacks" "$k"; fi
+if [ "$whole" != whole ] && [ -d "$w/datapacks" ]; then mv -- "$w/datapacks" "$k"; fi
 rm -rf "$w" "${w}_nether" "${w}_the_end"
 if [ -d "$k" ]; then
   mkdir -p "$w"
