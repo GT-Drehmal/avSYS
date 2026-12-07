@@ -13,6 +13,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	avsysv1 "github.com/GT-Drehmal/avSYS/api/v1alpha1"
+	"github.com/GT-Drehmal/avSYS/internal/controller"
+	"github.com/GT-Drehmal/avSYS/internal/store"
 )
 
 // The players a server's own settings name, in Ops and Whitelist, are
@@ -368,6 +370,119 @@ func (s *Server) refreshKeptNames(ctx context.Context, servers []avsysv1.Minecra
 				s.Log.Warn("could not rename players in a server's settings", "server", mc.Namespace+"/"+mc.Name, "error", err)
 			}
 		}
+	}
+}
+
+// keptFillsPerLook is how many servers are looked at in one look for
+// players their lists name with no account noted, and keptFillRetry how
+// soon one whose files could not be reached is looked at again. One whose
+// files were read is looked at again with the names (listNamesEvery).
+const (
+	keptFillsPerLook = 20
+	keptFillRetry    = 10 * time.Minute
+)
+
+// missingUUIDs is the players a server's lists name by account that it has
+// no account noted for.
+func missingUUIDs(spec *avsysv1.MinecraftServerSpec) []string {
+	if !spec.ByAccount() {
+		return nil
+	}
+	var out []string
+	for _, name := range keptNames(spec) {
+		if spec.PlayerUUIDs[strings.ToLower(name)] == "" {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// fillKeptUUIDs gives players servers' lists name with no account noted,
+// as on a server made before the panel noted them, their accounts, whether
+// the server runs or not: from the game's own lists in its files, and from
+// the accounts the panel knows. Never from Mojang by name: the name may be
+// someone else's by now. One found nowhere is looked for again later.
+// servers is updated with what is written, for the names to be followed.
+func (s *Server) fillKeptUUIDs(ctx context.Context, servers []avsysv1.MinecraftServer) {
+	budget := keptFillsPerLook
+	for i := range servers {
+		mc := &servers[i]
+		// An archived server has no files to read until it is brought back.
+		if len(missingUUIDs(&mc.Spec)) == 0 || controller.Archived(mc) {
+			continue
+		}
+		key := client.ObjectKeyFromObject(mc)
+		if next, ok := s.keptFills.Load(key.String()); ok && time.Now().Before(next.(time.Time)) {
+			continue
+		}
+		if budget <= 0 {
+			return
+		}
+		budget--
+		// Whether the game goes by account is in its files too: without
+		// them, nothing is filled.
+		if _, err := s.workspaces.getNow(ctx, mc.Namespace, mc.Name); err != nil {
+			s.keptFills.Store(key.String(), time.Now().Add(keptFillRetry))
+			continue
+		}
+		s.keptFills.Store(key.String(), time.Now().Add(listNamesEvery))
+		slug, ok := s.orgOfNamespace(mc.Namespace)
+		if !ok {
+			continue
+		}
+		org, err := s.Store.OrgBySlug(ctx, slug)
+		if err != nil {
+			continue
+		}
+		filled, err := s.fillKeptOn(ctx, key, org)
+		if err != nil {
+			s.Log.Warn("could not note the accounts of players in a server's settings", "server", key.String(), "error", err)
+			continue
+		}
+		if filled != nil {
+			servers[i] = *filled
+		}
+	}
+}
+
+// fillKeptOn fills one server's accounts, as fillKeptUUIDs does, over the
+// server as it is now: a name taken off or added meanwhile stays so. It is
+// the server as written, or nil where nothing was.
+func (s *Server) fillKeptOn(ctx context.Context, key client.ObjectKey, org *store.Org) (*avsysv1.MinecraftServer, error) {
+	lock := s.autoOps.lock(key)
+	lock.Lock()
+	defer lock.Unlock()
+	for attempt := 1; ; attempt++ {
+		mc := &avsysv1.MinecraftServer{}
+		if err := s.readServer(ctx, key, mc); err != nil {
+			return nil, client.IgnoreNotFound(err)
+		}
+		missing := missingUUIDs(&mc.Spec)
+		if len(missing) == 0 {
+			return nil, nil
+		}
+		found := mc.Spec.DeepCopy()
+		s.fillPlayerUUIDs(ctx, &access{Org: org}, found, nil, mc, false)
+		orig := mc.DeepCopy()
+		filled := map[string]string{}
+		for _, name := range missing {
+			if uuid := found.PlayerUUIDs[strings.ToLower(name)]; uuid != "" {
+				setPlayerUUID(&mc.Spec, name, uuid)
+				filled[name] = mc.Spec.PlayerUUIDs[strings.ToLower(name)]
+			}
+		}
+		if len(filled) == 0 {
+			return nil, nil
+		}
+		err := s.Client.Patch(ctx, mc, client.MergeFromWithOptions(orig, client.MergeFromWithOptimisticLock{}))
+		if apierrors.IsConflict(err) && attempt < 3 {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		s.Log.Info("players in a server's settings were given their accounts", "server", key.String(), "players", filled, "still without", len(missing)-len(filled))
+		return mc, nil
 	}
 }
 

@@ -636,6 +636,17 @@ time is never used, as the version list's is: who a name belongs to can
 change. Members' accounts are looked up for new names in turn, those looked
 up longest ago first, 20 seconds a look.
 
+A server's `playerUUIDs` are filled in as its settings are saved, and as
+its game runs. Those of a server that is asleep or stopped, as one made
+before the panel kept them, are filled in by the minute's look, 20 servers
+a look: from `whitelist.json` and `ops.json` in its files, read through its
+workspace, and from members' and saved lists' accounts, never Mojang by
+name, as an old name may be someone else's now. A server is looked at again
+in 6 hours, or in 10 minutes if its files could not be reached. Accounts
+alone ask no restart: the running game is given them as they change. The
+names are then kept current with the others, 30 lookups a look over all
+servers and saved lists, each account at most every 6 hours.
+
 The game looks names up with Mojang itself, once, for `whitelist add` and
 `op`, and says "That player does not exist" when it gets no answer. For such
 a name the panel finds the account itself: from its saved lists and members'
