@@ -4,6 +4,18 @@ import { expect, test } from "./panel";
 // by its admins. Lists are shown in them, folded, filtered by them, and
 // things are moved between them one at a time or several at once.
 
+// The Servers page's setup steps are a section of their own, not a group:
+// hidden here, as someone set up would have them, so that the page's
+// sections are its groups alone.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const getItem = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key: string) {
+      return key.startsWith("avsys.setup.hidden.") ? "1" : getItem.call(this, key);
+    };
+  });
+});
+
 test("groups are made in organization settings, and the servers list shows its servers in them", async ({ page, as, org, api }) => {
   const slug = await org(["lobby", "arena", "halloween", "easter"]);
   await as("owner");
