@@ -103,3 +103,5 @@ CI tests it, publishes both images under that tag and the chart as version
 `0.1.0`, and makes a GitHub release with notes from the pull requests
 merged since the last one, the install and upgrade commands, and that
 version's `install.yaml`. A tag such as `v0.2.0-rc.1` makes a prerelease.
+The chart part is `hack/release-chart.sh`, which CI also runs on every
+change with a made-up version, so a release is not the first to try it.
