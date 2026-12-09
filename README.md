@@ -5,29 +5,93 @@
   </picture>
 </h1>
 
-A Minecraft server panel that is native to Kubernetes. Built for GT Drehmal; not affiliated with Primordial Team.
+**A Kubernetes-native Minecraft panel for communities running many servers.**
 
-**[Documentation](https://gt-drehmal.github.io/avSYS/)** · [User guide](https://gt-drehmal.github.io/avSYS/user-guide) · [Install](https://gt-drehmal.github.io/avSYS/install)
+avSYS is a web panel for clubs, friend groups and communities that run lots
+of Minecraft servers on their own machines: a survival world, a creative
+world, last season's event, a modpack someone wanted to try. It runs on k3s
+or any Kubernetes, so it fits a homelab. Members sign in with the role you
+give them, and every world is saved.
 
-Each server is a `MinecraftServer` resource. avSYS turns it into a pod running [itzg/minecraft-server](https://github.com/itzg/docker-minecraft-server) with its own volume, and gives you a web UI, an API and SSH on top.
+**[Documentation](https://gt-drehmal.github.io/avSYS/)** · [Install](https://gt-drehmal.github.io/avSYS/install) · [User guide](https://gt-drehmal.github.io/avSYS/user-guide)
 
-- **Servers in a minute.** Pick a game version and loader (Vanilla, Paper, Fabric, Forge, NeoForge, Purpur, Quilt, Folia) or a modpack from Modrinth, CurseForge or a `.mrpack`. Start from a new world, one from your world library, or one you upload. Add mods, plugins, datapacks and resource packs from Modrinth, CurseForge, a URL, or a file on your computer; each is pinned to a version that fits.
-- **One form for every way in.** New, from a template, a copy of a server, a snapshot, or an archive of a server you ran somewhere else. A deleted server comes back from its snapshot with its history.
-- **Your own tools.** `ssh <server>.<org>@panel` drops you in the server directory, authenticated by the SSH keys on your account. scp, sftp, rsync and VS Code Remote SSH work. There is also a terminal and a file editor in the browser.
-- **Organizations.** Each has its own members, roles, servers and namespace. Sign in with a password, GitHub, Discord, Google or your own OpenID Connect provider, with two-factor required by role; join by invite link.
-- **Players.** Members are whitelisted and made operators by role, and kept that way. Saved player lists, Java and Bedrock, go on any number of servers.
-- **One address, many servers.** The built-in router sends players to the right server by the hostname they connect with, and can put idle servers to sleep and wake them when someone joins.
-- **Snapshots.** Save a server's files and settings with one click, while it runs, and put it back later. Every server is snapshotted daily, into one deduplicated store per organization, and can be copied offsite.
-- **Live.** Status, players and the console stream to the browser; nothing polls.
+![The server list: one online, one asleep, one stopped](docs/images/servers.png)
 
-## Install
+<table>
+  <tr>
+    <td width="33%"><img src="docs/images/server.png" alt="A server's page, with its live console"></td>
+    <td width="33%"><img src="docs/images/backups.png" alt="The Backups page: the daily schedule and each server's snapshots"></td>
+    <td width="33%"><img src="docs/images/terminal-console.png" alt="mc console in the browser terminal, completing a command"></td>
+  </tr>
+  <tr>
+    <td align="center">A server and its console</td>
+    <td align="center">Snapshots</td>
+    <td align="center"><code>mc console</code></td>
+  </tr>
+</table>
+
+## Why avSYS
+
+- **Servers sleep when empty** and wake when someone joins. A sleeping
+  server holds no memory, so many fit on one machine, all on one address.
+- **Snapshots** of every server, daily and with one click, while it runs.
+  Put one back, make a new server from it (even of a deleted server), or
+  save it as a template.
+- **Organizations**, each with its own members, servers and backups. Roles
+  from viewer to owner. Sign in with Discord, GitHub, Google, a password or
+  your own OpenID Connect; join by invite link.
+- **A terminal and file editor in the browser**, and SSH and SFTP with your
+  own keys: `ssh`, `scp`, `rsync` and VS Code Remote work.
+- **`mc console`**: the live log, who is on, and commands completed as you
+  type, in the browser or over SSH.
+- **Mods and plugins** from Modrinth and CurseForge, with what they need.
+  Files you put there yourself, over SFTP or in an import, are recognised
+  and listed too.
+- **Every world on a server**, Multiverse maps included. Change the main
+  one, or keep worlds in a library.
+- **Archive** a server you are done with, without deleting it.
+- **One form** for every way of making a server: new, a template, a copy, a
+  snapshot, or a server you ran somewhere else.
+- **Runs on k3s or any Kubernetes.** Each server is a `MinecraftServer`
+  resource running [itzg/minecraft-server](https://github.com/itzg/docker-minecraft-server).
+
+## How it compares
+
+|  | avSYS | [Pterodactyl](https://pterodactyl.io) / [Pelican](https://pelican.dev) | [Crafty Controller](https://craftycontrol.com) | [AMP](https://cubecoders.com/AMP) |
+| --- | --- | --- | --- | --- |
+| Games | Minecraft Java (Bedrock players through Geyser) | Hundreds | Minecraft Java and Bedrock | Hundreds |
+| Runs on | Kubernetes (k3s is enough) | Docker on Linux | Docker, Linux, Windows, macOS | Windows, Linux |
+| License | Apache-2.0 | MIT / AGPL-3.0 | GPL-3.0 | Paid, from $10 |
+
+Choose one of the others for other games, for no Kubernetes, for Windows,
+or for a large community with years of guides and plugins: they are older
+and far more widely used. AMP can also put Minecraft servers to sleep.
+
+avSYS fits when one group runs many Minecraft servers and wants them to
+sleep when nobody plays, to be snapshotted and copied freely, and to live
+in Kubernetes with the rest of the homelab.
+
+## Quick start
+
+On a Linux machine with no cluster yet, install [k3s](https://k3s.io) and
+[Helm](https://helm.sh/docs/intro/install/), then avSYS:
 
 ```sh
+curl -sfL https://get.k3s.io | sh -s - --disable traefik
+mkdir -p ~/.kube && sudo cp /etc/rancher/k3s/k3s.yaml ~/.kube/config
+sudo chown "$(id -u):$(id -g)" ~/.kube/config && export KUBECONFIG=~/.kube/config
 helm install avsys oci://ghcr.io/gt-drehmal/charts/avsys -n avsys --create-namespace \
-  --set publicURL=https://panel.example.com
+  --set publicURL=http://my-server
 ```
 
-Or `kubectl apply -f deploy/install.yaml` after setting `AVSYS_PUBLIC_URL` in it. Open the panel and create the first account: it becomes the administrator. Everything else is in [Install and operate](docs/install.md).
+Open `http://my-server` and create the first account: it becomes the
+administrator. Players join on port 25565; SSH is on 2222.
+
+With a cluster already, run only `helm install`, or apply the
+[release's](https://github.com/GT-Drehmal/avSYS/releases) `install.yaml`
+after setting `AVSYS_PUBLIC_URL` in it. HTTPS, ports, sign-in providers,
+CurseForge, offsite backups and the rest are in
+[Install and operate](https://gt-drehmal.github.io/avSYS/install).
 
 ## Documentation
 
@@ -36,21 +100,26 @@ Read it at **[gt-drehmal.github.io/avSYS](https://gt-drehmal.github.io/avSYS/)**
 | | |
 | --- | --- |
 | [User guide](docs/user-guide.md) | Signing in, organizations and roles, making servers, content, players, the console and files, SSH, backups, templates and worlds |
-| [Install and operate](docs/install.md) | Helm and `install.yaml`, every setting, sign-in providers, CurseForge, offsite backups, addresses and DNS, updating, troubleshooting |
+| [Install and operate](docs/install.md) | k3s, Helm and `install.yaml`, every setting, sign-in providers, CurseForge, offsite backups, addresses and DNS, updating, troubleshooting |
 | [Architecture](docs/architecture.md) | The parts, what a server is made of, its life, sleeping and waking, content, snapshots, security |
 | [API reference](docs/api.md) | Every route, who may call it, and what it takes and gives |
 | [Development](docs/development.md) | Building, running locally, tests, releases |
 | [Long actions](docs/long-actions.md) | How the panel shows work that takes a while |
 
-```console
-$ kubectl get mcs -A
-NAMESPACE       NAME       PHASE     VERSION   LOADER   PLAYERS   ADDRESS
-mc-friends      creative   Running   1.21.4    paper    3         play.example.org
-mc-gt-drehmal   drehmal    Sleeping  1.20.1    fabric             mc.example.com
-```
+## Status
+
+v0.1.0, the first release, and early: expect rough edges.
+[Issues](https://github.com/GT-Drehmal/avSYS/issues) are welcome.
+
+## Contributing
+
+Bug reports and pull requests are welcome. [Development](docs/development.md)
+covers building, running it locally and the tests.
 
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE). The software logos in
 [web/src/assets/software](web/src/assets/software) are their projects' own,
 under their own terms; its README says which.
+
+Not affiliated with Mojang, Microsoft or Primordial Team.
