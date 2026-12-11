@@ -20,7 +20,8 @@ cd "$(dirname "$0")/.."
 HELM_IMAGE=alpine/helm:4.3.1@sha256:e3f8d5c462d75470fbb1fce79ad5c20063657096d1f98c0fcea869e2600e2e5e
 helm() {
   if [ -n "${HELM:-}" ]; then
-    "$HELM" "$@"
+    # command: HELM=helm is the helm installed, not this function.
+    command "$HELM" "$@"
   else
     # shellcheck disable=SC2086 # several arguments, split on purpose
     docker run --rm -q -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/deploy:/deploy:ro" -w / ${HELM_DOCKER_ARGS:-} "$HELM_IMAGE" "$@"
