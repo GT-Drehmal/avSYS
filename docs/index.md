@@ -7,7 +7,7 @@ editLink: false
 hero:
   name: avSYS
   text: A Minecraft server panel for Kubernetes
-  tagline: Make servers for your friends or your club in a minute, let players in, and keep every world safe. In the browser, or over SSH.
+  tagline: For communities running many Minecraft servers on their own machines. Servers sleep when empty, every world is snapshotted, and it runs on k3s or any Kubernetes.
   image:
     light: /mark-light.svg
     dark: /mark-dark.svg
@@ -38,7 +38,7 @@ import terminal from "./images/terminal-console.png";
 const features = [
   {
     title: "Servers from anything",
-    details: "Any version and loader, a modpack, a template, a copy, or a world you upload. Add mods and plugins from Modrinth or CurseForge.",
+    details: "One form for every way in: any version and loader, a modpack, a template, a copy, a snapshot, or a server you ran elsewhere. Mods and plugins from Modrinth or CurseForge, and ones already there are recognised.",
     image: modpack,
     link: "/user-guide#making-a-server",
   },
@@ -56,7 +56,7 @@ const features = [
   },
   {
     title: "Snapshots and offsite backups",
-    details: "Every server is saved daily, and any time with one click, while it runs. Put one back, or copy them offsite.",
+    details: "Every server is saved daily, and any time with one click, while it runs. Put one back, make a server or a template from it, or copy them offsite.",
     image: backups,
     link: "/user-guide#backups-and-snapshots",
   },
@@ -85,8 +85,8 @@ const features = [
     link: "/user-guide#console-files-and-terminal",
   },
   {
-    title: "Sign in your way",
-    details: "A password, GitHub, Discord, Google, or your own sign-in, with two-factor by role. People join by invite link.",
+    title: "Organizations and sign-in",
+    details: "Organizations with roles from viewer to owner. Sign in with a password, GitHub, Discord, Google, or your own sign-in, with two-factor by role. People join by invite link.",
     image: signIn,
     link: "/user-guide#signing-in",
   },
