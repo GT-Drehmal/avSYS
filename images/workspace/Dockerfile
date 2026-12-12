@@ -11,7 +11,7 @@
 # Snapshots are taken from in here, where the server's files are. restic is
 # built from source, see images/restic/build.sh, on the machine doing the
 # build and cross-compiled for the target, as the panel's programs are.
-FROM --platform=$BUILDPLATFORM golang:1.27@sha256:5f1b98fa02fe396ebce2a0227a0e08309e11792915b9dd2e1f71053d7e7e6666 AS restic
+FROM --platform=$BUILDPLATFORM golang:1.27@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS restic
 COPY images/restic/build.sh /build-restic.sh
 ARG TARGETOS TARGETARCH
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
@@ -19,7 +19,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 
 # mc, the server's console in a terminal, is the panel's own Go: built from
 # this repository on the machine doing the build, for the target.
-FROM --platform=$BUILDPLATFORM golang:1.27@sha256:5f1b98fa02fe396ebce2a0227a0e08309e11792915b9dd2e1f71053d7e7e6666 AS mc
+FROM --platform=$BUILDPLATFORM golang:1.27@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS mc
 WORKDIR /src
 COPY go.mod go.sum ./
 COPY cmd/mc ./cmd/mc
