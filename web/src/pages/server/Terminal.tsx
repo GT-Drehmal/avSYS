@@ -163,11 +163,16 @@ export default function Terminal() {
   };
 
   useEffect(() => {
+    // Drawn on the graphics card where the browser has one: lines and boxes
+    // join up from row to row, as full-screen programs such as mc console
+    // draw them. Without one, or when it is lost, the plain way, whose rows
+    // are only as tall as the font so that the same lines still meet.
+    const gpu = graphicsCard();
     const term = new Xterm({
       theme: theme(),
       fontFamily: '"IBM Plex Mono", ui-monospace, Menlo, monospace',
       fontSize: 13,
-      lineHeight: 1.25,
+      lineHeight: gpu ? 1.25 : 1,
       cursorBlink: true,
       scrollback: 5000,
     });
@@ -175,16 +180,18 @@ export default function Terminal() {
     term.loadAddon(fit);
     term.open(container.current!);
     terminal.current = term;
-    // Drawn on the graphics card where the browser has one: lines and boxes
-    // join up from row to row, as full-screen programs such as mc console
-    // draw them. Without one, or when it is lost, the plain way.
-    if (graphicsCard()) {
+    if (gpu) {
       try {
         const gl = new WebglAddon();
-        gl.onContextLoss(() => gl.dispose());
+        gl.onContextLoss(() => {
+          gl.dispose();
+          term.options.lineHeight = 1;
+          fit.fit();
+        });
         term.loadAddon(gl);
       } catch {
         // The plain way.
+        term.options.lineHeight = 1;
       }
     }
     fit.fit();
