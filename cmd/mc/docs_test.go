@@ -14,7 +14,7 @@ import (
 // (web/screenshots/terminal-console.ans), drawn as the program draws it.
 // Written again with
 //
-//	DOCS_SCREEN=../../web/screenshots/terminal-console.ans COLS=98 ROWS=22 go test ./cmd/mc -run TestDocsScreen
+//	DOCS_SCREEN=../../web/screenshots/terminal-console.ans COLS=101 ROWS=27 go test ./cmd/mc -run TestDocsScreen
 func TestDocsScreen(t *testing.T) {
 	out := os.Getenv("DOCS_SCREEN")
 	if out == "" {

@@ -214,6 +214,15 @@ test("completing a command", async ({ page }) => {
 // panel's terminal, a little taller than the other pictures.
 test("the console in a terminal", async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 820 });
+  // Drawn the plain way, without the graphics card, so that the picture is
+  // the same on every machine it is taken on, and the screen
+  // (terminal-console.ans) is made for the size that gives: 101 by 27.
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+      return type === "webgl2" ? null : getContext.call(this, type, ...(rest as []));
+    } as typeof getContext;
+  });
   const screen = readFileSync(join("screenshots", "terminal-console.ans"));
   let drawn = false;
   await page.routeWebSocket(/\/terminal$/, (ws) => {
@@ -225,7 +234,7 @@ test("the console in a terminal", async ({ page }) => {
     });
   });
   await page.goto("/o/friends/s/survival/terminal");
-  // Drawn on a canvas, where the browser can, so not read back as text.
+  // Drawn in the page, but not read back as text.
   await expect.poll(() => drawn).toBe(true);
   await page.waitForTimeout(500);
   await shot(page, "terminal-console");
