@@ -24,20 +24,19 @@ defineProps<{
   display: grid;
   grid-template-columns: 1fr;
   gap: 16px;
-  max-width: 1152px;
-  margin: 0 auto;
-  padding: 0 24px 64px;
+  /* The page around it is already as wide as the hero, padding included:
+     no more at the sides, so the cards line up with the hero's text. */
+  padding-bottom: 64px;
 }
 @media (min-width: 640px) {
   .features {
     grid-template-columns: repeat(2, 1fr);
-    padding: 0 48px 96px;
+    padding-bottom: 96px;
   }
 }
 @media (min-width: 960px) {
   .features {
     grid-template-columns: repeat(3, 1fr);
-    padding: 0 64px 96px;
   }
 }
 .card {
