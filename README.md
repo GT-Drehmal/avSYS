@@ -13,6 +13,11 @@ world, last season's event, a modpack someone wanted to try. It runs on k3s
 or any Kubernetes, so it fits a homelab. Members sign in with the role you
 give them, and every world is saved.
 
+The name comes from [**Drehmal: APOTHEΩSIS**](https://www.drehmal.net/), an
+open-world adventure map for Minecraft that is well worth playing. avSYS is
+a fan project: it is not affiliated with or endorsed by Primordial Team, who
+make the map.
+
 **[Documentation](https://gt-drehmal.github.io/avSYS/)** · [Install](https://gt-drehmal.github.io/avSYS/install) · [User guide](https://gt-drehmal.github.io/avSYS/user-guide)
 
 ![The server list: one online, one asleep, one stopped](docs/images/servers.png)
